@@ -135,7 +135,7 @@ func (s *Service) saveBlogger(ctx context.Context, orgID, id uuid.UUID, p *domai
 		change = domain.StatusChange{ChannelID: c.ID, From: c.Status, To: c.Status}
 		if p != nil {
 			change, err = c.UpdateProfileWithPrices(*p, formats, s.Config.RknThreshold, s.Clock.Now(), s.Config.MinPriceAmount)
-		} else {
+		} else if err = c.CheckRknNumber(s.Config.RknThreshold); err == nil {
 			err = c.SetPricesWithMinimum(*prices, formats, s.Clock.Now(), s.Config.MinPriceAmount)
 		}
 		if errors.Is(err, domain.ErrNotEditable) {

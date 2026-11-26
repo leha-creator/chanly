@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +16,13 @@ import (
 
 // BotName — имя бота платформы в инструкциях (выдуманное).
 const BotName = "@test_ads_bot"
+
+func validateRknNumber(c *store.Channel, number string) error {
+	if c.Subscribers > 10_000 && strings.TrimSpace(number) == "" {
+		return store.Invalid("rkn_number", "required", "Укажите номер в реестре РКН.")
+	}
+	return nil
+}
 
 func bloggerChannel(tx *store.Tx, c *store.Channel) api.BloggerChannel {
 	out := api.BloggerChannel{
@@ -102,6 +110,13 @@ func (h *Handlers) UpdateBloggerChannel(ctx context.Context, req api.UpdateBlogg
 		return nil, err
 	}
 	b := req.Body
+	number := c.RknNumber
+	if b.RknNumber != nil {
+		number = *b.RknNumber
+	}
+	if err := validateRknNumber(c, number); err != nil {
+		return nil, err
+	}
 	if b.CategoryId != nil {
 		if tx.Category(*b.CategoryId) == nil {
 			return nil, store.Validation("category_id", "unknown category")
@@ -111,10 +126,10 @@ func (h *Handlers) UpdateBloggerChannel(ctx context.Context, req api.UpdateBlogg
 	if b.Description != nil {
 		c.Description = *b.Description
 	}
-	if b.RknNumber != nil && *b.RknNumber != c.RknNumber {
+	if number != c.RknNumber {
 		// Проверку в реестре РКН заглушка проходит сразу (S-16 делает её вручную).
 		// Тот же номер в запросе — не изменение: отметка о проверке остаётся прежней.
-		c.RknNumber = *b.RknNumber
+		c.RknNumber = number
 		c.RknStatus, c.RknCheckedAt = "not_required", nil
 		if c.RknNumber != "" {
 			now := tx.Now
@@ -139,6 +154,9 @@ func (h *Handlers) SetBloggerChannelPrices(ctx context.Context, req api.SetBlogg
 	}
 	c, err := tx.OrgChannel(o.ID, req.Id)
 	if err != nil {
+		return nil, err
+	}
+	if err := validateRknNumber(c, c.RknNumber); err != nil {
 		return nil, err
 	}
 	prices := map[string]*store.Price{}

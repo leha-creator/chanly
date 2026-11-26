@@ -47,6 +47,42 @@ func TestAtomicPricesCannotBypassOriginalOrFinalActive(t *testing.T) {
 	}
 }
 
+func TestSaveRequiresRknNumberAboveThreshold(t *testing.T) {
+	number, blank, empty := "4930000001", " \t ", ""
+	for _, tc := range []struct {
+		name        string
+		subscribers int
+		saved       string
+		input       *string
+		reject      bool
+	}{
+		{"below threshold", rkn - 1, "", nil, false},
+		{"at threshold", rkn, "", nil, false},
+		{"missing", rkn + 1, "", nil, true},
+		{"clear saved number", rkn + 1, number, &empty, true},
+		{"whitespace", rkn + 1, number, &blank, true},
+		{"legacy whitespace", rkn + 1, blank, nil, true},
+		{"keep saved number", rkn + 1, number, nil, false},
+		{"supply number", rkn + 1, "", &number, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := priced(StatusModeration)
+			c.SubscribersCount, c.RknNumber = tc.subscribers, tc.saved
+			before := *c
+			description := "updated"
+			prices := []Price{{FormatID: "f_2_48", Amount: 400000, IsEnabled: true}}
+			_, err := c.UpdateProfileWithPrices(ProfileUpdate{Description: &description, Prices: &prices, RknNumber: tc.input}, formats, rkn, t0.Add(time.Hour), 0)
+			if tc.reject {
+				if !errors.Is(err, ErrRknNumberRequired) || !reflect.DeepEqual(*c, before) {
+					t.Fatalf("expected atomic rejection: %v, channel %+v", err, c)
+				}
+			} else if err != nil || c.Description != description {
+				t.Fatalf("expected successful update: %v", err)
+			}
+		})
+	}
+}
+
 func TestAtomicInvalidPricesAndOmission(t *testing.T) {
 	c := priced(StatusModeration)
 	before := *c

@@ -185,6 +185,19 @@ func TestChannelConnection(t *testing.T) {
 	}
 
 	// Шаг 5: категория, описание, номер РКН (12 000 подписчиков).
+	for _, req := range []struct {
+		method, suffix string
+		body           map[string]any
+	}{
+		{http.MethodPatch, "", map[string]any{"description": "Нет номера РКН"}},
+		{http.MethodPut, "/prices", map[string]any{"prices": []map[string]any{{"format_id": "f_1_24", "amount": 300000, "is_enabled": true}}}},
+	} {
+		r := blg.do(req.method, "/blogger/channels/"+ch.ID+req.suffix, req.body)
+		code, details := r.errorCode(t)
+		if r.status != http.StatusUnprocessableEntity || code != "validation_failed" || details["field"] != "rkn_number" || details["reason"] != "required" {
+			t.Fatalf("missing RKN number: %d %s", r.status, r.body)
+		}
+	}
 	r = blg.do(http.MethodPatch, "/blogger/channels/"+ch.ID, map[string]any{
 		"description": "Рецепты на каждый день", "category_id": channeltest.CategoryFood.String(), "rkn_number": "4930000001",
 	})

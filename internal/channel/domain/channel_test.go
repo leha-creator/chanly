@@ -279,7 +279,7 @@ func TestUpdateProfile(t *testing.T) {
 		c := channelIn(StatusModeration)
 		c.SubscribersCount = tc.subs
 		c.RknStatus = tc.cur
-		if tc.cur == RknConfirmed {
+		if tc.cur == RknConfirmed || tc.cur == RknRejected {
 			c.RknNumber = "old"
 		}
 		if _, err := c.UpdateProfile(ProfileUpdate{RknNumber: tc.number}, 10000, t0); err != nil {
