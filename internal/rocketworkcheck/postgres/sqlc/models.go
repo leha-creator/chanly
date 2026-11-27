@@ -239,6 +239,31 @@ type Channel struct {
 	OrdPlatformReadyAt      pgtype.Timestamptz
 }
 
+type ChannelAuthor struct {
+	ChannelID      pgtype.UUID
+	OrganizationID pgtype.UUID
+	UserID         pgtype.UUID
+	LinkedAt       pgtype.Timestamptz
+	MaxUserID      *int64
+	MaxVerifiedAt  pgtype.Timestamptz
+}
+
+type ChannelAuthorMaxReset struct {
+	UserID  pgtype.UUID
+	ResetAt pgtype.Timestamptz
+}
+
+type ChannelAuthorMessage struct {
+	ID             pgtype.UUID
+	ChannelID      pgtype.UUID
+	AdminID        pgtype.UUID
+	IdempotencyKey string
+	Method         string
+	Body           string
+	RecipientHash  string
+	Status         string
+}
+
 type ChannelCategory struct {
 	ID        pgtype.UUID
 	Slug      string

@@ -93,6 +93,9 @@ func (s *Service) ChannelPostCreated(ctx context.Context, ev EventRef, p Channel
 		if err := s.save(ctx, op, c, change); err != nil {
 			return err
 		}
+		if err := s.AuthorMessages.RecordCodeAuthor(ctx, c.ID, lc, now); err != nil {
+			return err
+		}
 		if err := s.Audit.Record(ctx, audit.Entry{
 			Action: "channel.linked", ObjectType: "channel", ObjectID: c.ID.String(),
 			Data:           map[string]any{"max_chat_id": c.MaxChatID, "status": c.Status},

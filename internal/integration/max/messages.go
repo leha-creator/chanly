@@ -59,6 +59,28 @@ type newMessage struct {
 	Format string `json:"format,omitempty"`
 }
 
+// SendPrivateText delivers an operator's literal text once. An ambiguous write cannot
+// be replayed and the outbound journal must not retain the conversation.
+func (c *Client) SendPrivateText(ctx context.Context, userID int64, text string) error {
+	resp, err := c.do(WithPriority(ctx, ratelimit.PriorityReply), request{
+		operation: "SendPrivateText", method: http.MethodPost, path: "/messages",
+		query: url.Values{"user_id": {strconv.FormatInt(userID, 10)}}, body: newMessage{Text: text},
+		buckets: []ratelimit.Bucket{c.chatBucket("user", userID)}, expected: userMessageRejections,
+		privateWrite: true,
+	})
+	if resp.Status == http.StatusTooManyRequests {
+		return job.Retry(fmt.Errorf("max private message rate limited"), time.Minute)
+	}
+	if err != nil {
+		return err
+	}
+	var sent sentMessage
+	if json.Unmarshal(resp.Body, &sent) != nil || sent.Message.Body.MID == "" {
+		return fmt.Errorf("max private message received no delivery confirmation")
+	}
+	return nil
+}
+
 type sentMessage struct {
 	Message struct {
 		Body struct {

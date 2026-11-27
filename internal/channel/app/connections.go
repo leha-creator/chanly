@@ -441,6 +441,7 @@ func (s *Service) finishConnection(ctx context.Context, p ConnectionPayload, ch 
 		if err = s.save(ctx, "Channel.Connection.Refresh", locked, change); err != nil {
 			return err
 		}
+		initial := locked.OrganizationID == nil
 		change, err = locked.LinkTo(current.OrganizationID, s.Config.RknThreshold, s.Clock.Now())
 		if err != nil && !errors.Is(err, domain.ErrAlreadyLinked) {
 			return fail("channel_unavailable")
@@ -449,6 +450,9 @@ func (s *Service) finishConnection(ctx context.Context, p ConnectionPayload, ch 
 			if err = s.save(ctx, "Channel.Connection.Claim", locked, change); err != nil {
 				return err
 			}
+		}
+		if err := s.AuthorMessages.RecordConnectionAuthor(ctx, locked.ID, current, initial, s.Clock.Now()); err != nil {
+			return err
 		}
 		actorCtx := audit.WithActor(ctx, audit.Actor{Type: audit.ActorBlogger, UserID: &current.UserID, OrganizationID: &current.OrganizationID})
 		if err = s.Audit.Record(actorCtx, audit.Entry{Action: "channel.linked", ObjectType: "channel", ObjectID: locked.ID.String(),

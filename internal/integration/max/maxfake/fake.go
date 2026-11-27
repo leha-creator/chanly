@@ -76,6 +76,11 @@ func (c *Client) SendUserMessage(_ context.Context, userID int64, text string) (
 	return c.add(Message{UserID: userID, Text: text})
 }
 
+func (c *Client) SendPrivateText(ctx context.Context, userID int64, text string) error {
+	_, err := c.SendUserMessage(ctx, userID, text)
+	return err
+}
+
 // FailUserMessagesWith ломает только личные сообщения; nil — снова отправлять.
 func (c *Client) FailUserMessagesWith(err error) {
 	c.mu.Lock()

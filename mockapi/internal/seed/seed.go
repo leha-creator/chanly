@@ -200,6 +200,9 @@ func Load(d *store.Data, now time.Time) {
 			Rating: 100 - i%4*5, AnomalyFlags: c.anomaly, Prices: map[string]*store.Price{}, CreatedAt: day(-30 - i),
 		}
 		x.MetricsHistory = demoMetrics(now, x.Subscribers, x.AvgViews)
+		if org == OrgBlogger {
+			x.AuthorID = UserBlogger
+		}
 		if c.category {
 			x.CategoryID = ptr(ID(c.cat))
 		}

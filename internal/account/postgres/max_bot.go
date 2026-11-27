@@ -62,11 +62,17 @@ func (r *MAXBot) ConnectionByHash(ctx context.Context, hash string) (*domain.MAX
 }
 func (r *MAXBot) Connect(ctx context.Context, c *domain.MAXBotConnection, maxID int64, now time.Time) error {
 	queries := r.s.q(ctx)
+	if err := queries.ResetChannelAuthorMAX(ctx, sqlc.ResetChannelAuthorMAXParams{UserID: c.UserID, ResetAt: now}); err != nil {
+		return err
+	}
 	if err := queries.SetNotificationMAXRecipient(ctx, sqlc.SetNotificationMAXRecipientParams{UserID: c.UserID, MaxUserID: maxID, ConnectedAt: now}); err != nil {
 		return err
 	}
 	return queries.CompleteMAXBotConnection(ctx, c.ID)
 }
-func (r *MAXBot) Disconnect(ctx context.Context, user uuid.UUID) error {
+func (r *MAXBot) Disconnect(ctx context.Context, user uuid.UUID, now time.Time) error {
+	if err := r.s.q(ctx).ResetChannelAuthorMAX(ctx, sqlc.ResetChannelAuthorMAXParams{UserID: user, ResetAt: now}); err != nil {
+		return err
+	}
 	return r.s.q(ctx).DisconnectNotificationMAXBot(ctx, user)
 }

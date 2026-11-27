@@ -39,3 +39,11 @@ UPDATE notification_max_bot_connection SET status='connected' WHERE id=sqlc.arg(
 
 -- name: DisconnectNotificationMAXBot :exec
 DELETE FROM user_notification_max_bot WHERE user_id=sqlc.arg(user_id);
+
+-- name: ResetChannelAuthorMAX :exec
+WITH cleared AS (
+    UPDATE channel_author SET max_user_id=NULL, max_verified_at=NULL
+    WHERE user_id = @user_id AND max_verified_at <= @reset_at::timestamptz
+)
+INSERT INTO channel_author_max_reset(user_id,reset_at) VALUES (@user_id,@reset_at)
+ON CONFLICT(user_id) DO UPDATE SET reset_at=GREATEST(channel_author_max_reset.reset_at,EXCLUDED.reset_at);

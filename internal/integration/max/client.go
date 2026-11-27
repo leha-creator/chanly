@@ -133,15 +133,16 @@ func (c *Client) chatBucket(kind string, id int64) ratelimit.Bucket {
 
 // request — запрос к MAX: ожидание токенов, затем outbound.
 type request struct {
-	operation string
-	method    string
-	path      string
-	query     url.Values
-	body      any
-	buckets   []ratelimit.Bucket
-	object    string
-	objectID  string
-	redact    []string
+	privateWrite bool
+	operation    string
+	method       string
+	path         string
+	query        url.Values
+	body         any
+	buckets      []ratelimit.Bucket
+	object       string
+	objectID     string
+	redact       []string
 	// create и checkExisting — вызов создаёт объект: при таймауте перед повтором проверить,
 	// не создан ли он (03 §11).
 	create        bool
@@ -165,6 +166,7 @@ func (c *Client) do(ctx context.Context, r request) (outbound.Response, error) {
 		u += "?" + r.query.Encode()
 	}
 	return c.out.Do(ctx, outbound.Call{
+		Sensitive: r.privateWrite, NoRetry: r.privateWrite,
 		Operation:          r.operation,
 		Method:             r.method,
 		URL:                u,

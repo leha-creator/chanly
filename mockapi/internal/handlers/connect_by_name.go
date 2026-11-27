@@ -41,6 +41,9 @@ func mockConnectByName(tx *store.Tx, c *store.ChannelConnection) {
 	case !ch.BotIsAdmin || !slices.Contains(ch.BotPermissions, "write") || !slices.Contains(ch.BotPermissions, "delete"):
 		c.Reason = "bot_rights_required"
 	default:
+		if ch.OrgID == nil {
+			ch.AuthorID = c.UserID
+		}
 		ch.OrgID = &c.OrgID
 		if ch.Status == "unclaimed" {
 			ch.Status = "pending_rights"

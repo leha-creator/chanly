@@ -90,6 +90,8 @@ type Alerter interface {
 // Deps — зависимости сервиса; связывает bootstrap. ChatReader и ChatManager нужны
 // только в режиме worker.
 type Deps struct {
+	AuthorMessages  domain.AuthorMessages
+	AuthorDelivery  AuthorDelivery
 	Connections     domain.Connections
 	UserMemberships domain.UserMembershipReader
 	Channels        domain.Channels

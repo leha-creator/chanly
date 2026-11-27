@@ -79,6 +79,40 @@ func TestSendChatMessage(t *testing.T) {
 	}
 }
 
+func TestPrivateTextUsesPersonalDialogOnce(t *testing.T) {
+	const message = "Сообщение <&> **без разметки**"
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		attempt := calls.Add(1)
+		var body map[string]string
+		if r.Method != "POST" || r.URL.Path != "/messages" || r.URL.RawQuery != "user_id=7102" ||
+			json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 1 || body["text"] != message {
+			t.Error("unexpected private message request")
+		}
+		if attempt == 1 {
+			_, _ = w.Write(testdata(t, "message_sent.json"))
+			return
+		}
+		// A failure after receiving the body has an uncertain outcome.
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	c, d := newClient(t, srv, nil)
+	if err := c.SendPrivateText(t.Context(), 7102, message); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SendPrivateText(t.Context(), 7102, message); err == nil || calls.Load() != 2 {
+		t.Fatalf("err=%v calls=%d", err, calls.Load())
+	}
+	var row string
+	if err := d.Pool.QueryRow(t.Context(), `SELECT string_agg(concat(request::text, response_body::text, object_id), ' ') FROM outbound_request WHERE operation='SendPrivateText'`).Scan(&row); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(row, "7102") || strings.Contains(row, message) {
+		t.Fatal("private message data persisted in request log")
+	}
+}
+
 func TestGetMe(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/me" {

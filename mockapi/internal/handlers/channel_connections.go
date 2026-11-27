@@ -167,6 +167,12 @@ func (h *Handlers) ClaimChannelConnection(ctx context.Context, req api.ClaimChan
 			case !ch.BotIsAdmin || !slices.Contains(ch.BotPermissions, "write") || !slices.Contains(ch.BotPermissions, "delete"):
 				c.Reason = "bot_rights_required"
 			default:
+				if ch.OrgID == nil {
+					ch.AuthorID = c.UserID
+				}
+				if ch.AuthorID == c.UserID && c.TokenUsedAt.After(ch.MAXVerifiedAt) {
+					ch.AuthorMAX, ch.MAXVerifiedAt = c.MaxUserID, c.TokenUsedAt
+				}
 				ch.OrgID = &c.OrgID
 				if ch.Status == "unclaimed" {
 					ch.Status = "pending_rights"
@@ -198,6 +204,7 @@ func mockStartConnection(tx *store.Tx, body map[string]interface{}) {
 	for _, c := range tx.D.ChannelConnections {
 		if c.TokenHash == hash && c.Status == "pending" && tx.Now.Before(c.ExpiresAt) {
 			c.MaxUserID = int64(userID)
+			c.TokenUsedAt = tx.Now
 			c.Status = "ready"
 			c.UpdatedAt = tx.Now
 			tx.D.NextMaxChatID--

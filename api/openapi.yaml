@@ -2413,6 +2413,70 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /admin/channels/{id}/contact-methods:
+    get:
+      tags: [admin-channels]
+      operationId: getAdminChannelContactMethods
+      summary: Доступные способы связи с автором канала в любом статусе
+      description: 'Роль: moderator, senior. Возвращает только способы с подтверждённым получателем. Список может быть пустым.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Способы связи
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ChannelContactMethodItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/channels/{id}/messages:
+    post:
+      tags: [admin-channels]
+      operationId: sendAdminChannelMessage
+      summary: Поставить сообщение автору канала в очередь
+      description: 'Роль: moderator, senior. Любой статус канала. Повтор того же запроса с тем же ключом возвращает 202.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, text]
+              properties:
+                method: { $ref: '#/components/schemas/ChannelContactMethod' }
+                text: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        '202':
+          description: Сообщение принято в очередь
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [queued] }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: Способ связи недоступен или ключ использован с другим содержимым
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/channels/{id}/approve:
     post:
       tags: [admin-channels]
@@ -5178,6 +5242,14 @@ components:
             request_id: 0190a000-0000-7000-8000-00000000aaaa
 
   schemas:
+    ChannelContactMethod:
+      type: string
+      enum: [email, max_bot, telegram_bot]
+    ChannelContactMethodItem:
+      type: object
+      required: [method]
+      properties:
+        method: { $ref: '#/components/schemas/ChannelContactMethod' }
     RealtimeControl:
       type: object
       additionalProperties: false

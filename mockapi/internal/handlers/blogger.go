@@ -69,12 +69,12 @@ func (h *Handlers) ListBloggerChannels(ctx context.Context, req api.ListBloggerC
 func (h *Handlers) CreateChannelLinkCode(ctx context.Context, req api.CreateChannelLinkCodeRequestObject) (api.CreateChannelLinkCodeResponseObject, error) {
 	tx, done := h.st.Begin(ctx)
 	defer done()
-	_, o, err := blogger(ctx, tx)
+	u, o, err := blogger(ctx, tx)
 	if err != nil {
 		return nil, err
 	}
 	code := linkCode()
-	lc := &store.LinkCode{Code: code, OrgID: o.ID, ExpiresAt: tx.Now.Add(time.Hour)}
+	lc := &store.LinkCode{Code: code, OrgID: o.ID, UserID: u.ID, ExpiresAt: tx.Now.Add(time.Hour)}
 	tx.D.LinkCodes = append(tx.D.LinkCodes, lc)
 	h.logger(ctx).Info("channel link code issued", "op", "Channel.LinkCode", "organization_id", o.ID) // код в журнал не пишется
 	return api.CreateChannelLinkCode201JSONResponse{

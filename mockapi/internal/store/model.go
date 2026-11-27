@@ -110,6 +110,9 @@ type Unavailability struct {
 }
 
 type Channel struct {
+	AuthorID       uuid.UUID
+	AuthorMAX      int64
+	MAXVerifiedAt  time.Time
 	ID             uuid.UUID
 	OrgID          *uuid.UUID
 	MaxChatID      int64
@@ -151,6 +154,7 @@ type ModerationEntry struct {
 }
 
 type LinkCode struct {
+	UserID    uuid.UUID
 	Code      string
 	OrgID     uuid.UUID
 	ExpiresAt time.Time
@@ -158,6 +162,7 @@ type LinkCode struct {
 
 // ChannelConnection is the in-memory counterpart of an onboarding session.
 type ChannelConnection struct {
+	TokenUsedAt                     time.Time
 	ChannelName                     string
 	ID, OrgID, UserID               uuid.UUID
 	TokenHash                       string
@@ -395,6 +400,8 @@ type TelegramBotConnection struct {
 }
 
 type Data struct {
+	AuthorMessages         map[string]api.SendAdminChannelMessageJSONRequestBody
+	AuthorMAXReset         map[uuid.UUID]time.Time
 	Support                *SupportState
 	MaxBotBindings         map[uuid.UUID]int64
 	TelegramBotBindings    map[uuid.UUID]int64
@@ -439,6 +446,8 @@ type Data struct {
 // NewData создаёт пустое состояние.
 func NewData() *Data {
 	return &Data{
+		AuthorMessages:      map[string]api.SendAdminChannelMessageJSONRequestBody{},
+		AuthorMAXReset:      map[uuid.UUID]time.Time{},
 		MaxBotBindings:      map[uuid.UUID]int64{},
 		TelegramBotBindings: map[uuid.UUID]int64{},
 		Settings:            map[uuid.UUID]Settings{}, EmailChanges: map[uuid.UUID]*MockEmailChange{},

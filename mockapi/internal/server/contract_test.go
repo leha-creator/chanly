@@ -85,9 +85,11 @@ func checkoutDraft(e *env) string {
 }
 
 var cases = map[string]opCase{
-	"getTelegramBot":              {user: adv},
-	"disconnectTelegramBot":       {user: adv, noBody: true},
-	"createTelegramBotConnection": {user: adv, noBody: true},
+	"getAdminChannelContactMethods": {user: mod, params: id(seed.ID(105))},
+	"sendAdminChannelMessage":       {user: mod, params: id(seed.ID(105)), header: idem("author-message"), body: map[string]string{"method": "email", "text": "Уточните описание канала"}},
+	"getTelegramBot":                {user: adv},
+	"disconnectTelegramBot":         {user: adv, noBody: true},
+	"createTelegramBotConnection":   {user: adv, noBody: true},
 	"getTelegramBotConnection": {user: adv, prepare: func(e *env) (map[string]string, any) {
 		var c struct {
 			ID string `json:"id"`

@@ -114,6 +114,6 @@ func (s *Service) DisconnectMAXBot(ctx context.Context, p Principal) error {
 		if err := s.MAXBot.ExpireConnections(ctx, p.UserID); err != nil {
 			return err
 		}
-		return s.MAXBot.Disconnect(ctx, p.UserID)
+		return s.MAXBot.Disconnect(ctx, p.UserID, s.Clock.Now())
 	})
 }

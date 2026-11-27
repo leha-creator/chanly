@@ -16,6 +16,20 @@ import (
 
 // Register регистрирует обработчики событий MAX в dispatcher и виды заданий модуля (R-16).
 func Register(w *job.Worker, d *inbound.Dispatcher, svc *app.Service) {
+	w.Register(app.KindSendAuthorMessage, func(ctx context.Context, r job.Running) error {
+		var p app.AuthorMessagePayload
+		if err := decode(r, &p); err != nil {
+			return err
+		}
+		return svc.SendAuthorMessage(ctx, p.MessageID)
+	}, job.HandlerOptions{OnExhausted: func(ctx context.Context, r job.Running, _ error) {
+		var p app.AuthorMessagePayload
+		if decode(r, &p) == nil {
+			if err := svc.AuthorMessageExhausted(ctx, p.MessageID); err != nil {
+				svc.Log.ErrorContext(ctx, "author message finalization failed", "message_id", p.MessageID, "error", err)
+			}
+		}
+	}})
 	w.Register(app.KindConnectChannelByName, func(ctx context.Context, r job.Running) error {
 		var p app.ConnectionPayload
 		if err := decode(r, &p); err != nil {

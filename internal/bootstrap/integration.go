@@ -35,6 +35,7 @@ type mailer interface {
 
 // maxAPI — методы адаптера MAX, которые использует сборка (integration/max, maxfake).
 type maxAPI interface {
+	SendPrivateText(context.Context, int64, string) error
 	GetMe(ctx context.Context) (max.Bot, error)
 	SendChatMessage(ctx context.Context, chatID int64, text string) (string, error)
 	SendUserMessage(ctx context.Context, userID int64, text string) (string, error)

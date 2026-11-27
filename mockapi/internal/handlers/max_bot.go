@@ -29,6 +29,7 @@ func (h *Handlers) DisconnectMaxBot(ctx context.Context, _ api.DisconnectMaxBotR
 		return nil, err
 	}
 	tx.D.MaxBotBindings[u.ID] = 0
+	tx.D.AuthorMAXReset[u.ID] = tx.Now
 	for _, c := range tx.D.MaxBotConnections {
 		if c.UserID == u.ID {
 			c.Status = "expired"
@@ -103,6 +104,7 @@ func mockStartMaxBotConnection(tx *store.Tx, body map[string]interface{}) {
 				return
 			}
 			tx.D.MaxBotBindings[c.UserID] = int64(userID)
+			tx.D.AuthorMAXReset[c.UserID] = tx.Now
 			c.Status = "connected"
 			return
 		}

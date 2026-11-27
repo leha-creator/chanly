@@ -78,6 +78,14 @@ func (unimplemented) BlockChannel(context.Context, apigen.BlockChannelRequestObj
 	return nil, apperr.NotImplemented("blockChannel")
 }
 
+func (unimplemented) GetAdminChannelContactMethods(context.Context, apigen.GetAdminChannelContactMethodsRequestObject) (apigen.GetAdminChannelContactMethodsResponseObject, error) {
+	return nil, apperr.NotImplemented("getAdminChannelContactMethods")
+}
+
+func (unimplemented) SendAdminChannelMessage(context.Context, apigen.SendAdminChannelMessageRequestObject) (apigen.SendAdminChannelMessageResponseObject, error) {
+	return nil, apperr.NotImplemented("sendAdminChannelMessage")
+}
+
 func (unimplemented) RejectChannel(context.Context, apigen.RejectChannelRequestObject) (apigen.RejectChannelResponseObject, error) {
 	return nil, apperr.NotImplemented("rejectChannel")
 }

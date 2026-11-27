@@ -135,7 +135,7 @@ func (s *Service) AnonymizeSubject(ctx context.Context, email string, operatorID
 			if err := s.MAXBot.ExpireConnections(ctx, u.ID); err != nil {
 				return err
 			}
-			if err := s.MAXBot.Disconnect(ctx, u.ID); err != nil {
+			if err := s.MAXBot.Disconnect(ctx, u.ID, now); err != nil {
 				return err
 			}
 		}

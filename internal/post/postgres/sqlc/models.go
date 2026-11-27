@@ -241,6 +241,31 @@ type Channel struct {
 	OrdPlatformReadyAt      *time.Time
 }
 
+type ChannelAuthor struct {
+	ChannelID      uuid.UUID
+	OrganizationID uuid.UUID
+	UserID         uuid.UUID
+	LinkedAt       time.Time
+	MaxUserID      *int64
+	MaxVerifiedAt  *time.Time
+}
+
+type ChannelAuthorMaxReset struct {
+	UserID  uuid.UUID
+	ResetAt time.Time
+}
+
+type ChannelAuthorMessage struct {
+	ID             uuid.UUID
+	ChannelID      uuid.UUID
+	AdminID        uuid.UUID
+	IdempotencyKey string
+	Method         string
+	Body           string
+	RecipientHash  string
+	Status         string
+}
+
 type ChannelCategory struct {
 	ID        uuid.UUID
 	Slug      string

@@ -159,7 +159,7 @@ func newEnv(t *testing.T) *env {
 	txr := tx.NewRunner(d.Pool, log)
 	e := &env{t: t, d: d, clk: clk, max: newFakeMAX(), alerts: &alerts{}, avail: &availability{}, store: st, logs: logs}
 	e.svc = app.New(app.Deps{
-		Channels: st.Channels(), LinkCodes: st.LinkCodes(), Categories: st.Categories(),
+		AuthorMessages: st, Channels: st.Channels(), LinkCodes: st.LinkCodes(), Categories: st.Categories(),
 		Formats: st.Formats(), Prices: st.Prices(), Unavail: st.Unavailabilities(), Metrics: st.Metrics(),
 		Catalog: st.Catalog(), Admin: st.AdminChannels(), Messages: e.max,
 		Chats: e.max, Bot: e.max, Availability: e.avail, Alerts: e.alerts,

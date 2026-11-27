@@ -30,5 +30,5 @@ type MAXBotRepository interface {
 	Connection(context.Context, uuid.UUID, uuid.UUID, bool) (*MAXBotConnection, error)
 	ConnectionByHash(context.Context, string) (*MAXBotConnection, error)
 	Connect(context.Context, *MAXBotConnection, int64, time.Time) error
-	Disconnect(context.Context, uuid.UUID) error
+	Disconnect(context.Context, uuid.UUID, time.Time) error
 }

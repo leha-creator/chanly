@@ -106,6 +106,10 @@ func newChannelService(cfg Config, in *infra, txRunner tx.Runner, queue job.Enqu
 	}
 	day := 24 * time.Hour
 	deps := channelapp.Deps{
+		AuthorMessages: store,
+		AuthorDelivery: channelapp.AuthorDelivery{Mail: in.mail, MAX: in.max,
+			EmailEnabled: cfg.Env == EnvTest || (cfg.SMTP.Host != "" && cfg.MailFrom != ""),
+			MAXEnabled:   cfg.Env == EnvTest || cfg.MAX.BotToken != ""},
 		Connections: store.Connections(),
 		Channels:    store.Channels(), LinkCodes: store.LinkCodes(), Categories: store.Categories(), Counter: store.Categories(),
 		Formats: store.Formats(), Prices: store.Prices(), Unavail: store.Unavailabilities(), Metrics: store.Metrics(),
@@ -123,6 +127,9 @@ func newChannelService(cfg Config, in *infra, txRunner tx.Runner, queue job.Enqu
 			},
 			Metrics: domain.MetricsConfig{SubscribersSpikeBP: ch.MetricsSubscribersSpikeBP, ViewsMinBP: ch.MetricsViewsMinBP},
 		},
+	}
+	if cfg.Telegram.Enabled {
+		deps.AuthorDelivery.Telegram = telegramClient(cfg, in)
 	}
 	if in.max != nil {
 		port := channelMAX{api: in.max}
