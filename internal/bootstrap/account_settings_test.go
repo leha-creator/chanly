@@ -54,6 +54,14 @@ func TestAdminModerationMessengerDelivery(t *testing.T) {
 		}
 	}
 	notify()
+	if n := a.count(`SELECT count(*) FROM job j JOIN notification n ON j.payload->>'notification_id'=n.id::text
+		WHERE n.template='order.post_submitted' AND j.status='pending' AND j.kind='send_admin_notification'`); n != 2 {
+		t.Fatalf("admin deliveries reserved for compatible workers: %d", n)
+	}
+	if n := a.count(`SELECT count(*) FROM job j JOIN notification n ON j.payload->>'notification_id'=n.id::text
+		WHERE n.template IN ('order.post_submitted','channel.submitted') AND j.kind='send_notification'`); n != 0 {
+		t.Fatalf("admin deliveries visible to legacy workers: %d", n)
+	}
 	a.settle()
 	if len(maxDelivery.Messages()) != 1 || len(telegramDelivery.Messages()) != before+2 || len(admin.notifications(t, "").Items) != 2 {
 		t.Fatal("per-event MAX preference affected another delivery channel")

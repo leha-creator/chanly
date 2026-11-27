@@ -310,7 +310,7 @@ func TestPrivateChannelConnectionInProduction(t *testing.T) {
 	}
 	var isPublic bool
 	var status string
-	if err := a.db.Pool.QueryRow(context.Background(), `SELECT is_public,status FROM channel WHERE id=$1`, chID).Scan(&isPublic, &status); err != nil || isPublic || status != "draft" {
+	if err := a.db.Pool.QueryRow(context.Background(), `SELECT is_public,status FROM channel WHERE id=$1`, chID).Scan(&isPublic, &status); err != nil || isPublic || status != "pending_rights" {
 		t.Fatalf("private persisted: %v %s %v", isPublic, status, err)
 	}
 	path := "/blogger/channels/" + chID.String()

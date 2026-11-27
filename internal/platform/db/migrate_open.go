@@ -40,6 +40,7 @@ func MigrateURLWithOptions(ctx context.Context, url, appRole, command string, lo
 	}
 	cfg.MaxConns = 2
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cfg.ConnConfig.RuntimeParams["maxim.channel_submission"] = "explicit"
 	cfg.ConnConfig.RuntimeParams["maxim.app_role"] = appRole
 	if opts.ChannelRKNThreshold > 0 {
 		cfg.ConnConfig.RuntimeParams["maxim.channel_rkn_threshold"] = strconv.Itoa(opts.ChannelRKNThreshold)

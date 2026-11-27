@@ -27,3 +27,16 @@ e1fb2edde419e7932c0a4d8e4bc0c2283254145f84a9f22efe3f116b070afe7f  migrations/001
 # values so retained integration records remain valid. Covered by support
 # PostgreSQL workflow, webhook isolation and migration-backed bootstrap tests.
 5e45bbc592b3a98dee2e410496f1ff407e40642370304e0409cf2e2ef8da0f2a  migrations/00112_support.sql
+
+# 115 widens both channel status CHECKs atomically. Migration 99 installs
+# the legacy representation before 115 performs its backfill: both old
+# status columns remain readable by the d9633887/e85eadcc API, even on slot
+# rollback. TestChannelSubmissionMigration keeps an old session across Up
+# and exercises legacy writes, catalogue changes and disconnect snapshots.
+33e85bbda3d51f7b362193d0a785eed74fef0e0c0de07618e92d027c614185ae  migrations/00115_channel_submission.sql
+
+# 116 backfills a newly added column, then sets NOT NULL and DEFAULT now()
+# in the same transaction. No previous column becomes required. Old sqlc
+# writers name their columns and omit created_at; readers select named
+# columns. TestChannelMessageHistoryLegacyTimestamp covers both directions.
+9d8820bb10e29f92e2cfbbd5fe6c07e62d3ca49d30cd12c43ec15458091c8d86  migrations/00116_channel_message_history.sql

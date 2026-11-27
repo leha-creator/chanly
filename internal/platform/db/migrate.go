@@ -48,6 +48,19 @@ func migrateDB(ctx context.Context, sqlDB *sql.DB, command string, log *slog.Log
 	var results []*goose.MigrationResult
 	switch command {
 	case MigrateUp:
+		// Install the legacy storage adapter before 115 can expose its first
+		// draft to a running old API. Fresh databases apply 99 in sequence.
+		// ApplyVersion targets only this backport; other missing migrations
+		// still fail Goose's normal ordering checks.
+		if from >= 100 {
+			r, bridgeErr := p.ApplyVersion(ctx, 99, true)
+			if bridgeErr != nil && !errors.Is(bridgeErr, goose.ErrAlreadyApplied) {
+				return fmt.Errorf("install channel compatibility bridge: %w", bridgeErr)
+			}
+			if r != nil {
+				log.InfoContext(ctx, "installed channel compatibility migration", "version", r.Source.Version)
+			}
+		}
 		results, err = p.Up(ctx)
 	case MigrateDown:
 		var r *goose.MigrationResult

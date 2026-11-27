@@ -40,6 +40,7 @@ func Open(ctx context.Context, url string, maxConns int32, log *slog.Logger) (*p
 	}
 	cfg.MaxConns = maxConns
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
+	cfg.ConnConfig.RuntimeParams["maxim.channel_submission"] = "explicit"
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create pool: %w", err)

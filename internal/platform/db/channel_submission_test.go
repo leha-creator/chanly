@@ -4,10 +4,15 @@ import (
 	"context"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+
 	"github.com/leha-creator/chanly/internal/platform/db"
 	"github.com/leha-creator/chanly/internal/platform/dbtest"
 	"github.com/leha-creator/chanly/internal/platform/ids"
 	"github.com/leha-creator/chanly/internal/platform/logx"
+	"github.com/leha-creator/chanly/migrations"
 )
 
 func TestChannelSubmissionMigration(t *testing.T) {
@@ -19,12 +24,31 @@ func TestChannelSubmissionMigration(t *testing.T) {
 		if err := d.Owner.QueryRow(ctx, `SELECT max(version_id) FROM goose_db_version WHERE is_applied`).Scan(&version); err != nil {
 			t.Fatal(err)
 		}
-		if version <= 114 {
+		if version <= 113 {
 			break
 		}
 		if err := db.MigrateURL(ctx, d.OwnerURL, dbtest.AppRole, db.MigrateDown, log); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// d9633887 and e85eadcc both had migration 113 and no storage bridge.
+	owner := stdlib.OpenDBFromPool(d.Owner)
+	defer owner.Close()
+	p, err := goose.NewProvider(goose.DialectPostgres, owner, migrations.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.ApplyVersion(ctx, 99, false); err != nil {
+		t.Fatal(err)
+	}
+	// Keep the old session and its prepared projections across the deploy.
+	old, err := pgx.Connect(ctx, d.AppURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close(ctx)
+	if _, err := old.Prepare(ctx, "old_channel", `SELECT status,status_before_disconnect FROM channel WHERE id=$1`); err != nil {
+		t.Fatal(err)
 	}
 	exec := func(sql string, args ...any) {
 		t.Helper()
@@ -78,12 +102,41 @@ func TestChannelSubmissionMigration(t *testing.T) {
 	assertStatus := func(id, want string) {
 		t.Helper()
 		var status string
-		if err := d.Owner.QueryRow(ctx, `SELECT status FROM channel WHERE id=$1`, id).Scan(&status); err != nil || status != want {
+		if err := d.Owner.QueryRow(ctx, `SELECT CASE WHEN profile_draft THEN 'draft' ELSE status END FROM channel WHERE id=$1`, id).Scan(&status); err != nil || status != want {
 			t.Fatalf("channel %s: status %q, want %q, err %v", id, status, want, err)
 		}
 	}
 	for i, p := range profiles {
 		assertStatus(channels[i], p.state)
+	}
+	assertLegacy := func(id, want string) {
+		t.Helper()
+		var status string
+		var previous *string
+		if err := old.QueryRow(ctx, "old_channel", id).Scan(&status, &previous); err != nil || status != want || (previous != nil && *previous == "draft") {
+			t.Fatalf("legacy projection %s: %s, previous=%v, err=%v", id, status, previous, err)
+		}
+	}
+	assertLegacy(channels[1], "pending_rights")
+	assertLegacy(channels[3], "moderation")
+	// After switching back to the old API, a rights refresh implicitly submits.
+	// It cannot requeue a partial profile. The old save can submit a valid one.
+	if _, err := old.Exec(ctx, `UPDATE channel SET status='moderation' WHERE id=$1`, channels[1]); err != nil {
+		t.Fatal(err)
+	}
+	assertStatus(channels[1], "draft")
+	if _, err := old.Exec(ctx, `UPDATE channel SET status='moderation',rkn_number='corrected',rkn_status='pending' WHERE id=$1`, channels[1]); err != nil {
+		t.Fatal(err)
+	}
+	assertLegacy(channels[1], "moderation")
+	assertStatus(channels[1], "moderation")
+	// New worker disconnects a draft while the old slot still reads it.
+	exec(`UPDATE channel SET status='disconnected',status_before_disconnect='draft' WHERE id=$1`, channels[4])
+	assertLegacy(channels[4], "disconnected")
+	var previous string
+	var wasDraft bool
+	if err := old.QueryRow(ctx, `SELECT status_before_disconnect,draft_before_disconnect FROM channel WHERE id=$1`, channels[4]).Scan(&previous, &wasDraft); err != nil || previous != "pending_rights" || !wasDraft {
+		t.Fatalf("disconnect previous=%s draft=%v err=%v", previous, wasDraft, err)
 	}
 	assertStatus(archived, "draft")
 	exec(`UPDATE placement_format SET is_active=false WHERE id='f_1_24'`)

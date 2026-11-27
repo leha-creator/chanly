@@ -51,7 +51,9 @@ func (a *testApp) available(adv *client) int64 {
 	var bal struct {
 		Available int64 `json:"available_amount"`
 	}
-	adv.do(http.MethodGet, "/balance", nil).json(a.t, &bal)
+	r := adv.do(http.MethodGet, "/balance", nil)
+	expectStatus(a.t, r, http.StatusOK, "advertiser balance")
+	r.json(a.t, &bal)
 	return bal.Available
 }
 
@@ -61,7 +63,7 @@ func (a *testApp) disputeAdmin(args ...string) (string, error) {
 	cfg := testConfig()
 	cfg.DatabaseURL = a.db.AppURL
 	var out bytes.Buffer
-	err := runAdmin(context.Background(), cfg, a.mods.in.log, append([]string{"dispute"}, args...), &out)
+	err := runAdmin(withCommandClock(a.t.Context(), a.clk), cfg, a.mods.in.log, append([]string{"dispute"}, args...), &out)
 	return out.String(), err
 }
 
@@ -170,7 +172,8 @@ func TestClaimAndProportionalResolution(t *testing.T) {
 	if out, err := a.disputeAdmin("show", "--placement", pid); err != nil || !strings.Contains(out, "Не тот текст") {
 		t.Fatalf("show: %q %v", out, err)
 	}
-	// Команда идёт по системным часам — позже срока T-06 (2026-10-24 09:00 UTC по часам теста).
+	// T-06 истекает через три дня после открытия претензии.
+	a.clk.Advance(3*24*time.Hour + time.Minute)
 	if out, err := a.disputeAdmin("list", "--overdue"); err != nil || !strings.Contains(out, pid) {
 		t.Fatalf("list --overdue: %q %v", out, err)
 	}
@@ -191,8 +194,11 @@ func TestClaimAndProportionalResolution(t *testing.T) {
 	if n := a.count(`SELECT count(*) FROM payout WHERE placement_id = $1 AND amount = 750000`, pid); n != 1 {
 		t.Fatalf("payout %d", n)
 	}
-	if n := a.count(`SELECT count(*) FROM notification WHERE template = 'placement.dispute_resolved' AND channel = 'cabinet'`); n != 2 {
-		t.Fatalf("dispute_resolved notices %d", n)
+	for _, email := range []string{"adv-claim@example.ru", "blg-claim@example.ru", "moderator-d@example.ru"} {
+		if n := a.count(`SELECT count(*) FROM notification n JOIN "user" u ON u.id=n.user_id
+			WHERE n.template='placement.dispute_resolved' AND n.channel='cabinet' AND u.email=$1`, email); n != 1 {
+			t.Fatalf("dispute_resolved cabinet notices for %s: %d", email, n)
+		}
 	}
 	var ov struct {
 		Placements []acceptView `json:"placements"`
@@ -234,8 +240,6 @@ func TestClaimFullRefundAndWindow(t *testing.T) {
 	if err != nil || !strings.Contains(out, "refunded") || !strings.Contains(out, "post removal queued") {
 		t.Fatalf("resolve: %q %v", out, err)
 	}
-	// Команда идёт по системным часам: задание снятия поставлено на их «сейчас».
-	a.clk.Set(time.Now().Add(time.Minute))
 	a.settle()
 	if st, _ := a.placementState(pid); st != "refunded" {
 		t.Fatalf("status %s", st)

@@ -137,4 +137,16 @@ func TestChannelMessageHistoryLegacyTimestamp(t *testing.T) {
 			t.Fatalf("legacy time %s: got %s want %s, err=%v", id, got, want, err)
 		}
 	}
+	// The previous enqueue SQL omits created_at. After switching back it
+	// still inserts, reads and updates a message on the expanded schema.
+	id := uuid.Must(uuid.NewV7())
+	var created, transactionTime time.Time
+	if err := a.db.Pool.QueryRow(t.Context(), `INSERT INTO channel_author_message(id,channel_id,admin_id,idempotency_key,method,body,recipient_hash,status)
+		SELECT $1,$2,id,$3,'email','old writer','hash','queued' FROM "user" WHERE email='history-migrate@example.test'
+		RETURNING created_at, now()`, id, ch, id.String()).Scan(&created, &transactionTime); err != nil || !created.Equal(transactionTime) {
+		t.Fatalf("old enqueue default: created=%s transaction=%s err=%v", created, transactionTime, err)
+	}
+	if tag, err := a.db.Pool.Exec(t.Context(), `UPDATE channel_author_message SET status='sent' WHERE id=$1 AND status='queued'`, id); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("old completion: %v %v", tag, err)
+	}
 }

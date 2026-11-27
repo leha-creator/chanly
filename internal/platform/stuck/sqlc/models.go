@@ -239,6 +239,8 @@ type Channel struct {
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
 	OrdPlatformReadyAt      *time.Time
+	ProfileDraft            bool
+	DraftBeforeDisconnect   bool
 }
 
 type ChannelAuthor struct {

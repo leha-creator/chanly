@@ -148,8 +148,14 @@ func channel(row sqlc.Channel) *domain.Channel {
 		LockVersion: int(row.LockVersion),
 		CreatedAt:   row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
+	if row.ProfileDraft {
+		c.Status = domain.StatusDraft
+	}
 	if row.StatusBeforeDisconnect != nil {
 		s := domain.Status(*row.StatusBeforeDisconnect)
+		if row.DraftBeforeDisconnect {
+			s = domain.StatusDraft
+		}
 		c.StatusBeforeDisconnect = &s
 	}
 	return c

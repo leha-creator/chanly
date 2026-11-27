@@ -237,6 +237,8 @@ type Channel struct {
 	CreatedAt               pgtype.Timestamptz
 	UpdatedAt               pgtype.Timestamptz
 	OrdPlatformReadyAt      pgtype.Timestamptz
+	ProfileDraft            bool
+	DraftBeforeDisconnect   bool
 }
 
 type ChannelAuthor struct {

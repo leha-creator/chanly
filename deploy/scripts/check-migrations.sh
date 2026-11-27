@@ -9,8 +9,8 @@
 # допустимы только в миграции «сжатия», выпускаемой после того, как ни одна работающая версия
 # их не использует; такая миграция помечается строкой «-- release: contract».
 # Изменение или удаление уже существующей миграции — ошибка всегда.
-# Проверенное расширение CHECK допускается только по точному пути и SHA256
-# из reviewed-migration-expansions.txt; это не разрешение произвольного DROP.
+# Проверенное совместимое расширение допускается только по точному пути и SHA256
+# из reviewed-migration-expansions.txt.
 set -Eeuo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -64,7 +64,7 @@ while IFS=$'\t' read -r status path rest; do
       log error reviewed_expansion_digest_mismatch file="$path"
       errors=$((errors + 1)); continue
     fi
-    log info migration_reviewed_expansion file="$path" sha256="$digest" note="[FIX] verified transactional CHECK widening"
+    log info migration_reviewed_expansion file="$path" sha256="$digest" note="verified backward-compatible expansion"
     continue
   fi
   if grep -qiE '^[[:space:]]*--[[:space:]]*release:[[:space:]]*contract[[:space:]]*$' "$path"; then

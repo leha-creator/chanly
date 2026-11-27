@@ -54,7 +54,7 @@ LIMIT @lim;
 -- name: ListChannelsForMetrics :many
 -- R-13: каналы, которым считаются суточные метрики, порцией по id.
 SELECT id FROM channel
-WHERE status IN ('draft', 'moderation', 'active', 'suspended') AND id > @after::uuid
+WHERE (profile_draft OR status IN ('moderation', 'active', 'suspended')) AND id > @after::uuid
 ORDER BY id
 LIMIT @lim;
 

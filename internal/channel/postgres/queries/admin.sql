@@ -5,7 +5,8 @@
 SELECT sqlc.embed(c), o.name AS organization_name, o.inn AS organization_inn
 FROM channel c LEFT JOIN organization o ON o.id = c.organization_id
 WHERE c.status <> 'unclaimed'
-  AND (sqlc.narg(status)::text IS NULL OR c.status = sqlc.narg(status)::text)
+  AND (sqlc.narg(status)::text IS NULL OR
+       (CASE WHEN c.profile_draft THEN 'draft' ELSE c.status END) = sqlc.narg(status)::text)
   AND (sqlc.narg(rkn_status)::text IS NULL OR c.rkn_status = sqlc.narg(rkn_status)::text)
   AND (sqlc.narg(recheck_due)::boolean IS NULL
        OR coalesce(c.rkn_status = 'confirmed' AND c.rkn_checked_at < @recheck_before::timestamptz, false) = sqlc.narg(recheck_due)::boolean)

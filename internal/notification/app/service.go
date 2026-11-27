@@ -24,6 +24,10 @@ import (
 // KindSendNotification — вид задания отправки (07 §2).
 const KindSendNotification = "send_notification"
 
+// Legacy workers lack the admin messenger templates and role-revocation check.
+// Their job claim filters by registered kind, including after a slot rollback.
+const KindSendAdminNotification = "send_admin_notification"
+
 // Поля журнала модуля (07 §5.1).
 const (
 	KeyNotificationID = "notification_id"
@@ -96,7 +100,7 @@ func DecodeSendPayload(raw []byte) (uuid.UUID, error) {
 }
 
 // Notify создаёт уведомления события (R-1…R-4): в транзакции вызывающего, если она есть,
-// иначе в своей. Строки кабинета доставлены сразу; для бота и почты ставится send_notification
+// иначе в своей. Строки кабинета доставлены сразу; для бота и почты ставится задание отправки
 // в той же транзакции (I-10). Ошибка — ошибка программы или базы: событие откатывается.
 func (s *Service) Notify(ctx context.Context, n domain.Notice) error {
 	const op = "Notification.Notify"
@@ -129,10 +133,14 @@ func (s *Service) Notify(ctx context.Context, n domain.Notice) error {
 			s.log.DebugContext(ctx, "notification already created", logx.KeyOp, op, KeyTemplate, n.Template, "key", n.Key,
 				"skipped", len(rows)-len(inserted))
 		}
+		kind := KindSendNotification
+		if n.Role == domain.RoleAdmin {
+			kind = KindSendAdminNotification
+		}
 		var jobs []job.Job
 		for _, r := range inserted {
 			if r.Deliverable() {
-				jobs = append(jobs, job.Job{Kind: KindSendNotification, DedupeKey: "notification:" + r.ID.String(),
+				jobs = append(jobs, job.Job{Kind: kind, DedupeKey: "notification:" + r.ID.String(),
 					Payload: SendPayload{NotificationID: r.ID}, MaxAttempts: s.Config.SendAttempts})
 			}
 			s.log.InfoContext(ctx, "notification created", logx.KeyOp, op, KeyNotificationID, r.ID, KeyTemplate, r.Template,
