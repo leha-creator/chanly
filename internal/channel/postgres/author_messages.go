@@ -2,9 +2,11 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/leha-creator/chanly/internal/channel/domain"
 	"github.com/leha-creator/chanly/internal/channel/postgres/sqlc"
 )
@@ -60,7 +62,7 @@ func (s *Store) FindMessage(ctx context.Context, channel, admin uuid.UUID, key s
 
 func (s *Store) InsertMessage(ctx context.Context, m domain.AuthorMessage) error {
 	return s.q(ctx).InsertAuthorMessage(ctx, sqlc.InsertAuthorMessageParams{ID: m.ID, ChannelID: m.ChannelID, AdminID: m.AdminID,
-		IdempotencyKey: m.IdempotencyKey, Method: m.Method, Body: m.Body, RecipientHash: m.RecipientHash})
+		IdempotencyKey: m.IdempotencyKey, Method: m.Method, Body: m.Body, RecipientHash: m.RecipientHash, CreatedAt: m.CreatedAt})
 }
 
 func (s *Store) LockMessage(ctx context.Context, id uuid.UUID) (domain.AuthorMessage, error) {
@@ -74,4 +76,35 @@ func (s *Store) ActiveAdmin(ctx context.Context, id uuid.UUID) (bool, error) {
 
 func (s *Store) SetMessageStatus(ctx context.Context, id uuid.UUID, status string) error {
 	return s.q(ctx).SetAuthorMessageStatus(ctx, sqlc.SetAuthorMessageStatusParams{ID: id, Status: status})
+}
+
+func (s *Store) History(ctx context.Context, channel, after uuid.UUID, limit int) ([]domain.AuthorMessageHistoryItem, error) {
+	q := s.q(ctx)
+	exists, err := q.AuthorHistoryChannelExists(ctx, channel)
+	if err != nil {
+		return nil, err
+	}
+	if !exists {
+		return nil, domain.ErrNotFound
+	}
+	p := sqlc.ListAuthorMessageHistoryParams{ChannelID: channel, Lim: int32(limit)}
+	if after != uuid.Nil {
+		p.AfterAt, err = q.AuthorHistoryCursorTime(ctx, sqlc.AuthorHistoryCursorTimeParams{ChannelID: channel, ID: after})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrInvalidCursor
+		}
+		if err != nil {
+			return nil, err
+		}
+		p.HasCursor, p.AfterID = true, after
+	}
+	rows, err := q.ListAuthorMessageHistory(ctx, p)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.AuthorMessageHistoryItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, domain.AuthorMessageHistoryItem(row))
+	}
+	return items, nil
 }

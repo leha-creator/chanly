@@ -51,7 +51,7 @@ func runDevChannelMetrics(ctx context.Context, cfg Config, log *slog.Logger, arg
 		if err != nil {
 			return err
 		}
-		if c.Status != domain.StatusModeration && c.Status != domain.StatusActive && c.Status != domain.StatusSuspended {
+		if c.Status != domain.StatusDraft && c.Status != domain.StatusModeration && c.Status != domain.StatusActive && c.Status != domain.StatusSuspended {
 			return fmt.Errorf("channel %s: metrics unavailable in status %s", id, c.Status)
 		}
 		now := in.clock.Now()

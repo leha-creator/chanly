@@ -128,6 +128,70 @@ func TestChannelSaveSerializesWithCategoryArchive(t *testing.T) {
 	}
 }
 
+type competingCategoryWrites struct {
+	domain.Categories
+	archiveLocked, channelLocked chan struct{}
+}
+
+func (r competingCategoryWrites) Update(ctx context.Context, c domain.Category, now time.Time) error {
+	close(r.archiveLocked)
+	select {
+	case <-r.channelLocked:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return r.Categories.Update(ctx, c, now)
+}
+
+func (r competingCategoryWrites) GetForUpdate(ctx context.Context, id uuid.UUID) (domain.Category, error) {
+	if audit.ActorFrom(ctx).Type != audit.ActorAdmin {
+		close(r.channelLocked)
+	}
+	return r.Categories.GetForUpdate(ctx, id)
+}
+
+func TestSubmittedChannelEditRacingItsCategoryArchive(t *testing.T) {
+	e := newEnv(t)
+	c := e.moderated(-80000000804)
+	categoryID := *c.CategoryID
+	defer func() {
+		if _, err := e.d.Owner.Exec(context.Background(), `UPDATE channel_category SET is_active=true WHERE id=$1`, categoryID); err != nil {
+			t.Error(err)
+		}
+	}()
+	competing := competingCategoryWrites{e.svc.Categories, make(chan struct{}), make(chan struct{})}
+	e.svc.Categories = competing
+	adminID, adminCtx := e.admin()
+	ctx, cancel := context.WithTimeout(adminCtx, 15*time.Second)
+	defer cancel()
+	archive := make(chan error, 1)
+	go func() {
+		_, err := e.svc.UpdateCategory(ctx, adminID, categoryID, domain.CategoryInput{Archived: ptr(true)})
+		archive <- err
+	}()
+	select {
+	case <-competing.archiveLocked:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	desc := "updated"
+	_, editErr := e.svc.Update(e.ctx(), *c.OrganizationID, c.ID, domain.ProfileUpdate{Description: &desc})
+	archiveErr := <-archive
+	got := e.channel(c.MaxChatID)
+	switch {
+	case archiveErr == nil:
+		if !apperr.Is(editErr, apperr.CodeConflict) || got.Status != domain.StatusDraft || got.Description == desc {
+			t.Fatalf("archive committed: edit=%v, channel=%+v", editErr, got)
+		}
+	case editErr == nil:
+		if !apperr.Is(archiveErr, apperr.CodeConflict) || got.Status != domain.StatusModeration || got.Description != desc {
+			t.Fatalf("edit committed: archive=%v, channel=%+v", archiveErr, got)
+		}
+	default:
+		t.Fatalf("both writes failed: edit=%v archive=%v", editErr, archiveErr)
+	}
+}
+
 func TestChannelSaveAtomicRollback(t *testing.T) {
 	for _, failure := range []string{"price_write", "channel_write", "audit", "job", "notification"} {
 		t.Run(failure, func(t *testing.T) {

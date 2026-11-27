@@ -399,8 +399,15 @@ type TelegramBotConnection struct {
 	ExpiresAt, CreatedAt time.Time
 }
 
+type AuthorMessage struct {
+	ID, ChannelID, ActorID uuid.UUID
+	CreatedAt              time.Time
+	Body                   api.SendAdminChannelMessageJSONRequestBody
+	Status                 api.ChannelAuthorMessageStatus
+}
+
 type Data struct {
-	AuthorMessages         map[string]api.SendAdminChannelMessageJSONRequestBody
+	AuthorMessages         map[string]AuthorMessage
 	AuthorMAXReset         map[uuid.UUID]time.Time
 	Support                *SupportState
 	MaxBotBindings         map[uuid.UUID]int64
@@ -446,7 +453,7 @@ type Data struct {
 // NewData создаёт пустое состояние.
 func NewData() *Data {
 	return &Data{
-		AuthorMessages:      map[string]api.SendAdminChannelMessageJSONRequestBody{},
+		AuthorMessages:      map[string]AuthorMessage{},
 		AuthorMAXReset:      map[uuid.UUID]time.Time{},
 		MaxBotBindings:      map[uuid.UUID]int64{},
 		TelegramBotBindings: map[uuid.UUID]int64{},

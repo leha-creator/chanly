@@ -48,7 +48,11 @@ func TestAdminCategoriesLifecycleHTTP(t *testing.T) {
 	if r := blg.do(http.MethodPatch, "/blogger/channels/"+id, map[string]any{"category_id": category.Id}); r.status != http.StatusOK {
 		t.Fatalf("select: %d %s", r.status, r.body)
 	}
+	expectedStatus := apigen.ChannelStatusModeration
 	for _, archived := range []bool{false, true, false} {
+		if archived {
+			expectedStatus = apigen.ChannelStatusDraft
+		}
 		r := senior.do(http.MethodPatch, "/admin/channel-categories/"+category.Id.String(), map[string]any{"name": "Изменено", "position": 8000, "archived": archived})
 		if r.status != http.StatusOK {
 			t.Fatalf("update: %d %s", r.status, r.body)
@@ -97,7 +101,7 @@ func TestAdminCategoriesLifecycleHTTP(t *testing.T) {
 		r = blg.do(http.MethodPatch, "/blogger/channels/"+id, map[string]any{"description": "Редактирование с прежней категорией"})
 		var channel apigen.BloggerChannel
 		r.json(t, &channel)
-		if r.status != http.StatusOK || channel.CategoryId == nil || *channel.CategoryId != category.Id {
+		if r.status != http.StatusOK || channel.CategoryId == nil || *channel.CategoryId != category.Id || channel.Status != expectedStatus {
 			t.Fatalf("preserve relation: %d %s", r.status, r.body)
 		}
 		r = blg.do(http.MethodPatch, "/blogger/channels/"+id, map[string]any{"category_id": category.Id})
@@ -107,6 +111,16 @@ func TestAdminCategoriesLifecycleHTTP(t *testing.T) {
 		}
 		if r.status != want {
 			t.Fatalf("select archived: %d %s", r.status, r.body)
+		}
+		if archived {
+			r = blg.do(http.MethodPatch, "/blogger/channels/"+id, map[string]any{
+				"submit_for_moderation": true,
+				"prices":                []map[string]any{{"format_id": "f_1_24", "amount": 300000, "is_enabled": true}},
+			})
+			expectStatus(t, r, http.StatusUnprocessableEntity, "submit with archived category")
+			if _, d := r.errorCode(t); d["field"] != "category_id" || d["reason"] != "unknown category" {
+				t.Fatalf("archived category error: %s", r.body)
+			}
 		}
 	}
 }

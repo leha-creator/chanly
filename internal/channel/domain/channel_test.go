@@ -57,9 +57,9 @@ func TestRightsRefreshedResolvesStatus(t *testing.T) {
 	}{
 		{StatusUnclaimed, pub, allOK, StatusUnclaimed, ""},
 		{StatusUnclaimed, pub, noDelete, StatusUnclaimed, ""},
-		{StatusPendingRights, pub, allOK, StatusModeration, ""},
+		{StatusPendingRights, pub, allOK, StatusDraft, ""},
 		{StatusPendingRights, pub, noDelete, StatusPendingRights, ReasonMissingRights},
-		{StatusPendingRights, closed, allOK, StatusModeration, ""},
+		{StatusPendingRights, closed, allOK, StatusDraft, ""},
 		{StatusModeration, pub, allOK, StatusModeration, ""},
 		{StatusModeration, pub, noDelete, StatusPendingRights, ReasonMissingRights},
 		{StatusActive, pub, allOK, StatusActive, ""},
@@ -139,14 +139,18 @@ func TestBotRemovedAndReAdded(t *testing.T) {
 	}{
 		{StatusActive, StatusSuspended, StatusActive, true},
 		{StatusSuspended, StatusSuspended, StatusActive, true},
-		{StatusModeration, StatusPendingRights, StatusModeration, true},
-		{StatusPendingRights, StatusPendingRights, StatusModeration, true},
-		{StatusRejected, StatusPendingRights, StatusModeration, true},
+		{StatusModeration, StatusPendingRights, StatusDraft, true},
+		{StatusDraft, StatusPendingRights, StatusDraft, true},
+		{StatusPendingRights, StatusPendingRights, StatusDraft, true},
+		{StatusRejected, StatusRejected, StatusRejected, true},
 		{StatusUnclaimed, StatusUnclaimed, StatusUnclaimed, false},
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.before), func(t *testing.T) {
 			c := channelIn(tc.before)
+			if tc.before == StatusRejected {
+				c.StatusReason = "исправьте тематику"
+			}
 			removed := c.BotRemoved(t0)
 			if c.Status != StatusDisconnected || removed.From != tc.before || c.BotIsAdmin || len(c.BotPermissions) != 0 {
 				t.Fatalf("after remove: %+v, %+v", c, removed)
@@ -165,6 +169,9 @@ func TestBotRemovedAndReAdded(t *testing.T) {
 				t.Fatalf("owner kept = %v, want %v", c.OrganizationID != nil, tc.withOwner)
 			}
 			c.RightsRefreshed(pub, allOK, 10000, t0.Add(2*time.Hour))
+			if tc.before == StatusRejected && (c.StatusReason != "исправьте тематику" || removed.Reason != "") {
+				t.Fatalf("rejection reason lost or exposed in disconnection: %+v, %+v", c, removed)
+			}
 			if c.Status != tc.afterOK {
 				t.Fatalf("after refresh: %s, want %s", c.Status, tc.afterOK)
 			}
@@ -196,7 +203,7 @@ func TestLinkTo(t *testing.T) {
 	c := NewChannel(uuid.New(), -100, 7, t0)
 	c.RightsRefreshed(pub, allOK, 10000, t0)
 	change, err := c.LinkTo(orgA, 10000, t0)
-	if err != nil || c.Status != StatusModeration || change.From != StatusUnclaimed || change.To != StatusModeration {
+	if err != nil || c.Status != StatusDraft || change.From != StatusUnclaimed || change.To != StatusDraft {
 		t.Fatalf("link: err %v, status %s, change %+v", err, c.Status, change)
 	}
 	if c.UnclaimedSince != nil || *c.OrganizationID != orgA {
@@ -249,7 +256,7 @@ func TestUpdateProfile(t *testing.T) {
 	rejected := channelIn(StatusRejected)
 	rejected.StatusReason = "плохие посты"
 	change, err := rejected.UpdateProfile(ProfileUpdate{Description: &desc, CategoryID: &cat}, 10000, t0)
-	if err != nil || rejected.Status != StatusModeration || change.From != StatusRejected || rejected.StatusReason != "" {
+	if err != nil || rejected.Status != StatusRejected || change.Changed() || rejected.StatusReason != "плохие посты" {
 		t.Fatalf("rejected → %s (%v), %+v", rejected.Status, err, change)
 	}
 	if rejected.Description != desc || *rejected.CategoryID != cat {
@@ -276,7 +283,7 @@ func TestUpdateProfile(t *testing.T) {
 		{12000, &num, RknConfirmed, RknPending},
 		{12000, nil, RknRejected, RknRejected},
 	} {
-		c := channelIn(StatusModeration)
+		c := priced(StatusDraft)
 		c.SubscribersCount = tc.subs
 		c.RknStatus = tc.cur
 		if tc.cur == RknConfirmed || tc.cur == RknRejected {
@@ -370,7 +377,7 @@ func TestStatusChangeNoticeTemplate(t *testing.T) {
 		{StatusActive, StatusSuspended, ReasonMissingRights, NoticeSuspended},
 		{StatusActive, StatusDisconnected, "", NoticeDisconnected},
 		{StatusUnclaimed, StatusDisconnected, ReasonUnclaimedExpired, ""},
-		{StatusPendingRights, StatusModeration, "", ""},
+		{StatusPendingRights, StatusModeration, "", NoticeSubmitted},
 		{StatusActive, StatusActive, "", ""},
 		{StatusActive, StatusBlocked, ReasonBlockedByAdmin, NoticeBlocked},
 	} {

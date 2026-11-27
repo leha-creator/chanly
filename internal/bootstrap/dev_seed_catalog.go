@@ -76,19 +76,19 @@ func (s *seeder) seedChannels(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("channel %q: %w", spec.title, err)
 		}
-		if c.Status == channeldomain.StatusModeration {
+		if c.Status == channeldomain.StatusDraft {
 			cat := cats[i%len(cats)].ID
-			if _, err := s.m.channel.Update(ctx, owner.orgID, c.ID, channeldomain.ProfileUpdate{
-				Description: &spec.description, CategoryID: &cat}); err != nil {
+			prices := seedPrices(spec.subscribers)
+			c, err = s.m.channel.Update(ctx, owner.orgID, c.ID, channeldomain.ProfileUpdate{
+				Description: &spec.description, CategoryID: &cat, Prices: &prices, SubmitForModeration: true,
+			})
+			if err != nil {
 				return fmt.Errorf("channel %q: %w", spec.title, err)
 			}
-			if _, err := s.m.channel.SetPrices(ctx, owner.orgID, c.ID, seedPrices(spec.subscribers)); err != nil {
+		}
+		if c.Status == channeldomain.StatusModeration && !spec.moderation {
+			if _, err := s.m.channel.Approve(ctx, s.moderator, c.ID); err != nil {
 				return fmt.Errorf("channel %q: %w", spec.title, err)
-			}
-			if !spec.moderation {
-				if _, err := s.m.channel.Approve(ctx, s.moderator, c.ID); err != nil {
-					return fmt.Errorf("channel %q: %w", spec.title, err)
-				}
 			}
 		}
 		if created {

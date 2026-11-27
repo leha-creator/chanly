@@ -30,6 +30,9 @@ func TestChannelConnectByName(t *testing.T) {
 		if v.Status != "connected" || v.ChannelID != ch.ID.String() || v.BotURL != nil {
 			t.Fatalf("named %+v", v)
 		}
+		if ch.Status != "draft" {
+			t.Fatalf("linked channel status = %s, want draft", ch.Status)
+		}
 		if r = e.do(c, "GET", "/blogger/channels/connections/"+v.ID, nil, ""); r.status != 200 {
 			t.Fatalf("get %d %s", r.status, r.body)
 		}

@@ -368,7 +368,7 @@ func (q *Queries) ListChannelsByOrganization(ctx context.Context, organizationID
 
 const listChannelsForMetrics = `-- name: ListChannelsForMetrics :many
 SELECT id FROM channel
-WHERE status IN ('moderation', 'active', 'suspended') AND id > $1::uuid
+WHERE status IN ('draft', 'moderation', 'active', 'suspended') AND id > $1::uuid
 ORDER BY id
 LIMIT $2
 `

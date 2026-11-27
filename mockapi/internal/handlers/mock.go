@@ -133,7 +133,7 @@ func (h *Handlers) MockLinkChannel(ctx context.Context, req api.MockLinkChannelR
 	c := &store.Channel{
 		ID: store.NewID(), OrgID: &org, AuthorID: lc.UserID, MaxChatID: tx.D.NextMaxChatID, Title: title,
 		MaxDescription: "Описание канала из MAX (выдуманное)", IconURL: "https://placehold.co/128x128/png?text=new",
-		Link: fmt.Sprintf("https://max.ru/test_channel_%d", -tx.D.NextMaxChatID), IsPublic: true, Status: "moderation",
+		Link: fmt.Sprintf("https://max.ru/test_channel_%d", -tx.D.NextMaxChatID), IsPublic: true, Status: "draft",
 		BotIsAdmin: true, BotPermissions: []string{"read", "write", "delete", "pin"}, Subscribers: subs, AvgViews: subs / 3,
 		PostsPerWeek: 7, RknStatus: "not_required", Rating: 100, Prices: map[string]*store.Price{}, CreatedAt: tx.Now,
 	}

@@ -330,7 +330,7 @@ func TestAdminChannelBlockAndCategoriesHTTP(t *testing.T) {
 	r = sen.do(http.MethodPost, "/admin/channels/"+ch.ChannelID+"/unblock", map[string]any{"reason": "Разобрались"})
 	expectStatus(t, r, http.StatusOK, "unblock")
 	r.json(t, &c)
-	if c.Status != "moderation" && c.Status != "pending_rights" {
+	if c.Status != "draft" && c.Status != "pending_rights" {
 		t.Fatalf("unblocked %+v", c)
 	}
 

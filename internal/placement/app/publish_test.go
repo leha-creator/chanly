@@ -101,7 +101,7 @@ func TestPublishWithImages(t *testing.T) {
 	if pub.MaxMessageID != posts[0].ID || pub.ContentHash != posts[0].Hash || pub.URL == "" {
 		t.Fatalf("publication %+v", pub)
 	}
-	if e.notices.Count(domain.NoticePublished) != 2 {
+	if e.notices.Count(domain.NoticePublished) != 3 {
 		t.Fatalf("published notices %v", e.notices.Templates())
 	}
 	// Повтор задания ничего не меняет (03 §11).

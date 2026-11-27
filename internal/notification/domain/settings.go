@@ -76,7 +76,7 @@ func GroupFor(role Role, event string) string {
 		group = "moderation"
 	case role == RoleBlogger && (event == "placement.request" || event == "placement.accept_reminder"):
 		group = "requests"
-	case role == RoleAdmin:
+	case role == RoleAdmin && event == "placement.failed":
 		group = "publication_errors"
 	}
 	return string(role) + "." + group
@@ -119,11 +119,11 @@ func (s Settings) Catalog(a SettingsAccess) []DeliveryOption {
 					available = false
 					reason = "admin_alerts_separate"
 				}
-				if ch == "max_bot" && (role == RoleAdmin || !a.MaxBot) {
+				if ch == "max_bot" && !a.MaxBot {
 					available = false
 					reason = "max_bot_unavailable"
 				}
-				if ch == "telegram_bot" && (role == RoleAdmin || !a.TelegramBot) {
+				if ch == "telegram_bot" && !a.TelegramBot {
 					available = false
 					reason = "telegram_bot_unavailable"
 				}

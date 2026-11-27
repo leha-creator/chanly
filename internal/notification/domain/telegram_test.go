@@ -7,7 +7,7 @@ import (
 
 func TestTelegramRequiresPersonalBinding(t *testing.T) {
 	owner, member := uuid.New(), uuid.New()
-	for _, role := range []Role{RoleAdvertiser, RoleBlogger} {
+	for _, role := range []Role{RoleAdvertiser, RoleBlogger, RoleAdmin} {
 		rows, err := Plan(Notice{Template: "placement.disputed", Role: role, OrganizationID: uuid.New()}, Audience{
 			UserIDs: []uuid.UUID{owner, member}, TelegramUsers: map[uuid.UUID]int64{member: 42},
 		}, seqIDs(), now)

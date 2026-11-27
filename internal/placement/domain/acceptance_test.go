@@ -140,7 +140,7 @@ func TestResolveDisputeTransition(t *testing.T) {
 		if p.RefundAmount == nil || *p.RefundAmount != d.RefundAmount || *p.PerformanceShare != share {
 			t.Errorf("%s: distribution not set", res)
 		}
-		if len(change.Notices) != 2 || change.Notices[0].Template != NoticeDisputeResolved ||
+		if len(change.Notices) != 3 || change.Notices[2].Role != ActorAdmin || change.Notices[0].Template != NoticeDisputeResolved ||
 			change.Notices[0].Data["refund_amount"] != int64(d.RefundAmount) {
 			t.Errorf("%s: notices %+v", res, change.Notices)
 		}

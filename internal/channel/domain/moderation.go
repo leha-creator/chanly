@@ -74,7 +74,7 @@ func (c *Channel) Approve(adminID uuid.UUID, rknThreshold int, now time.Time) (S
 }
 
 // Reject — администратор отклоняет канал (S-16): moderation → rejected, текст причины
-// виден блогеру в status_reason. После правки блогером канал снова на модерации.
+// виден блогеру в status_reason до повторной подачи.
 func (c *Channel) Reject(reason string, now time.Time) (StatusChange, error) {
 	if c.Status != StatusModeration {
 		return StatusChange{}, ErrNotInModeration
@@ -144,12 +144,15 @@ func (c *Channel) Block(now time.Time) (StatusChange, error) {
 	return change, nil
 }
 
-// Unblock — снятие блокировки (R-7): канал снова проходит модерацию; без прав — pending_rights.
+// Unblock возвращает канал блогеру для повторной подачи; без прав — pending_rights.
 func (c *Channel) Unblock(rknThreshold int, now time.Time) (StatusChange, error) {
 	if c.Status != StatusBlocked {
 		return StatusChange{}, ErrNotBlocked
 	}
-	c.Status, c.StatusReason = StatusModeration, ""
+	c.Status, c.StatusReason = StatusDraft, ""
+	if c.OrganizationID == nil {
+		c.Status, c.UnclaimedSince = StatusUnclaimed, &now
+	}
 	change := c.resolve(rknThreshold, now)
 	change.From = StatusBlocked
 	return change, nil

@@ -86,9 +86,10 @@ func TestSetPricesRules(t *testing.T) {
 		{"unknown", StatusModeration, []Price{{FormatID: "f_9_99", Amount: 10000}}, ErrUnknownFormat},
 		{"below", StatusModeration, []Price{{FormatID: "f_1_24", Amount: 9999}}, ErrPriceOutOfRange},
 		{"above", StatusModeration, []Price{{FormatID: "f_1_24", Amount: 1_000_000_001}}, ErrPriceOutOfRange},
-		{"bounds", StatusModeration, []Price{{FormatID: "f_1_24", Amount: 10000}, {FormatID: "f_2_48", Amount: 1_000_000_000}}, nil},
+		{"bounds", StatusModeration, []Price{{FormatID: "f_1_24", Amount: 10000, IsEnabled: true}, {FormatID: "f_2_48", Amount: 1_000_000_000}}, nil},
 		{"active all off", StatusActive, off, ErrActiveRequiresPrice},
-		{"moderation all off", StatusModeration, off, nil},
+		{"moderation all off", StatusModeration, off, ErrSubmissionPriceRequired},
+		{"draft all off", StatusDraft, off, nil},
 		{"suspended all off", StatusSuspended, off, nil},
 	} {
 		c := priced(tc.status)

@@ -15,7 +15,10 @@ func runMigrate(ctx context.Context, cfg Config, log *slog.Logger, args []string
 	if len(args) != 1 {
 		return errUsage
 	}
-	err := db.MigrateURLWithControlRoles(ctx, cfg.DatabaseURL, cfg.DBAppRole, args[0], log, db.ControlRoles{Policy: cfg.DBRocketWorkPolicyRole, Runner: cfg.DBRocketWorkRunnerRole})
+	err := db.MigrateURLWithOptions(ctx, cfg.DatabaseURL, cfg.DBAppRole, args[0], log, db.MigrationOptions{
+		ControlRoles:        db.ControlRoles{Policy: cfg.DBRocketWorkPolicyRole, Runner: cfg.DBRocketWorkRunnerRole},
+		ChannelRKNThreshold: cfg.Channel.RknThreshold, ChannelMinPrice: int64(channelMinPrice(cfg)),
+	})
 	if errors.Is(err, db.ErrUnknownMigrateCommand) {
 		return errUsage
 	}

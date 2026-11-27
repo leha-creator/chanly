@@ -1,13 +1,16 @@
 package handlers
 
 import (
+	"bytes"
 	"context"
-	"github.com/google/uuid"
-	"maxim/mockapi/internal/api"
-	"maxim/mockapi/internal/store"
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
+
+	"maxim/mockapi/internal/api"
+	"maxim/mockapi/internal/store"
 )
 
 func activeDialog(d *store.Data, ch *store.Channel) int64 {
@@ -94,15 +97,72 @@ func (h *Handlers) SendAdminChannelMessage(ctx context.Context, req api.SendAdmi
 	}
 	key = actor.ID.String() + ":" + ch.ID.String() + ":" + key
 	if old, ok := tx.D.AuthorMessages[key]; ok {
-		if old != *req.Body {
+		if old.Body != *req.Body {
 			return nil, store.Conflict("conflict", "idempotency key already used", map[string]any{"reason": "idempotency_conflict"})
 		}
 	} else {
 		if !slices.Contains(mockAuthorMethods(tx, ch), req.Body.Method) {
 			return nil, store.Conflict("conflict", "contact method unavailable", map[string]any{"reason": "method_unavailable"})
 		}
-		tx.D.AuthorMessages[key] = *req.Body
-		tx.Audit(actor.ID, ch.OrgID, "channel.author_message.queued", "channel", ch.ID.String(), "", map[string]any{"message_id": store.NewID(), "method": req.Body.Method})
+		id := store.NewID()
+		tx.D.AuthorMessages[key] = store.AuthorMessage{ID: id, ChannelID: ch.ID, ActorID: actor.ID, CreatedAt: tx.Now, Body: *req.Body, Status: "queued"}
+		tx.Audit(actor.ID, ch.OrgID, "channel.author_message.queued", "channel", ch.ID.String(), "", map[string]any{"message_id": id, "method": req.Body.Method})
 	}
 	return api.SendAdminChannelMessage202JSONResponse{Status: "queued"}, nil
+}
+
+func (h *Handlers) ListAdminChannelMessages(ctx context.Context, req api.ListAdminChannelMessagesRequestObject) (api.ListAdminChannelMessagesResponseObject, error) {
+	tx, done := h.st.Begin(ctx)
+	defer done()
+	viewer, err := admin(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Channel(req.Id); err != nil {
+		return nil, err
+	}
+	limit := 20
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+		if limit < 1 || limit > 100 {
+			return nil, store.Invalid("limit", "out_of_range", "limit must be between 1 and 100")
+		}
+	}
+	var rows []store.AuthorMessage
+	for _, msg := range tx.D.AuthorMessages {
+		if msg.ChannelID == req.Id {
+			rows = append(rows, msg)
+		}
+	}
+	slices.SortFunc(rows, func(a, b store.AuthorMessage) int {
+		if cmp := b.CreatedAt.Compare(a.CreatedAt); cmp != 0 {
+			return cmp
+		}
+		return bytes.Compare(b.ID[:], a.ID[:])
+	})
+	if req.Params.Cursor != nil {
+		cursor, err := uuid.Parse(*req.Params.Cursor)
+		index := slices.IndexFunc(rows, func(msg store.AuthorMessage) bool { return msg.ID == cursor })
+		if err != nil || index < 0 {
+			return nil, store.Invalid("cursor", "invalid_cursor", "invalid message cursor")
+		}
+		rows = rows[index+1:]
+	}
+	out := api.ListAdminChannelMessages200JSONResponse{Items: []api.ChannelAuthorMessageHistoryItem{}}
+	if len(rows) > limit {
+		rows = rows[:limit]
+		cursor := rows[limit-1].ID.String()
+		out.NextCursor = &cursor
+	}
+	for _, msg := range rows {
+		label := "Администратор"
+		if u := tx.D.Users[msg.ActorID]; u != nil && u.Email != "" {
+			label = emailFor(viewer, u.Email)
+		}
+		out.Items = append(out.Items, api.ChannelAuthorMessageHistoryItem{
+			Id: msg.ID, CreatedAt: msg.CreatedAt, Method: msg.Body.Method, Text: msg.Body.Text,
+			Status: msg.Status, ActorLabel: label,
+		})
+	}
+	return out, nil
 }

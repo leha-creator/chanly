@@ -19,10 +19,11 @@ func (e *RuleError) Error() string { return "channel: " + e.Field + ": " + e.Rea
 
 // Причины отказа в ценах (R-4, R-5).
 var (
-	ErrActiveRequiresPrice = &RuleError{Field: "prices", Reason: "active_requires_price"}
-	ErrDuplicateFormat     = &RuleError{Field: "prices", Reason: "duplicate_format"}
-	ErrUnknownFormat       = &RuleError{Field: "prices", Reason: "unknown_format"}
-	ErrPriceOutOfRange     = &RuleError{Field: "prices", Reason: "out_of_range"}
+	ErrActiveRequiresPrice     = &RuleError{Field: "prices", Reason: "active_requires_price"}
+	ErrSubmissionPriceRequired = &RuleError{Field: "prices", Reason: "required"}
+	ErrDuplicateFormat         = &RuleError{Field: "prices", Reason: "duplicate_format"}
+	ErrUnknownFormat           = &RuleError{Field: "prices", Reason: "unknown_format"}
+	ErrPriceOutOfRange         = &RuleError{Field: "prices", Reason: "out_of_range"}
 )
 
 // Пределы цены блогера (04 §3): от 100 до 10 000 000 ₽.
@@ -119,8 +120,13 @@ func (c *Channel) SetPricesWithMinimum(prices []Price, active []Format, now time
 		}
 	}
 	// S-13: без цены канал не выходит в каталог — у активного должна остаться хотя бы одна.
-	if c.Status == StatusActive && !slices.ContainsFunc(out, Price.Offered) {
-		return ErrActiveRequiresPrice
+	if !slices.ContainsFunc(out, Price.Offered) {
+		switch c.Status {
+		case StatusActive:
+			return ErrActiveRequiresPrice
+		case StatusModeration:
+			return ErrSubmissionPriceRequired
+		}
 	}
 	c.Prices = out
 	c.touch(now)

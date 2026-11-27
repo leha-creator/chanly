@@ -23,7 +23,7 @@ type DevChannelInput struct {
 }
 
 // DevSeedChannel создаёт канал организации orgID таким, каким он становится после кода
-// подключения и чтения прав: публичный, бот с правами write и delete, состояние moderation.
+// подключения и чтения прав: публичный, бот с правами write и delete, состояние draft.
 // Только для maxim dev seed (APP_ENV development/test): без MAX, заданий и событий бота.
 // Дальше канал проходит обычные Update, SetPrices и Approve. Повтор по MaxChatID возвращает
 // существующий канал с created = false.
@@ -57,7 +57,7 @@ func (s *Service) DevSeedChannel(ctx context.Context, orgID uuid.UUID, in DevCha
 			Title: in.Title, Description: in.Description, Link: in.Link,
 			IsPublic: true, IsChannel: true, SubscribersCount: in.Subscribers,
 		}, domain.Membership{IsAdmin: true, Permissions: domain.RequiredPermissions}, s.Config.RknThreshold, now)
-		if c.Status != domain.StatusModeration {
+		if c.Status != domain.StatusDraft {
 			return apperr.Validation("subscribers", c.StatusReason)
 		}
 		created = true

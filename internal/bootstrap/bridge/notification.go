@@ -138,6 +138,10 @@ type ChannelNotifier struct{ Svc notifier }
 var _ channeldomain.Notifier = ChannelNotifier{}
 
 func (b ChannelNotifier) Notify(ctx context.Context, n channeldomain.Notice) error {
+	if n.Template == channeldomain.NoticeSubmitted {
+		return b.Svc.Notify(ctx, notificationdomain.Notice{Template: n.Template, Role: notificationdomain.RoleAdmin,
+			ObjectType: "channel", ObjectID: n.ChannelID.String(), Data: n.Data})
+	}
 	return b.Svc.Notify(ctx, notificationdomain.Notice{Template: n.Template, OrganizationID: n.OrganizationID,
 		Role: notificationdomain.RoleBlogger, ObjectType: "channel", ObjectID: n.ChannelID.String(), Data: n.Data})
 }

@@ -33,7 +33,7 @@ func (s *Service) Block(ctx context.Context, adminID, id uuid.UUID, reason strin
 	return s.AdminGet(ctx, id)
 }
 
-// Unblock — снятие блокировки: канал снова на модерации (без прав — pending_rights).
+// Unblock возвращает канал к оформлению; без прав он ожидает их выдачи.
 func (s *Service) Unblock(ctx context.Context, adminID, id uuid.UUID, reason string) (*AdminChannelView, error) {
 	const op = "Channel.Unblock"
 	if strings.TrimSpace(reason) == "" {
@@ -176,6 +176,9 @@ func (s *Service) UpdateCategory(ctx context.Context, adminID, id uuid.UUID, in 
 			ObjectID: c.ID.String(), ActorType: audit.ActorAdmin, Data: audit.Diff(categoryMap(before), categoryMap(c),
 				[]string{"name", "position", "archived"})})
 	})
+	if errors.Is(err, domain.ErrCatalogConflict) {
+		return domain.Category{}, apperr.Conflict("channel catalog changed concurrently")
+	}
 	if err != nil {
 		return domain.Category{}, err
 	}

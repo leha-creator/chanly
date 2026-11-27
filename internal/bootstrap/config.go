@@ -373,6 +373,9 @@ func (c Config) Validate(mode string) error {
 	}
 	if mode == ModeMigrate {
 		require("DB_APP_ROLE", c.DBAppRole)
+		if c.Channel.RknThreshold < 1 {
+			add("RKN_SUBSCRIBERS_THRESHOLD", "must be positive")
+		}
 		return finish(bad)
 	}
 	if mode == ModeAdmin || mode == ModeDev {

@@ -43,9 +43,25 @@ func (a *testApp) adminClient(email string, role accountdomain.AdminRole) *clien
 	return c
 }
 
-// moderatedChannel — канал блогера, подключённый событиями MAX, с категорией и ценой:
-// состояние moderation. Возвращает id канала.
 func (a *testApp) moderatedChannel(blg *client, chatID int64, subscribers int) string {
+	a.t.Helper()
+	id := a.draftChannel(blg, chatID, subscribers)
+	r := blg.do(http.MethodPatch, "/blogger/channels/"+id, map[string]any{
+		"description": "Рецепты на каждый день", "category_id": channeltest.CategoryFood.String(),
+		"prices":                []map[string]any{{"format_id": "f_1_24", "amount": 300000, "is_enabled": true}},
+		"submit_for_moderation": true,
+	})
+	expectStatus(a.t, r, http.StatusOK, "submit channel")
+	var ch channelView
+	r.json(a.t, &ch)
+	if ch.Status != "moderation" {
+		a.t.Fatalf("submitted channel: %s", r.body)
+	}
+	a.settle()
+	return id
+}
+
+func (a *testApp) draftChannel(blg *client, chatID int64, subscribers int) string {
 	a.t.Helper()
 	fake := a.maxFake()
 	fake.SetChat(max.Chat{ChatID: chatID, Type: max.ChatTypeChannel, Title: "Рецепты", IsPublic: true,
@@ -60,23 +76,15 @@ func (a *testApp) moderatedChannel(blg *client, chatID int64, subscribers int) s
 	a.maxEvent(codeEvent(chatID, "mid.code", issued.Code))
 	a.settle()
 	var id string
-	for _, c := range blg.channels(a.t) {
-		if c.Title == "Рецепты" && c.Status == "moderation" {
-			id = c.ID
-		}
+	if err := a.db.Pool.QueryRow(a.t.Context(), `SELECT id FROM channel WHERE max_chat_id=$1`, chatID).Scan(&id); err != nil {
+		a.t.Fatal(err)
 	}
-	if id == "" {
-		a.t.Fatalf("channel not in moderation: %+v", blg.channels(a.t))
-	}
-	if r := blg.do(http.MethodPatch, "/blogger/channels/"+id, map[string]any{
-		"description": "Рецепты на каждый день", "category_id": channeltest.CategoryFood.String(),
-	}); r.status != http.StatusOK {
-		a.t.Fatalf("patch: %d %s", r.status, r.body)
-	}
-	if r := blg.do(http.MethodPut, "/blogger/channels/"+id+"/prices", map[string]any{
-		"prices": []map[string]any{{"format_id": "f_1_24", "amount": 300000, "is_enabled": true}},
-	}); r.status != http.StatusOK {
-		a.t.Fatalf("prices: %d %s", r.status, r.body)
+	var ch channelView
+	r := blg.do(http.MethodGet, "/blogger/channels/"+id, nil)
+	expectStatus(a.t, r, http.StatusOK, "get linked channel")
+	r.json(a.t, &ch)
+	if ch.Status != "draft" {
+		a.t.Fatalf("new channel: %s", r.body)
 	}
 	return id
 }

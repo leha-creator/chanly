@@ -139,6 +139,10 @@ func TestRejectionAndNewVersion(t *testing.T) {
 	if err != nil || again.Version.ID != got.Version.ID || e.count(`SELECT count(*) FROM post_version`) != versions+1 {
 		t.Fatalf("repeat: %v", err)
 	}
+	n, ok := e.notices.Last(domain.NoticePostSubmitted, domain.ActorAdmin)
+	if !ok || n.Data["version_id"] != got.Version.ID || e.notices.Count(domain.NoticePostSubmitted) != 2 {
+		t.Fatalf("expected one admin moderation notice per submitted version, got %+v", n)
+	}
 	// Событие прежней (не текущей) версии игнорируется.
 	if err := e.svc.VersionChanged(context.Background(), o.Version.ID, domain.VersionRejected); err != nil {
 		t.Fatal(err)

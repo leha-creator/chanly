@@ -63,10 +63,7 @@ func TestInitialMetricsAfterRightsCoexistsWithDailyRefresh(t *testing.T) {
 	// Moderation -> active and ordinary profile/rights saves must not repeatedly
 	// request the initial snapshot after the first job has already completed.
 	cat := channeltest.CategoryFood
-	if _, err := e.svc.Update(e.ctx(), *c.OrganizationID, c.ID, domain.ProfileUpdate{CategoryID: &cat}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := e.svc.SetPrices(e.ctx(), *c.OrganizationID, c.ID, f124); err != nil {
+	if _, err := e.svc.Update(e.ctx(), *c.OrganizationID, c.ID, domain.ProfileUpdate{CategoryID: &cat, Prices: &f124, SubmitForModeration: true}); err != nil {
 		t.Fatal(err)
 	}
 	adminID, adminCtx := e.admin()

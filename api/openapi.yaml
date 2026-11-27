@@ -1931,10 +1931,18 @@ paths:
       description: |
         Optional prices заменяет набор цен вместе с профилем одной транзакцией; отсутствие сохраняет цены.
         Ошибка любой части откатывает профиль, цены и эффекты. Старый PUT /prices сохраняется.
-        Если подписчиков больше порога РКН (по умолчанию 10 000), у канала после сохранения
-        должен быть непустой номер РКН. Уже сохранённый номер можно не передавать.
-        Отсутствующий номер или строка из пробелов — `422` с `details.field = rkn_number` и `details.reason = required`.
-        Канал из `pending_rights` или `rejected` после правки уходит на модерацию, если права бота в порядке.
+        Черновик, отклонённую заявку и канал в ожидании прав можно сохранять по частям.
+        Явная подача (`submit_for_moderation: true`) переводит `draft` или `rejected` в `moderation`
+        после проверки итоговых полей. Нужны действующая категория и права администратора бота write/delete.
+        Хотя бы один активный формат должен быть включён. Цена каждого включённого активного формата должна
+        быть в допустимом диапазоне, включая ранее сохранённые цены (`prices/out_of_range`).
+        Описание необязательно (до 2000 символов).
+        Непустой номер РКН нужен при числе подписчиков строго больше порога (по умолчанию 10 000);
+        номер до 50 символов без дополнительной маски. Подтверждение администратором для подачи не требуется.
+        Ошибки подачи — `422` с `details.field` и `details.reason`: `category_id/required`,
+        `prices/required`, `rkn_number/required`, `bot_permissions/missing_rights`. Отклонённый обязательный
+        номер нужно заменить, иначе возвращается `rkn_number/rejected`. Новый номер в pending допустим. Повтор подачи
+        уже отправленной заявки или подача из несовместимого состояния — `409`.
         Новый `rkn_number` сбрасывает проверку РКН в `pending`: канал `active` с подписчиками не меньше
         порога РКН уходит в `suspended` с `status_reason = rkn_required` до проверки администратором.
         Канал в `disconnected` или `blocked` не правится — `409` с `details.status`.
@@ -1977,7 +1985,9 @@ paths:
         `422` с `details.reason`: `duplicate_format` — формат повторяется; `unknown_format` —
         формата нет среди активных; `active_requires_price` — у канала в `active` должна
         остаться хотя бы одна включённая цена.
-        Если подписчиков больше порога РКН и номер ещё не указан, сервер вернёт
+        Для незавершённой заявки можно сохранять цены отдельно. У заявки на модерации
+        должна остаться хотя бы одна включённая цена действующего формата.
+        Вне оформления, если подписчиков больше порога РКН и номер ещё не указан, сервер вернёт
         `422` с `details.field = rkn_number` и `details.reason = required`.
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -2437,6 +2447,32 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /admin/channels/{id}/messages:
+    get:
+      tags: [admin-channels]
+      operationId: listAdminChannelMessages
+      summary: История обращений к автору канала, начиная с новых
+      description: 'Роль: moderator, senior. Возвращает время постановки в очередь, метку отправителя и текущий статус сообщения.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: История обращений
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ChannelAuthorMessageHistoryItem' }
+                  next_cursor: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
     post:
       tags: [admin-channels]
       operationId: sendAdminChannelMessage
@@ -2506,7 +2542,7 @@ paths:
       summary: Отклонить канал (S-16)
       description: |
         Роль: moderator, senior. Только из `moderation`. Канал переходит в `rejected`, текст причины виден блогеру в
-        `status_reason`. После правки блогером канал снова уходит на модерацию.
+        `status_reason`. Блогер может сохранить исправления и явно подать заявку повторно.
       parameters:
         - $ref: '#/components/parameters/Id'
       requestBody:
@@ -2590,8 +2626,8 @@ paths:
       operationId: unblockChannel
       summary: Снять блокировку канала
       description: |
-        Роль: senior. Только из `blocked` (иначе `409` с `details.status`); канал уходит на повторную
-        модерацию (`moderation`), а без прав бота — в `pending_rights` с
+        Роль: senior. Только из `blocked` (иначе `409` с `details.status`); канал возвращается
+        в `draft` для явной подачи, а без прав бота — в `pending_rights` с
         `status_reason` `missing_rights`. Приватность канала не ограничивает допуск.
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -5242,6 +5278,19 @@ components:
             request_id: 0190a000-0000-7000-8000-00000000aaaa
 
   schemas:
+    ChannelAuthorMessageStatus:
+      type: string
+      enum: [queued, sending, sent, suppressed, failed, unknown]
+    ChannelAuthorMessageHistoryItem:
+      type: object
+      required: [id, created_at, actor_label, method, text, status]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        created_at: { type: string, format: date-time }
+        actor_label: { type: string, description: Подпись отправителя с учётом роли читающего администратора. }
+        method: { $ref: '#/components/schemas/ChannelContactMethod' }
+        text: { type: string }
+        status: { $ref: '#/components/schemas/ChannelAuthorMessageStatus' }
     ChannelContactMethod:
       type: string
       enum: [email, max_bot, telegram_bot]
@@ -5507,7 +5556,7 @@ components:
       enum: [advertiser, blogger]
     ChannelStatus:
       type: string
-      enum: [unclaimed, pending_rights, moderation, active, rejected, suspended, disconnected, blocked]
+      enum: [unclaimed, pending_rights, draft, moderation, active, rejected, suspended, disconnected, blocked]
     RknStatus:
       type: string
       enum: [not_required, pending, confirmed, rejected]
@@ -6393,6 +6442,7 @@ components:
     BloggerChannelUpdate:
       type: object
       properties:
+        submit_for_moderation: { type: boolean, default: false }
         description: { type: string, maxLength: 2000 }
         category_id: { $ref: '#/components/schemas/Uuid' }
         rkn_number: { type: string, maxLength: 50 }
@@ -6400,7 +6450,7 @@ components:
           type: array
           description: |
             Полная замена цен вместе с профилем одной транзакцией. Отсутствие поля сохраняет цены;
-            null запрещён. Пустой массив разрешён, если исходный и итоговый статус не active.
+            null запрещён. При подаче и в очереди модерации нужен хотя бы один допустимый активный формат с включённой ценой.
             У active должен остаться хотя бы один включённый формат даже при одновременной правке РКН.
           items: { $ref: '#/components/schemas/ChannelPriceInput' }
     ChannelPricesInput:

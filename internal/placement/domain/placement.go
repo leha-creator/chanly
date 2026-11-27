@@ -101,15 +101,16 @@ type JobMove struct {
 
 // Шаблоны уведомлений (R-4).
 const (
-	NoticeRequest      = "placement.request"
-	NoticeAccepted     = "placement.accepted"
-	NoticeDeclined     = "placement.declined"
-	NoticeExpired      = "placement.expired"
-	NoticeCancelled    = "placement.cancelled"
-	NoticeScheduled    = "placement.scheduled"
-	NoticeRescheduled  = "placement.rescheduled"
-	NoticeReturned     = "placement.returned"
-	NoticePostRejected = "order.post_rejected"
+	NoticeRequest       = "placement.request"
+	NoticeAccepted      = "placement.accepted"
+	NoticeDeclined      = "placement.declined"
+	NoticeExpired       = "placement.expired"
+	NoticeCancelled     = "placement.cancelled"
+	NoticeScheduled     = "placement.scheduled"
+	NoticeRescheduled   = "placement.rescheduled"
+	NoticeReturned      = "placement.returned"
+	NoticePostSubmitted = "order.post_submitted"
+	NoticePostRejected  = "order.post_rejected"
 	// NoticeErirRejected — ЕРИР отклонил креатив заказа (этап «Маркировка», R-17).
 	NoticeErirRejected = "order.erir_rejected"
 	// Этап «Автопостинг и контроль» (R-19).

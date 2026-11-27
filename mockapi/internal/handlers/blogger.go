@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,13 +15,6 @@ import (
 
 // BotName — имя бота платформы в инструкциях (выдуманное).
 const BotName = "@test_ads_bot"
-
-func validateRknNumber(c *store.Channel, number string) error {
-	if c.Subscribers > 10_000 && strings.TrimSpace(number) == "" {
-		return store.Invalid("rkn_number", "required", "Укажите номер в реестре РКН.")
-	}
-	return nil
-}
 
 func bloggerChannel(tx *store.Tx, c *store.Channel) api.BloggerChannel {
 	out := api.BloggerChannel{
@@ -109,38 +101,9 @@ func (h *Handlers) UpdateBloggerChannel(ctx context.Context, req api.UpdateBlogg
 	if err != nil {
 		return nil, err
 	}
-	b := req.Body
-	number := c.RknNumber
-	if b.RknNumber != nil {
-		number = *b.RknNumber
-	}
-	if err := validateRknNumber(c, number); err != nil {
+	if err := tx.UpdateChannel(c, *req.Body); err != nil {
 		return nil, err
 	}
-	if b.CategoryId != nil {
-		if tx.Category(*b.CategoryId) == nil {
-			return nil, store.Validation("category_id", "unknown category")
-		}
-		c.CategoryID = b.CategoryId
-	}
-	if b.Description != nil {
-		c.Description = *b.Description
-	}
-	if number != c.RknNumber {
-		// Проверку в реестре РКН заглушка проходит сразу (S-16 делает её вручную).
-		// Тот же номер в запросе — не изменение: отметка о проверке остаётся прежней.
-		c.RknNumber = number
-		c.RknStatus, c.RknCheckedAt = "not_required", nil
-		if c.RknNumber != "" {
-			now := tx.Now
-			c.RknStatus, c.RknCheckedAt = "confirmed", &now
-		}
-		h.logger(ctx).Info("[FIX] channel rkn number changed", "op", "Channel.Update", "channel_id", c.ID, "rkn_status", c.RknStatus)
-	}
-	if c.Status == "rejected" {
-		c.Status = "moderation"
-	}
-	tx.RecheckChannel(c)
 	h.logger(ctx).Info("channel updated", "op", "Channel.Update", "channel_id", c.ID, "status", c.Status)
 	return api.UpdateBloggerChannel200JSONResponse(bloggerChannel(tx, c)), nil
 }
@@ -156,22 +119,10 @@ func (h *Handlers) SetBloggerChannelPrices(ctx context.Context, req api.SetBlogg
 	if err != nil {
 		return nil, err
 	}
-	if err := validateRknNumber(c, c.RknNumber); err != nil {
+	if err := tx.UpdateChannel(c, api.BloggerChannelUpdate{Prices: &req.Body.Prices}); err != nil {
 		return nil, err
 	}
-	prices := map[string]*store.Price{}
-	for _, p := range req.Body.Prices {
-		if tx.Format(p.FormatId) == nil {
-			return nil, store.Validation("prices.format_id", "unknown format: "+p.FormatId)
-		}
-		if _, dup := prices[p.FormatId]; dup {
-			return nil, store.Validation("prices.format_id", "duplicate format: "+p.FormatId)
-		}
-		prices[p.FormatId] = &store.Price{Amount: p.Amount, IsEnabled: p.IsEnabled}
-	}
-	c.Prices = prices
-	tx.RecheckChannel(c)
-	h.logger(ctx).Info("channel prices set", "op", "Channel.Prices", "channel_id", c.ID, "formats", len(prices))
+	h.logger(ctx).Info("channel prices set", "op", "Channel.Prices", "channel_id", c.ID, "formats", len(c.Prices))
 	return api.SetBloggerChannelPrices200JSONResponse(bloggerChannel(tx, c)), nil
 }
 

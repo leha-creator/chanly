@@ -113,20 +113,30 @@ func (s *Service) saveBlogger(ctx context.Context, orgID, id uuid.UUID, p *domai
 		if err := c.CheckCatalogEditable(); err != nil {
 			return notEditable(c)
 		}
-		// Lock the selected category until commit, serializing with admin archive.
-		// Omitting category_id preserves an existing (possibly archived) relation.
-		if p != nil && p.CategoryID != nil {
-			category, err := s.Categories.GetForUpdate(ctx, *p.CategoryID)
-			if errors.Is(err, domain.ErrNotFound) || (err == nil && category.Archived) {
-				return apperr.Validation("category_id", "unknown category")
+		checkSubmission := c.Status == domain.StatusModeration
+		var categoryID *uuid.UUID
+		if p != nil {
+			if p.SubmitForModeration {
+				if err := c.CheckSubmissionState(); errors.Is(err, domain.ErrNotEditable) {
+					return notEditable(c)
+				} else if err != nil {
+					return ruleError(err)
+				}
+				checkSubmission = true
 			}
-			if err != nil {
+			categoryID = p.CategoryID
+		}
+		if checkSubmission && categoryID == nil {
+			categoryID = c.CategoryID
+		}
+		if categoryID != nil {
+			if err := s.checkActiveCategory(ctx, *categoryID); err != nil {
 				return err
 			}
 		}
 		var formats []domain.Format
-		if prices != nil {
-			formats, err = s.Deps.Formats.ListActive(ctx)
+		if prices != nil || checkSubmission {
+			formats, err = s.lockPriceFormats(ctx, c)
 			if err != nil {
 				return err
 			}
@@ -135,8 +145,16 @@ func (s *Service) saveBlogger(ctx context.Context, orgID, id uuid.UUID, p *domai
 		change = domain.StatusChange{ChannelID: c.ID, From: c.Status, To: c.Status}
 		if p != nil {
 			change, err = c.UpdateProfileWithPrices(*p, formats, s.Config.RknThreshold, s.Clock.Now(), s.Config.MinPriceAmount)
-		} else if err = c.CheckRknNumber(s.Config.RknThreshold); err == nil {
-			err = c.SetPricesWithMinimum(*prices, formats, s.Clock.Now(), s.Config.MinPriceAmount)
+		} else {
+			if c.Status == domain.StatusActive || c.Status == domain.StatusSuspended {
+				err = c.CheckRknNumber(s.Config.RknThreshold)
+			}
+			if err == nil {
+				err = c.SetPricesWithMinimum(*prices, formats, s.Clock.Now(), s.Config.MinPriceAmount)
+			}
+			if err == nil && checkSubmission {
+				err = c.CheckSubmissionProfile(s.Config.RknThreshold, s.Config.MinPriceAmount)
+			}
 		}
 		if errors.Is(err, domain.ErrNotEditable) {
 			return notEditable(c)
@@ -173,6 +191,9 @@ func (s *Service) saveBlogger(ctx context.Context, orgID, id uuid.UUID, p *domai
 		return nil
 	})
 	if err != nil {
+		if errors.Is(err, domain.ErrCatalogConflict) {
+			err = apperr.Conflict("channel catalog changed concurrently")
+		}
 		if e, ok := apperr.As(err); ok {
 			s.log.WarnContext(ctx, "channel save rejected", logx.KeyOp, op, KeyChannelID, id, "code", e.Code, "field", e.Details["field"], "reason", e.Details["reason"])
 		} else {
@@ -196,6 +217,31 @@ func (s *Service) saveBlogger(ctx context.Context, orgID, id uuid.UUID, p *domai
 		s.log.InfoContext(ctx, message, logx.KeyOp, op, KeyChannelID, id, "changed", fields, "status", out.Status, "enabled_count", len(out.EnabledFormats()))
 	}
 	return out, nil
+}
+
+func (s *Service) checkActiveCategory(ctx context.Context, id uuid.UUID) error {
+	category, err := s.Categories.GetForUpdate(ctx, id)
+	if errors.Is(err, domain.ErrNotFound) || (err == nil && category.Archived) {
+		return apperr.Validation("category_id", "unknown category")
+	}
+	return err
+}
+
+// Keep the reference data stable until the new status and prices commit.
+// Refresh inherited prices too: their original read preceded these locks.
+func (s *Service) lockPriceFormats(ctx context.Context, c *domain.Channel) ([]domain.Format, error) {
+	ids, err := s.Deps.Formats.ListActiveFormatIDsForShare(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i, price := range c.Prices {
+		c.Prices[i].FormatActive = slices.Contains(ids, price.FormatID)
+	}
+	formats := make([]domain.Format, 0, len(ids))
+	for _, id := range ids {
+		formats = append(formats, domain.Format{ID: id, IsActive: true})
+	}
+	return formats, nil
 }
 
 func diffKeys(before, after map[string]any) []string {

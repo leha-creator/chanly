@@ -21,6 +21,31 @@ import (
 
 const KindSendAuthorMessage = "send_channel_author_message"
 
+func (s *Service) AuthorMessageHistory(ctx context.Context, channel uuid.UUID, cursor string, limit int) ([]domain.AuthorMessageHistoryItem, string, error) {
+	if limit < 1 || limit > 100 {
+		return nil, "", apperr.Validation("limit", "out_of_range")
+	}
+	var after uuid.UUID
+	if cursor != "" {
+		var err error
+		after, err = uuid.Parse(cursor)
+		if err != nil || after == uuid.Nil {
+			return nil, "", ruleError(domain.ErrInvalidCursor)
+		}
+	}
+	items, err := s.AuthorMessages.History(ctx, channel, after, limit+1)
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil, "", apperr.NotFound("channel not found")
+	}
+	if err != nil {
+		return nil, "", ruleError(err)
+	}
+	if len(items) > limit {
+		return items[:limit], items[limit-1].ID.String(), nil
+	}
+	return items, "", nil
+}
+
 type AuthorMessagePayload struct {
 	MessageID uuid.UUID `json:"message_id"`
 }
@@ -125,7 +150,7 @@ func (s *Service) QueueAuthorMessage(ctx context.Context, channel, admin uuid.UU
 		if c.UserID == uuid.Nil {
 			return apperr.Conflict("contact method unavailable").WithDetail("reason", "method_unavailable")
 		}
-		m := domain.AuthorMessage{ID: ids.New(), ChannelID: channel, AdminID: admin, IdempotencyKey: key, Method: method, Body: body, RecipientHash: recipientHash(c)}
+		m := domain.AuthorMessage{ID: ids.New(), ChannelID: channel, AdminID: admin, IdempotencyKey: key, Method: method, Body: body, RecipientHash: recipientHash(c), CreatedAt: s.Clock.Now()}
 		if err = s.AuthorMessages.InsertMessage(ctx, m); err != nil {
 			return err
 		}

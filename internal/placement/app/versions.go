@@ -12,6 +12,15 @@ import (
 	"github.com/leha-creator/chanly/internal/platform/logx"
 )
 
+func (s *Service) notifyPostSubmitted(ctx context.Context, o domain.Order) error {
+	if o.Status != domain.OrderModeration {
+		return nil
+	}
+	return s.Notifier.Notify(ctx, domain.Notice{Template: domain.NoticePostSubmitted, Role: domain.ActorAdmin,
+		ObjectType: "order", ObjectID: o.ID.String(), Key: "post_submitted:" + o.CurrentPostVersionID.String(),
+		Data: map[string]any{"order_number": o.Number, "order_id": o.ID, "version_id": o.CurrentPostVersionID}})
+}
+
 // VersionChanged — последствия смены состояния версии поста (R-5): approved — заказ в
 // marking; ready — P-02 (или P-06 по R-10) для размещений в created с этой версией; rejected —
 // удержания размещений в created снимаются. Вызывается модулем post в транзакции перехода
@@ -235,6 +244,9 @@ func (s *Service) CreateOrderPostVersion(ctx context.Context, orgID, userID, ord
 		}
 		o.CurrentPostVersionID, o.VersionIdempotencyKey = v.ID, idemKey
 		if err := s.refreshOrderWith(ctx, op, &o, v.Status, true); err != nil {
+			return err
+		}
+		if err := s.notifyPostSubmitted(ctx, o); err != nil {
 			return err
 		}
 		if err := s.Audit.Record(ctx, audit.Entry{

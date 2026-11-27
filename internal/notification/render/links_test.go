@@ -25,7 +25,7 @@ func TestCatalogDeliveryLinks(t *testing.T) {
 				var want string
 				switch role {
 				case domain.RoleAdmin:
-					want = "/adm/placement/" + id.String()
+					want = "/adm/" + objectType + "/" + id.String()
 				case domain.RoleAdvertiser:
 					want = "/adv/order/" + id.String()
 					if objectType == "balance" || objectType == "closing_acts" {
@@ -55,7 +55,7 @@ func TestCatalogDeliveryLinks(t *testing.T) {
 				}
 				wantRows := 4
 				if role == domain.RoleAdmin {
-					wantRows = 1
+					wantRows = 3
 				}
 				if len(rows) != wantRows {
 					t.Fatalf("delivery count %d, want %d", len(rows), wantRows)

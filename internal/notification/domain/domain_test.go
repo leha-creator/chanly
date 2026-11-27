@@ -56,6 +56,9 @@ func TestPlanChannelsByRole(t *testing.T) {
 			Audience{UserIDs: []uuid.UUID{owner, second}, MaxUserID: &maxUser}, map[Channel]int{ChannelCabinet: 2, ChannelEmail: 2}},
 		{"admin", Notice{Template: "placement.failed", Role: RoleAdmin},
 			Audience{UserIDs: []uuid.UUID{owner, second}}, map[Channel]int{ChannelCabinet: 2}},
+		{"admins with personal bots", Notice{Template: "order.post_submitted", Role: RoleAdmin},
+			Audience{UserIDs: []uuid.UUID{owner, second}, MAXUsers: map[uuid.UUID]int64{owner: maxUser},
+				TelegramUsers: map[uuid.UUID]int64{second: 778}}, map[Channel]int{ChannelCabinet: 2, ChannelMaxBot: 1, ChannelTelegramBot: 1}},
 		{"nobody", Notice{Template: "placement.failed", Role: RoleAdvertiser, OrganizationID: org},
 			Audience{MaxUserID: &maxUser}, map[Channel]int{}},
 	}

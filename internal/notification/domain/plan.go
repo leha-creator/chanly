@@ -25,8 +25,9 @@ func ChannelsFor(r Role) []Channel {
 	switch r {
 	case RoleBlogger, RoleAdvertiser:
 		return []Channel{ChannelCabinet, ChannelMaxBot, ChannelTelegramBot, ChannelEmail}
+	case RoleAdmin:
+		return []Channel{ChannelCabinet, ChannelMaxBot, ChannelTelegramBot}
 	default:
-		// Администратору почту и чат дежурных шлёт platform/alert (R-9).
 		return []Channel{ChannelCabinet}
 	}
 }

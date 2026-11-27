@@ -20,6 +20,10 @@ func (p *Placement) notifyBoth(template string) []NoticeTo {
 	return out
 }
 
+func (p *Placement) notifyPartiesAndAdmin(template string) []NoticeTo {
+	return append(p.notifyBoth(template), NoticeTo{Template: template, Role: ActorAdmin})
+}
+
 // SendToBlogger — версия поста стала ready (P-02). Канал не active — P-06
 // channel_unavailable; до конца окна не больше WindowGuard — P-06 window_elapsed (R-10).
 // Без версии в ready — ErrVersionNotReady (I-01 в части этапа); без активного удержания —
@@ -96,7 +100,7 @@ func (p *Placement) Schedule(userID uuid.UUID, publishAt, removeAt, now time.Tim
 	change.UserID = &userID
 	change.CancelJobs = []string{TimerKey(p.ID, TimerSchedule)}
 	change.Jobs = []Job{PublishJob(p.ID, publishAt), RemoveJob(p.ID, removeAt)}
-	change.Notices = []NoticeTo{{Template: NoticeScheduled, Role: ActorAdvertiser}}
+	change.Notices = []NoticeTo{{Template: NoticeScheduled, Role: ActorAdvertiser}, {Template: NoticeScheduled, Role: ActorAdmin}}
 	return change, nil
 }
 
@@ -114,7 +118,7 @@ func (p *Placement) Reschedule(userID uuid.UUID, publishAt, removeAt, now time.T
 	p.PublishAt, p.RemoveAt = &publishAt, &removeAt
 	change.UserID = &userID
 	change.MoveJobs = []JobMove{{DedupeKey: PublishKey(p.ID), RunAt: publishAt}, {DedupeKey: RemoveKey(p.ID), RunAt: removeAt}}
-	change.Notices = []NoticeTo{{Template: NoticeRescheduled, Role: ActorAdvertiser}}
+	change.Notices = []NoticeTo{{Template: NoticeRescheduled, Role: ActorAdvertiser}, {Template: NoticeRescheduled, Role: ActorAdmin}}
 	return change, nil
 }
 
@@ -125,7 +129,7 @@ func (p *Placement) Cancel(actor ActorType, reason string, now time.Time) (State
 		return StateChange{}, err
 	}
 	change.CancelJobs = allJobKeys(p.ID)
-	change.Notices = p.notifyBoth(NoticeCancelled)
+	change.Notices = p.notifyPartiesAndAdmin(NoticeCancelled)
 	return change, nil
 }
 

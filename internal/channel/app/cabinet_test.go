@@ -93,11 +93,11 @@ func TestUpdateProfile(t *testing.T) {
 	if err != nil || got.Status != domain.StatusPendingRights || got.Description != desc {
 		t.Fatalf("update: %+v %v", got, err)
 	}
-	// Права выданы, затем правка уводит канал на модерацию.
+	// После выдачи прав черновик доступен для заполнения.
 	e.max.set(-100, publicCh, allRights)
 	e.event(rightsChanged(-100))
 	e.drain()
-	if s := e.channel(-100).Status; s != domain.StatusModeration {
+	if s := e.channel(-100).Status; s != domain.StatusDraft {
 		t.Fatalf("after rights: %s", s)
 	}
 	if _, err := e.d.Pool.Exec(ctx, `UPDATE channel SET subscribers_count = 12000 WHERE id = $1`, c.ID); err != nil {

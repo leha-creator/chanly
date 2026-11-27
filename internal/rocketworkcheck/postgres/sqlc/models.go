@@ -262,6 +262,7 @@ type ChannelAuthorMessage struct {
 	Body           string
 	RecipientHash  string
 	Status         string
+	CreatedAt      pgtype.Timestamptz
 }
 
 type ChannelCategory struct {

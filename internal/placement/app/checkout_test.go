@@ -80,6 +80,10 @@ func TestCheckout(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM "order"`); n != 1 {
 		t.Fatalf("orders %d", n)
 	}
+	n, ok := e.notices.Last(domain.NoticePostSubmitted, domain.ActorAdmin)
+	if !ok || n.OrganizationID != uuid.Nil || n.ObjectID != o.ID.String() || e.notices.Count(domain.NoticePostSubmitted) != 1 {
+		t.Fatalf("expected one admin moderation notice for the order, got %+v", n)
+	}
 	// Без ключа кампания уже оформлена — 409.
 	_, err = e.svc.Checkout(e.ctx(), e.adv, e.advUser, campaign, "")
 	wantReason(t, err, apperr.CodeConflict, "campaign_not_draft")

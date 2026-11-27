@@ -85,6 +85,7 @@ func checkoutDraft(e *env) string {
 }
 
 var cases = map[string]opCase{
+	"listAdminChannelMessages":      {user: mod, params: id(seed.ID(105))},
 	"getAdminChannelContactMethods": {user: mod, params: id(seed.ID(105))},
 	"sendAdminChannelMessage":       {user: mod, params: id(seed.ID(105)), header: idem("author-message"), body: map[string]string{"method": "email", "text": "Уточните описание канала"}},
 	"getTelegramBot":                {user: adv},
@@ -228,7 +229,7 @@ var cases = map[string]opCase{
 		return map[string]string{"id": id}, map[string]any{"channel_id": ch}
 	}},
 	"getBloggerChannel":       {user: blg, params: id(seed.ChannelBlogger1)},
-	"updateBloggerChannel":    {user: blg, params: id(seed.ChannelModerate)},
+	"updateBloggerChannel":    {user: blg, params: id(seed.ChannelDraft)},
 	"setBloggerChannelPrices": {user: blg, params: id(seed.ChannelBlogger1)},
 	"addChannelUnavailability": {user: blg, params: id(seed.ChannelBlogger1),
 		body: map[string]any{"starts_at": at(240 * time.Hour), "ends_at": at(264 * time.Hour)}},
@@ -252,7 +253,7 @@ var cases = map[string]opCase{
 	"listAdminChannels":  {user: adm, query: "status=moderation"},
 	"getAdminChannel":    {user: adm, params: id(seed.ChannelQueue)},
 	"approveChannel":     {user: adm, prepare: approvableQueue},
-	"rejectChannel":      {user: adm, params: id(seed.ChannelModerate)},
+	"rejectChannel":      {user: adm, params: id(seed.ChannelQueue)},
 	"setChannelRknCheck": {user: adm, params: id(seed.ChannelQueue)},
 	"blockChannel":       {user: adm, params: id(seed.ChannelFree)},
 	"unblockChannel": {user: adm, prepare: func(e *env) (map[string]string, any) {

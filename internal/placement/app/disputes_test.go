@@ -57,7 +57,7 @@ func TestResolveFullPayout(t *testing.T) {
 	if e.rating(pid) != rating {
 		t.Fatal("rating changed on full payout")
 	}
-	if e.notices.Count(domain.NoticeDisputeResolved) != 2 {
+	if e.notices.Count(domain.NoticeDisputeResolved) != 3 {
 		t.Fatalf("notices %v", e.notices.Templates())
 	}
 	if !slices.Contains(e.alerts.resolved, "placement_disputed:"+pid.String()) {

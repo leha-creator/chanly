@@ -57,7 +57,7 @@ func (p *Placement) OpenDisputeByAdmin(adminID uuid.UUID, text string, now time.
 func (p *Placement) disputeOpened(change *StateChange, now time.Time, r ControlRules) {
 	change.CancelJobs = []string{TimerKey(p.ID, TimerClaim)}
 	change.Jobs = []Job{TimerJob(p.ID, TimerDispute, now.Add(r.DisputeDeadline), StatusDisputed)}
-	change.Notices = append(p.notifyBoth(NoticeDisputed), NoticeTo{Template: NoticeDisputed, Role: ActorAdmin})
+	change.Notices = p.notifyPartiesAndAdmin(NoticeDisputed)
 }
 
 // ResolveDispute — P-15 (S-18): accepted (full_payout, proportional) или refunded (full_refund) по
@@ -75,7 +75,7 @@ func (p *Placement) ResolveDispute(res Resolution, adminID uuid.UUID, d Distribu
 		"resolution": string(res), "performance_share": d.PerformanceShare,
 		"refund_amount": int64(d.RefundAmount), "payout_amount": int64(d.PayoutAmount),
 	}
-	for _, n := range p.notifyBoth(NoticeDisputeResolved) {
+	for _, n := range p.notifyPartiesAndAdmin(NoticeDisputeResolved) {
 		n.Data = data
 		change.Notices = append(change.Notices, n)
 	}

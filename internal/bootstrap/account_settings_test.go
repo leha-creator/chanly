@@ -11,7 +11,62 @@ import (
 
 	"github.com/leha-creator/chanly/internal/apigen"
 	nd "github.com/leha-creator/chanly/internal/notification/domain"
+	"github.com/leha-creator/chanly/internal/notification/notificationtest"
 )
+
+func TestAdminModerationMessengerDelivery(t *testing.T) {
+	a := newTestAppWith(t, telegramTestConfig())
+	const email = "moderator-notify@example.test"
+	admin := a.adminClient(email, "moderator")
+	maxDelivery, telegramDelivery := &notificationtest.Delivery{}, &notificationtest.Delivery{}
+	a.mods.notification.Messenger, a.mods.notification.Telegram = maxDelivery, telegramDelivery
+	bindMAXBot(t, a, admin, 8101)
+	telegramStart(t, a, createTelegramBot(t, admin).BotUrl, 8102, 1)
+	before := len(telegramDelivery.Messages()) // Telegram acknowledges the binding.
+	blogger, _ := a.newBlogger("blogger-moderation@example.test")
+	id := a.moderatedChannel(blogger, -99001, 1000)
+	wantLink := "/adm/channel/" + id
+	history := admin.notifications(t, "").Items
+	if len(history) != 1 || history[0].Template != "channel.submitted" || history[0].Link != wantLink {
+		t.Fatalf("moderation history: %+v", history)
+	}
+	for _, tc := range []struct {
+		delivery *notificationtest.Delivery
+		before   int
+		target   int64
+	}{{maxDelivery, 0, 8101}, {telegramDelivery, before, 8102}} {
+		msgs := tc.delivery.Messages()
+		if len(msgs) != tc.before+1 || msgs[tc.before].MaxUser != tc.target || !strings.Contains(msgs[tc.before].Text, wantLink) {
+			t.Fatalf("delivery to %d: %+v", tc.target, msgs)
+		}
+	}
+	s := accountSettings(t, admin)
+	r := admin.do("PATCH", "/me/settings", map[string]any{"version": s.Version, "delivery": []nd.Preference{
+		{Group: "admin.moderation", Event: "order.post_submitted", Channel: "max_bot", Enabled: false},
+	}})
+	if r.status != 200 {
+		t.Fatalf("admin preference: %d %s", r.status, r.body)
+	}
+	notify := func() {
+		t.Helper()
+		if err := a.mods.notification.Notify(t.Context(), nd.Notice{Role: nd.RoleAdmin, Template: "order.post_submitted", ObjectType: "order", ObjectID: uuid.NewString()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	notify()
+	a.settle()
+	if len(maxDelivery.Messages()) != 1 || len(telegramDelivery.Messages()) != before+2 || len(admin.notifications(t, "").Items) != 2 {
+		t.Fatal("per-event MAX preference affected another delivery channel")
+	}
+	notify()
+	if _, err := a.mods.account.SetAdminRole(t.Context(), email, nil); err != nil {
+		t.Fatal(err)
+	}
+	a.settle()
+	if len(telegramDelivery.Messages()) != before+2 {
+		t.Fatal("queued admin message delivered after role revocation")
+	}
+}
 
 func accountSettings(t *testing.T, c *client) apigen.AccountSettings {
 	t.Helper()

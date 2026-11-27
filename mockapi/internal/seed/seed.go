@@ -46,7 +46,7 @@ var (
 	CategoryFood    = ID(201)
 	ChannelFree     = ID(108) // активный канал, которого нет в корзине
 	ChannelBlogger1 = ID(101)
-	ChannelModerate = ID(105)
+	ChannelDraft    = ID(105)
 	ChannelQueue    = ID(113) // в очереди модерации, номер РКН ждёт сверки
 
 	PlacementAwaitingBlogger  = ID(801)
@@ -175,7 +175,7 @@ func Load(d *store.Data, now time.Time) {
 		{102, OrgBlogger, "Выдуманные рецепты", 201, 5200, 1700, "active", 200000, "", nil, "", true},
 		{103, OrgBlogger, "Пример: путешествия по выходным", 203, 9100, 2600, "active", 350000, "", nil, "", true},
 		{104, OrgBlogger, "Пример: гаджеты недели", 202, 25000, 6100, "active", 900000, "4900000001", nil, "", true},
-		{105, OrgBlogger, "Новый тестовый канал", 0, 1200, 300, "moderation", 0, "", nil, "", false},
+		{105, OrgBlogger, "Новый тестовый канал", 0, 1200, 300, "draft", 0, "", nil, "", false},
 		{106, OrgBlogger, "Отклонённый тестовый канал", 208, 3000, 400, "rejected", 100000, "", nil, "Описание не соответствует содержанию канала", true},
 		{107, OrgBlogger2, "Образцовый бизнес", 204, 15000, 3800, "active", 600000, "4900000002", nil, "", true},
 		{108, OrgBlogger2, "Тестовые новости спорта", 206, 7300, 2100, "active", 250000, "", nil, "", true},

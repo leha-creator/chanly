@@ -863,7 +863,7 @@ erDiagram
 | `organization.legal_type` | `legal_entity`, `sole_proprietor`, `self_employed` |
 | `organization.tax_regime` | `osno` — общая система; `usn` — упрощённая; `ausn` — автоматизированная упрощённая; `eshn` — единый сельхозналог; `psn` — патент; `npd` — налог на профессиональный доход |
 | `organization.vat_rate` | `none` — без НДС; `vat_5`; `vat_7`; `vat_22` |
-| `channel.status` | `unclaimed` — бот добавлен, канал ещё не связан с организацией кодом подключения (A-41); `pending_rights` — не хватает прав или канал закрытый; `moderation`; `active`; `rejected`; `suspended` — временно недоступен (права, РКН); `disconnected` — бот удалён; `blocked` — заблокирован администратором |
+| `channel.status` | `unclaimed` — бот добавлен, канал ещё не связан с организацией кодом подключения (A-41); `pending_rights` — не хватает прав; `draft` — автор оформляет профиль; `moderation` — автор подал заполненный профиль; `active`; `rejected`; `suspended` — временно недоступен (права, РКН); `disconnected` — бот удалён; `blocked` — заблокирован администратором |
 | `channel.rkn_status` | `not_required`, `pending`, `confirmed`, `rejected` |
 | `post_version.status` | `pending_moderation`, `rejected`, `approved`, `ready` |
 | `campaign.status` | `draft`, `ordered`, `archived` |

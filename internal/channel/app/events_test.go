@@ -61,7 +61,7 @@ func TestRightsAndStatuses(t *testing.T) {
 	e.max.set(-100, publicCh, allRights)
 	e.event(rightsChanged(-100))
 	e.drain()
-	if s := e.channel(-100).Status; s != domain.StatusModeration {
+	if s := e.channel(-100).Status; s != domain.StatusDraft {
 		t.Fatalf("after rights granted: %s", s)
 	}
 
@@ -108,7 +108,7 @@ func TestClosedChannelAndNonChannel(t *testing.T) {
 	e.drain()
 	e.event(channelPost(-100, "mid.1", issued.Code))
 	e.drain()
-	if c := e.channel(-100); c.Status != domain.StatusModeration || c.StatusReason != "" || c.IsPublic {
+	if c := e.channel(-100); c.Status != domain.StatusDraft || c.StatusReason != "" || c.IsPublic {
 		t.Fatalf("closed channel: %s/%s", c.Status, c.StatusReason)
 	}
 
@@ -139,7 +139,7 @@ func TestPrivateChannelRequiresBotRights(t *testing.T) {
 	e.event(channelPost(-100, "mid.private", issued.Code))
 	e.drain()
 	c := e.channel(-100)
-	if c.Status != domain.StatusModeration || c.IsPublic {
+	if c.Status != domain.StatusDraft || c.IsPublic {
 		t.Fatalf("private channel eligibility/fact: %s public=%v", c.Status, c.IsPublic)
 	}
 	e.max.set(-100, closed, domain.Membership{IsAdmin: true, Permissions: []string{"write"}})
@@ -181,7 +181,7 @@ func TestRightsDiscoverChannelWithoutBotAdded(t *testing.T) {
 	e.clk.Advance(time.Minute)
 	e.drain()
 	c = e.channel(-100)
-	if c.Status != domain.StatusModeration || c.IsPublic || c.OrganizationID == nil || *c.OrganizationID != org || !contains(e.max.deleted, "mid.early-rights") {
+	if c.Status != domain.StatusDraft || c.IsPublic || c.OrganizationID == nil || *c.OrganizationID != org || !contains(e.max.deleted, "mid.early-rights") {
 		t.Fatalf("linked: %+v", c)
 	}
 	if n := e.count(`SELECT count(*) FROM auth_code WHERE purpose = 'channel_link' AND consumed_at IS NULL`); n != 0 {
@@ -225,7 +225,7 @@ func TestLinkCodeRules(t *testing.T) {
 	e.event(channelPost(-100, "mid.code", "  "+strings.ToLower(issued.Code)+"\n"))
 	e.drain()
 	c := e.channel(-100)
-	if c.Status != domain.StatusModeration || *c.OrganizationID != org || !contains(e.max.deleted, "mid.code") {
+	if c.Status != domain.StatusDraft || *c.OrganizationID != org || !contains(e.max.deleted, "mid.code") {
 		t.Fatalf("linked: %s, deleted %v", c.Status, e.max.deleted)
 	}
 	if n := e.count(`SELECT count(*) FROM auth_code WHERE purpose = 'channel_link' AND consumed_at IS NULL`); n != 0 {
@@ -284,7 +284,7 @@ func TestCodeBeforeBotAdded(t *testing.T) {
 	e.drain()
 	e.clk.Advance(time.Minute)
 	e.drain()
-	if c := e.channel(-100); c.Status != domain.StatusModeration {
+	if c := e.channel(-100); c.Status != domain.StatusDraft {
 		t.Fatalf("after retry: %s", c.Status)
 	}
 	if st := e.eventStatus("message_created"); st[0] != "processed" {

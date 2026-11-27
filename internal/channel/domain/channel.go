@@ -5,6 +5,7 @@ package domain
 import (
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,7 +24,8 @@ var (
 	// ErrNotEditable — канал в состоянии, где блогер его не правит.
 	ErrNotEditable = errors.New("channel: not editable in current status")
 	// ErrStaleVersion — канал изменён параллельно (lock_version, 04 §1).
-	ErrStaleVersion = errors.New("channel: stale lock_version")
+	ErrStaleVersion    = errors.New("channel: stale lock_version")
+	ErrCatalogConflict = errors.New("channel: concurrent catalog change")
 )
 
 // Status — состояние канала (04 §9).
@@ -32,6 +34,7 @@ type Status string
 const (
 	StatusUnclaimed     Status = "unclaimed"
 	StatusPendingRights Status = "pending_rights"
+	StatusDraft         Status = "draft"
 	StatusModeration    Status = "moderation"
 	StatusActive        Status = "active"
 	StatusRejected      Status = "rejected"
@@ -42,7 +45,7 @@ const (
 
 // Statuses — все значения перечисления в порядке 04 §9.
 var Statuses = []Status{
-	StatusUnclaimed, StatusPendingRights, StatusModeration, StatusActive,
+	StatusUnclaimed, StatusPendingRights, StatusDraft, StatusModeration, StatusActive,
 	StatusRejected, StatusSuspended, StatusDisconnected, StatusBlocked,
 }
 
@@ -228,7 +231,11 @@ func (c *Channel) target(rknThreshold int) (Status, string) {
 	}
 	switch c.Status {
 	case StatusPendingRights:
-		return StatusModeration, ""
+		return StatusDraft, ""
+	case StatusModeration:
+		if c.checkSubmissionRkn(rknThreshold) != nil {
+			return StatusDraft, ""
+		}
 	case StatusActive, StatusSuspended:
 		if c.RknRequired(rknThreshold) {
 			return StatusSuspended, ReasonRknRequired
@@ -271,6 +278,8 @@ func (c *Channel) BotAdded(addedBy int64, now time.Time) StatusChange {
 			c.Status, c.StatusReason, c.UnclaimedSince = StatusUnclaimed, "", &now
 		case prev != nil && (*prev == StatusActive || *prev == StatusSuspended):
 			c.Status, c.StatusReason = StatusSuspended, ReasonMissingRights
+		case prev != nil && *prev == StatusRejected:
+			c.Status = StatusRejected
 		default:
 			c.Status, c.StatusReason = StatusPendingRights, ReasonMissingRights
 		}
@@ -294,10 +303,17 @@ func (c *Channel) BotRemoved(now time.Time) StatusChange {
 	if c.Status != StatusBlocked {
 		prev := c.Status
 		c.StatusBeforeDisconnect = &prev
-		c.Status, c.StatusReason, c.UnclaimedSince = StatusDisconnected, "", nil
+		c.Status, c.UnclaimedSince = StatusDisconnected, nil
+		if prev != StatusRejected {
+			c.StatusReason = ""
+		}
 	}
 	c.touch(now)
-	return StatusChange{ChannelID: c.ID, From: from, To: c.Status, Reason: c.StatusReason}
+	change := StatusChange{ChannelID: c.ID, From: from, To: c.Status, Reason: c.StatusReason}
+	if from == StatusRejected {
+		change.Reason = "" // The stored rejection text is not a disconnection reason.
+	}
+	return change
 }
 
 // RightsRefreshed — прочитаны сведения о канале и права бота (05 §2.4 шаги 4–6).
@@ -368,9 +384,10 @@ func (c *Channel) ReleaseUnclaimed(now time.Time) (StatusChange, bool) {
 
 // ProfileUpdate — правка блогером (S-12 шаг 5). nil — поле не меняется.
 type ProfileUpdate struct {
-	Description *string
-	CategoryID  *uuid.UUID
-	RknNumber   *string
+	SubmitForModeration bool
+	Description         *string
+	CategoryID          *uuid.UUID
+	RknNumber           *string
 	// Prices nil preserves the set; a non-nil empty slice removes all prices.
 	Prices *[]Price
 }
@@ -393,7 +410,7 @@ func (c *Channel) updateProfile(p ProfileUpdate, rknThreshold int, now time.Time
 		id := *p.CategoryID
 		c.CategoryID = &id
 	}
-	numberChanged := p.RknNumber != nil && *p.RknNumber != c.RknNumber
+	numberChanged := p.RknNumber != nil && strings.TrimSpace(*p.RknNumber) != strings.TrimSpace(c.RknNumber)
 	if p.RknNumber != nil {
 		c.RknNumber = *p.RknNumber
 	}
@@ -401,11 +418,9 @@ func (c *Channel) updateProfile(p ProfileUpdate, rknThreshold int, now time.Time
 	if numberChanged {
 		c.RknCheckedAt, c.RknCheckedBy = nil, nil
 	}
-	// Канал из pending_rights или rejected после правки уходит на модерацию, если права
-	// в порядке (операция updateBloggerChannel).
 	from := c.Status
-	if c.Status == StatusRejected {
-		c.Status, c.StatusReason = StatusPendingRights, ""
+	if p.SubmitForModeration {
+		c.Status, c.StatusReason = StatusModeration, ""
 	}
 	change := c.resolve(rknThreshold, now)
 	change.From = from
@@ -428,6 +443,7 @@ func nextRknStatus(cur RknStatus, numberChanged bool, subscribers, threshold int
 
 // Шаблоны уведомлений блогеру о канале (каталог модуля notification).
 const (
+	NoticeSubmitted = "channel.submitted"
 	NoticeApproved  = "channel.approved"
 	NoticeRejected  = "channel.rejected"
 	NoticeSuspended = "channel.suspended"
@@ -437,7 +453,7 @@ const (
 	NoticeRestored     = "channel.restored"
 )
 
-// NoticeTemplate — шаблон уведомления блогеру о смене состояния; false — уведомлять не о чем.
+// NoticeTemplate — шаблон уведомления о смене состояния; false — уведомлять не о чем.
 // Отключение непривязанного канала (unclaimed_expired) — без уведомления: у канала нет
 // организации.
 func (c StatusChange) NoticeTemplate() (string, bool) {
@@ -445,6 +461,8 @@ func (c StatusChange) NoticeTemplate() (string, bool) {
 		return "", false
 	}
 	switch c.To {
+	case StatusModeration:
+		return NoticeSubmitted, true
 	case StatusActive:
 		switch c.From {
 		case StatusModeration:
@@ -453,7 +471,9 @@ func (c StatusChange) NoticeTemplate() (string, bool) {
 			return NoticeRestored, true
 		}
 	case StatusRejected:
-		return NoticeRejected, true
+		if c.From == StatusModeration {
+			return NoticeRejected, true
+		}
 	case StatusBlocked:
 		return NoticeBlocked, true
 	case StatusSuspended:

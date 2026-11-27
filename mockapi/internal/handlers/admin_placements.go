@@ -712,6 +712,13 @@ func (h *Handlers) UpdateChannelCategory(ctx context.Context, req api.UpdateChan
 	}
 	if b.Archived != nil {
 		c.Archived = *b.Archived
+		if c.Archived {
+			for _, channel := range tx.D.Channels {
+				if channel.Status == "moderation" && channel.CategoryID != nil && *channel.CategoryID == c.ID {
+					tx.RecheckChannel(channel)
+				}
+			}
+		}
 	}
 	slices.SortStableFunc(tx.D.Categories, func(a, b *store.Category) int { return a.Position - b.Position })
 	tx.Audit(u.ID, nil, "channel_category.updated", "channel_category", c.ID.String(), "", nil)

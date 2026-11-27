@@ -9,6 +9,30 @@ import (
 	"context"
 )
 
+const listActiveFormatIDsForShare = `-- name: ListActiveFormatIDsForShare :many
+SELECT id FROM placement_format WHERE is_active ORDER BY position, id FOR SHARE
+`
+
+func (q *Queries) ListActiveFormatIDsForShare(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listActiveFormatIDsForShare)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveFormats = `-- name: ListActiveFormats :many
 
 SELECT id, name, top_hours, duration_hours, is_active, position FROM placement_format

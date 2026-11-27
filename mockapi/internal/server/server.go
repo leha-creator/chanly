@@ -10,8 +10,10 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/getkin/kin-openapi/openapi3filter"
 	"github.com/google/uuid"
 	middleware "github.com/oapi-codegen/nethttp-middleware"
@@ -73,6 +75,11 @@ func New(log *slog.Logger, st *store.Store, opts handlers.Options) (http.Handler
 				e = store.Unauthorized("session cookie is missing or invalid")
 			case opts.MatchedRoute == nil:
 				e = &store.Error{Status: http.StatusNotFound, Code: "not_found", Message: "no such API operation"}
+			default:
+				switch opts.MatchedRoute.Route.Operation.OperationID {
+				case "UpdateBloggerChannel", "SetBloggerChannelPrices", "ListAdminChannelMessages":
+					e = channelRequestError(err)
+				}
 			}
 			logx.From(r.Context(), log).Debug("request rejected by spec validation", "op", "HTTP.Validate",
 				"status", e.Status, "reason", err.Error())
@@ -199,6 +206,29 @@ func writeError(w http.ResponseWriter, r *http.Request, e *store.Error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(e.Status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// Channel forms show the same structured schema errors as the production API.
+func channelRequestError(err error) *store.Error {
+	field, reason := "request", "invalid"
+	var requestErr *openapi3filter.RequestError
+	if errors.As(err, &requestErr) {
+		if requestErr.Parameter != nil {
+			field = requestErr.Parameter.Name
+		} else if requestErr.RequestBody != nil {
+			field = "body"
+		}
+		var schemaErr *openapi3.SchemaError
+		if errors.As(requestErr.Err, &schemaErr) {
+			if path := schemaErr.JSONPointer(); len(path) > 0 {
+				field = strings.Join(path, ".")
+			}
+			if schemaErr.SchemaField != "" {
+				reason = schemaErr.SchemaField
+			}
+		}
+	}
+	return store.Invalid(field, reason, "request does not match the API specification")
 }
 
 const swaggerPage = `<!doctype html>

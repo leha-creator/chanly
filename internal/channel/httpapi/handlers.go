@@ -108,6 +108,7 @@ func (h *Handlers) UpdateBloggerChannel(ctx context.Context, req apigen.UpdateBl
 	}
 	c, err := h.svc.Update(ctx, org, req.Id, domain.ProfileUpdate{
 		Description: b.Description, CategoryID: b.CategoryId, RknNumber: b.RknNumber, Prices: prices,
+		SubmitForModeration: b.SubmitForModeration != nil && *b.SubmitForModeration,
 	})
 	if err != nil {
 		return nil, err

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -19,6 +20,17 @@ func MigrateURL(ctx context.Context, url, appRole, command string, log *slog.Log
 type ControlRoles struct{ Policy, Runner string }
 
 func MigrateURLWithControlRoles(ctx context.Context, url, appRole, command string, log *slog.Logger, roles ControlRoles) error {
+	return MigrateURLWithOptions(ctx, url, appRole, command, log, MigrationOptions{ControlRoles: roles})
+}
+
+type MigrationOptions struct {
+	ControlRoles
+	ChannelRKNThreshold int
+	ChannelMinPrice     int64
+}
+
+func MigrateURLWithOptions(ctx context.Context, url, appRole, command string, log *slog.Logger, opts MigrationOptions) error {
+	roles := opts.ControlRoles
 	if roles.Policy == appRole || roles.Runner == appRole || (roles.Policy != "" && roles.Policy == roles.Runner) {
 		return errors.New("control roles must be distinct from app role and each other")
 	}
@@ -29,6 +41,12 @@ func MigrateURLWithControlRoles(ctx context.Context, url, appRole, command strin
 	cfg.MaxConns = 2
 	cfg.ConnConfig.RuntimeParams["timezone"] = "UTC"
 	cfg.ConnConfig.RuntimeParams["maxim.app_role"] = appRole
+	if opts.ChannelRKNThreshold > 0 {
+		cfg.ConnConfig.RuntimeParams["maxim.channel_rkn_threshold"] = strconv.Itoa(opts.ChannelRKNThreshold)
+	}
+	if opts.ChannelMinPrice > 0 {
+		cfg.ConnConfig.RuntimeParams["maxim.channel_min_price"] = strconv.FormatInt(opts.ChannelMinPrice, 10)
+	}
 	if roles.Policy != "" {
 		cfg.ConnConfig.RuntimeParams["maxim.rw_policy_role"] = roles.Policy
 	}

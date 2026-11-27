@@ -32,7 +32,7 @@ type Channels interface {
 	ListByIDs(ctx context.Context, ids []uuid.UUID) ([]*Channel, error)
 	// ListUnclaimedBefore — каналы в unclaimed, ждущие кода с момента раньше before (R-12).
 	ListUnclaimedBefore(ctx context.Context, before time.Time, limit int) ([]uuid.UUID, error)
-	// ListForMetrics — каналы в moderation, active, suspended с id больше after,
+	// ListForMetrics — каналы в draft, moderation, active, suspended с id больше after,
 	// порцией по id (R-13).
 	ListForMetrics(ctx context.Context, after uuid.UUID, limit int) ([]uuid.UUID, error)
 	// SetOrdPlatformReady отмечает регистрацию площадки в ОРД, если она ещё не отмечена (R-14
@@ -97,6 +97,7 @@ type ChatManager interface {
 type Formats interface {
 	// ListActive — активные форматы по порядку.
 	ListActive(ctx context.Context) ([]Format, error)
+	ListActiveFormatIDsForShare(ctx context.Context) ([]string, error)
 }
 
 // Prices — цены каналов. Загружаются вместе с каналом (Channel.Prices).

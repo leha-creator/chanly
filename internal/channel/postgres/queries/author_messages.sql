@@ -55,8 +55,22 @@ SELECT id FROM channel WHERE id = @id FOR UPDATE;
 SELECT * FROM channel_author_message WHERE channel_id = @channel_id AND admin_id = @admin_id AND idempotency_key = @idempotency_key;
 
 -- name: InsertAuthorMessage :exec
-INSERT INTO channel_author_message(id,channel_id,admin_id,idempotency_key,method,body,recipient_hash,status)
-VALUES (@id,@channel_id,@admin_id,@idempotency_key,@method,@body,@recipient_hash,'queued');
+INSERT INTO channel_author_message(id,channel_id,admin_id,idempotency_key,method,body,recipient_hash,status,created_at)
+VALUES (@id,@channel_id,@admin_id,@idempotency_key,@method,@body,@recipient_hash,'queued',@created_at);
+
+-- name: AuthorHistoryChannelExists :one
+SELECT EXISTS(SELECT 1 FROM channel WHERE id = @channel_id);
+
+-- name: AuthorHistoryCursorTime :one
+SELECT created_at FROM channel_author_message WHERE channel_id = @channel_id AND id = @id;
+
+-- name: ListAuthorMessageHistory :many
+SELECT m.id, m.created_at, m.method, m.body, m.status,
+    CASE WHEN u.anonymized_at IS NULL THEN u.email::text ELSE '' END::text AS actor_email
+FROM channel_author_message m JOIN "user" u ON u.id=m.admin_id
+WHERE m.channel_id = @channel_id AND (NOT @has_cursor::boolean OR
+    (m.created_at,m.id) < (@after_at::timestamptz,@after_id::uuid))
+ORDER BY m.created_at DESC,m.id DESC LIMIT @lim;
 
 -- name: LockAuthorMessage :one
 SELECT * FROM channel_author_message WHERE id = @id FOR UPDATE;

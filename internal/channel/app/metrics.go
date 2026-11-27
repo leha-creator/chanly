@@ -30,10 +30,9 @@ type MetricsPayload struct {
 	Date string `json:"date"`
 }
 
-// metricsStatuses — каналы, которым считаются метрики: moderation — чтобы
-// администратор видел их в очереди (S-16 шаг 1, R-13).
+// Метрики черновиков обновляют число подписчиков для проверки РКН перед подачей.
 func metricsStatus(s domain.Status) bool {
-	return s == domain.StatusModeration || s == domain.StatusActive || s == domain.StatusSuspended
+	return s == domain.StatusDraft || s == domain.StatusModeration || s == domain.StatusActive || s == domain.StatusSuspended
 }
 
 // enqueueInitialMetrics runs inside the status-change transaction so a newly

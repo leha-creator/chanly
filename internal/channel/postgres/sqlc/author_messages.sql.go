@@ -12,6 +12,33 @@ import (
 	"github.com/google/uuid"
 )
 
+const authorHistoryChannelExists = `-- name: AuthorHistoryChannelExists :one
+SELECT EXISTS(SELECT 1 FROM channel WHERE id = $1)
+`
+
+func (q *Queries) AuthorHistoryChannelExists(ctx context.Context, channelID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, authorHistoryChannelExists, channelID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const authorHistoryCursorTime = `-- name: AuthorHistoryCursorTime :one
+SELECT created_at FROM channel_author_message WHERE channel_id = $1 AND id = $2
+`
+
+type AuthorHistoryCursorTimeParams struct {
+	ChannelID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) AuthorHistoryCursorTime(ctx context.Context, arg AuthorHistoryCursorTimeParams) (time.Time, error) {
+	row := q.db.QueryRow(ctx, authorHistoryCursorTime, arg.ChannelID, arg.ID)
+	var created_at time.Time
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
 const authorMessageAdminActive = `-- name: AuthorMessageAdminActive :one
 SELECT EXISTS(SELECT 1 FROM "user" WHERE id = $1 AND status='active' AND admin_role IN ('senior','moderator'))
 `
@@ -92,7 +119,7 @@ func (q *Queries) ChannelAuthorContacts(ctx context.Context, id uuid.UUID) ([]Ch
 }
 
 const findAuthorMessage = `-- name: FindAuthorMessage :one
-SELECT id, channel_id, admin_id, idempotency_key, method, body, recipient_hash, status FROM channel_author_message WHERE channel_id = $1 AND admin_id = $2 AND idempotency_key = $3
+SELECT id, channel_id, admin_id, idempotency_key, method, body, recipient_hash, status, created_at FROM channel_author_message WHERE channel_id = $1 AND admin_id = $2 AND idempotency_key = $3
 `
 
 type FindAuthorMessageParams struct {
@@ -113,13 +140,14 @@ func (q *Queries) FindAuthorMessage(ctx context.Context, arg FindAuthorMessagePa
 		&i.Body,
 		&i.RecipientHash,
 		&i.Status,
+		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const insertAuthorMessage = `-- name: InsertAuthorMessage :exec
-INSERT INTO channel_author_message(id,channel_id,admin_id,idempotency_key,method,body,recipient_hash,status)
-VALUES ($1,$2,$3,$4,$5,$6,$7,'queued')
+INSERT INTO channel_author_message(id,channel_id,admin_id,idempotency_key,method,body,recipient_hash,status,created_at)
+VALUES ($1,$2,$3,$4,$5,$6,$7,'queued',$8)
 `
 
 type InsertAuthorMessageParams struct {
@@ -130,6 +158,7 @@ type InsertAuthorMessageParams struct {
 	Method         string
 	Body           string
 	RecipientHash  string
+	CreatedAt      time.Time
 }
 
 func (q *Queries) InsertAuthorMessage(ctx context.Context, arg InsertAuthorMessageParams) error {
@@ -141,12 +170,72 @@ func (q *Queries) InsertAuthorMessage(ctx context.Context, arg InsertAuthorMessa
 		arg.Method,
 		arg.Body,
 		arg.RecipientHash,
+		arg.CreatedAt,
 	)
 	return err
 }
 
+const listAuthorMessageHistory = `-- name: ListAuthorMessageHistory :many
+SELECT m.id, m.created_at, m.method, m.body, m.status,
+    CASE WHEN u.anonymized_at IS NULL THEN u.email::text ELSE '' END::text AS actor_email
+FROM channel_author_message m JOIN "user" u ON u.id=m.admin_id
+WHERE m.channel_id = $1 AND (NOT $2::boolean OR
+    (m.created_at,m.id) < ($3::timestamptz,$4::uuid))
+ORDER BY m.created_at DESC,m.id DESC LIMIT $5
+`
+
+type ListAuthorMessageHistoryParams struct {
+	ChannelID uuid.UUID
+	HasCursor bool
+	AfterAt   time.Time
+	AfterID   uuid.UUID
+	Lim       int32
+}
+
+type ListAuthorMessageHistoryRow struct {
+	ID         uuid.UUID
+	CreatedAt  time.Time
+	Method     string
+	Body       string
+	Status     string
+	ActorEmail string
+}
+
+func (q *Queries) ListAuthorMessageHistory(ctx context.Context, arg ListAuthorMessageHistoryParams) ([]ListAuthorMessageHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listAuthorMessageHistory,
+		arg.ChannelID,
+		arg.HasCursor,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAuthorMessageHistoryRow{}
+	for rows.Next() {
+		var i ListAuthorMessageHistoryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.Method,
+			&i.Body,
+			&i.Status,
+			&i.ActorEmail,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockAuthorMessage = `-- name: LockAuthorMessage :one
-SELECT id, channel_id, admin_id, idempotency_key, method, body, recipient_hash, status FROM channel_author_message WHERE id = $1 FOR UPDATE
+SELECT id, channel_id, admin_id, idempotency_key, method, body, recipient_hash, status, created_at FROM channel_author_message WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockAuthorMessage(ctx context.Context, id uuid.UUID) (ChannelAuthorMessage, error) {
@@ -161,6 +250,7 @@ func (q *Queries) LockAuthorMessage(ctx context.Context, id uuid.UUID) (ChannelA
 		&i.Body,
 		&i.RecipientHash,
 		&i.Status,
+		&i.CreatedAt,
 	)
 	return i, err
 }

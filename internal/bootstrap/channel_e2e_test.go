@@ -168,6 +168,11 @@ func TestChannelConnection(t *testing.T) {
 		t.Fatalf("code message not deleted: %v", fake.Deleted())
 	}
 	ch := list[0]
+	r = blg.do(http.MethodPatch, "/blogger/channels/"+ch.ID, map[string]any{"submit_for_moderation": true})
+	expectStatus(t, r, http.StatusUnprocessableEntity, "submit without rights")
+	if _, d := r.errorCode(t); d["field"] != "bot_permissions" || d["reason"] != "missing_rights" {
+		t.Fatalf("missing rights error: %s", r.body)
+	}
 
 	// Тот же код второй раз не срабатывает.
 	a.maxEvent(codeEvent(chatID, "mid.code.2", issued.Code))
@@ -176,11 +181,11 @@ func TestChannelConnection(t *testing.T) {
 		t.Fatal("consumed code processed again")
 	}
 
-	// Права выданы — moderation.
+	// Блогер может оформить канал после выдачи прав.
 	fake.SetMembership(chatID, max.Membership{IsAdmin: true, Permissions: []string{"write", "delete", "edit"}})
 	a.maxEvent(rightsEvent(chatID))
 	a.settle()
-	if s := blg.channels(t)[0].Status; s != "moderation" {
+	if s := blg.channels(t)[0].Status; s != "draft" {
 		t.Fatalf("after rights: %s", s)
 	}
 
@@ -193,17 +198,14 @@ func TestChannelConnection(t *testing.T) {
 		{http.MethodPut, "/prices", map[string]any{"prices": []map[string]any{{"format_id": "f_1_24", "amount": 300000, "is_enabled": true}}}},
 	} {
 		r := blg.do(req.method, "/blogger/channels/"+ch.ID+req.suffix, req.body)
-		code, details := r.errorCode(t)
-		if r.status != http.StatusUnprocessableEntity || code != "validation_failed" || details["field"] != "rkn_number" || details["reason"] != "required" {
-			t.Fatalf("missing RKN number: %d %s", r.status, r.body)
-		}
+		expectStatus(t, r, http.StatusOK, "save unfinished draft")
 	}
 	r = blg.do(http.MethodPatch, "/blogger/channels/"+ch.ID, map[string]any{
-		"description": "Рецепты на каждый день", "category_id": channeltest.CategoryFood.String(), "rkn_number": "4930000001",
+		"description": "Рецепты на каждый день", "category_id": channeltest.CategoryFood.String(), "rkn_number": "4930000001", "submit_for_moderation": true,
 	})
 	var got channelView
 	r.json(t, &got)
-	if r.status != http.StatusOK || got.RknStatus != "pending" || got.CategoryID != channeltest.CategoryFood.String() {
+	if r.status != http.StatusOK || got.Status != "moderation" || got.RknStatus != "pending" || got.CategoryID != channeltest.CategoryFood.String() {
 		t.Fatalf("patch: %d %s", r.status, r.body)
 	}
 	if r := blg.do(http.MethodPatch, "/blogger/channels/"+ch.ID, map[string]any{"category_id": "0190a000-0000-7000-8000-000000009999"}); r.status != http.StatusUnprocessableEntity {

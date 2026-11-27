@@ -17,14 +17,18 @@ type Template struct {
 func (t Template) Allows(r Role) bool { return slices.Contains(t.Roles, r) }
 
 var (
-	advertiser = []Role{RoleAdvertiser}
-	blogger    = []Role{RoleBlogger}
-	both       = []Role{RoleAdvertiser, RoleBlogger}
-	bothAdmin  = []Role{RoleAdvertiser, RoleBlogger, RoleAdmin}
+	advertiser      = []Role{RoleAdvertiser}
+	blogger         = []Role{RoleBlogger}
+	both            = []Role{RoleAdvertiser, RoleBlogger}
+	bothAdmin       = []Role{RoleAdvertiser, RoleBlogger, RoleAdmin}
+	admin           = []Role{RoleAdmin}
+	advertiserAdmin = []Role{RoleAdvertiser, RoleAdmin}
 )
 
 // catalog — все шаблоны уведомлений (07 §6). Тексты — templates/notification/{код}.tmpl.
 var catalog = []Template{
+	{Code: "channel.submitted", Roles: admin},
+	{Code: "order.post_submitted", Roles: admin},
 	{Code: "balance.deposited", Roles: advertiser},
 	{Code: "closing_acts.ready", Roles: advertiser},
 	{Code: "order.post_approved", Roles: advertiser},
@@ -33,18 +37,18 @@ var catalog = []Template{
 	{Code: "placement.request", Roles: blogger},
 	{Code: "placement.accept_reminder", Roles: blogger},
 	{Code: "placement.accepted", Roles: advertiser},
-	{Code: "placement.scheduled", Roles: advertiser},
-	{Code: "placement.rescheduled", Roles: advertiser},
+	{Code: "placement.scheduled", Roles: advertiserAdmin},
+	{Code: "placement.rescheduled", Roles: advertiserAdmin},
 	{Code: "placement.declined", Roles: advertiser},
 	{Code: "placement.expired", Roles: both},
-	{Code: "placement.cancelled", Roles: both},
+	{Code: "placement.cancelled", Roles: bothAdmin},
 	{Code: "placement.returned", Roles: blogger},
-	{Code: "placement.published", Roles: both},
+	{Code: "placement.published", Roles: bothAdmin},
 	{Code: "placement.failed", Roles: bothAdmin},
 	{Code: "placement.removed", Roles: both},
 	{Code: "placement.removal_overdue", Roles: blogger},
 	{Code: "placement.disputed", Roles: bothAdmin},
-	{Code: "placement.dispute_resolved", Roles: both},
+	{Code: "placement.dispute_resolved", Roles: bothAdmin},
 	{Code: "placement.dispute_message", Roles: bothAdmin},
 	{Code: "payout.sent", Roles: blogger},
 	{Code: "payout.succeeded", Roles: blogger},

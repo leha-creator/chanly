@@ -18,7 +18,7 @@ func TestDevSeedChannel(t *testing.T) {
 	if err != nil || !created {
 		t.Fatalf("seed: created=%v err=%v", created, err)
 	}
-	if c.Status != domain.StatusModeration || !c.IsPublic || len(c.MissingPermissions()) != 0 ||
+	if c.Status != domain.StatusDraft || !c.IsPublic || len(c.MissingPermissions()) != 0 ||
 		c.SubscribersCount != 1200 || c.Title != "Демо" {
 		t.Fatalf("seeded channel: %+v", c)
 	}
@@ -39,6 +39,9 @@ func TestDevSeedChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := e.svc.SetPrices(e.ctx(), org, c.ID, f124); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Update(e.ctx(), org, c.ID, domain.ProfileUpdate{SubmitForModeration: true}); err != nil {
 		t.Fatal(err)
 	}
 	adminID, ctx := e.admin()

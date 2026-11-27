@@ -98,6 +98,9 @@ func (s *Service) Checkout(ctx context.Context, orgID, userID, campaignID uuid.U
 		if err := s.Campaigns.MarkOrdered(ctx, orgID, campaignID, order.ID); err != nil {
 			return err
 		}
+		if err := s.notifyPostSubmitted(ctx, order); err != nil {
+			return err
+		}
 		if err := s.Audit.Record(ctx, audit.Entry{
 			Action: actionOrderCreated, ObjectType: "order", ObjectID: order.ID.String(), ActorType: audit.ActorAdvertiser,
 			Data: map[string]any{"order_number": order.Number, "campaign_id": campaignID, "placements": len(placements),

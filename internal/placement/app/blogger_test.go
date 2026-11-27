@@ -180,7 +180,7 @@ func TestSchedule(t *testing.T) {
 		e.jobStatus(domain.TimerKey(pid, domain.TimerSchedule)) != "cancelled" {
 		t.Fatal("publish/remove jobs")
 	}
-	if e.notices.Count(domain.NoticeScheduled) != 1 {
+	if e.notices.Count(domain.NoticeScheduled) != 2 {
 		t.Fatal("scheduled notice")
 	}
 }

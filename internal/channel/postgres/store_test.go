@@ -53,7 +53,7 @@ func TestChannelRoundTripAndLockVersion(t *testing.T) {
 	}
 
 	mine, err := st.Channels().GetForOrganization(ctx, org, c.ID)
-	if err != nil || mine.Status != domain.StatusModeration || mine.Title != "Канал" || mine.OrganizationID == nil ||
+	if err != nil || mine.Status != domain.StatusDraft || mine.Title != "Канал" || mine.OrganizationID == nil ||
 		mine.UnclaimedSince != nil || len(mine.BotPermissions) != 2 || mine.LockVersion != got.LockVersion {
 		t.Fatalf("for organization: %+v %v", mine, err)
 	}
@@ -73,7 +73,7 @@ func TestChannelRoundTripAndLockVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	again, _ := st.Channels().GetForUpdate(ctx, c.ID)
-	if again.Status != domain.StatusDisconnected || again.StatusBeforeDisconnect == nil || *again.StatusBeforeDisconnect != domain.StatusModeration {
+	if again.Status != domain.StatusDisconnected || again.StatusBeforeDisconnect == nil || *again.StatusBeforeDisconnect != domain.StatusDraft {
 		t.Fatalf("status_before_disconnect: %+v", again)
 	}
 }

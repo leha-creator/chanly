@@ -82,6 +82,10 @@ func (unimplemented) GetAdminChannelContactMethods(context.Context, apigen.GetAd
 	return nil, apperr.NotImplemented("getAdminChannelContactMethods")
 }
 
+func (unimplemented) ListAdminChannelMessages(context.Context, apigen.ListAdminChannelMessagesRequestObject) (apigen.ListAdminChannelMessagesResponseObject, error) {
+	return nil, apperr.NotImplemented("listAdminChannelMessages")
+}
+
 func (unimplemented) SendAdminChannelMessage(context.Context, apigen.SendAdminChannelMessageRequestObject) (apigen.SendAdminChannelMessageResponseObject, error) {
 	return nil, apperr.NotImplemented("sendAdminChannelMessage")
 }

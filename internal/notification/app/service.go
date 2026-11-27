@@ -172,18 +172,19 @@ func (s *Service) enrich(ctx context.Context, op string, n *domain.Notice) error
 	return nil
 }
 
-// audience resolves active organization members and their personal MAX bindings.
+// audience resolves active recipients and their personal messenger bindings.
 func (s *Service) audience(ctx context.Context, n domain.Notice) (domain.Audience, error) {
 	var a domain.Audience
 	var err error
 	if n.Role == domain.RoleAdmin {
 		a.UserIDs, err = s.Recipients.Admins(ctx)
-		return a, err
+	} else {
+		if n.OrganizationID == uuid.Nil {
+			return a, fmt.Errorf("notification %s for %s without organization", n.Template, n.Role)
+		}
+		a.UserIDs, err = s.Recipients.Members(ctx, n.OrganizationID)
 	}
-	if n.OrganizationID == uuid.Nil {
-		return a, fmt.Errorf("notification %s for %s without organization", n.Template, n.Role)
-	}
-	if a.UserIDs, err = s.Recipients.Members(ctx, n.OrganizationID); err != nil {
+	if err != nil {
 		return a, err
 	}
 	if recipients, ok := s.Recipients.(domain.TelegramRecipients); ok {

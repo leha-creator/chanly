@@ -28,10 +28,7 @@ func (e *env) moderated(chatID int64) *domain.Channel {
 	e.t.Helper()
 	c, _ := e.linkedChannel(chatID, allRights)
 	cat := channeltest.CategoryFood
-	if _, err := e.svc.Update(e.ctx(), *c.OrganizationID, c.ID, domain.ProfileUpdate{CategoryID: &cat}); err != nil {
-		e.t.Fatal(err)
-	}
-	if _, err := e.svc.SetPrices(e.ctx(), *c.OrganizationID, c.ID, f124); err != nil {
+	if _, err := e.svc.Update(e.ctx(), *c.OrganizationID, c.ID, domain.ProfileUpdate{CategoryID: &cat, Prices: &f124, SubmitForModeration: true}); err != nil {
 		e.t.Fatal(err)
 	}
 	c = e.channel(chatID)
@@ -110,8 +107,7 @@ func TestSetPrices(t *testing.T) {
 	if n := e.count(`SELECT count(*) FROM channel_price WHERE channel_id = $1 AND format_id = 'f_1_24'`, c.ID); n != 0 {
 		t.Fatal("excluded format kept")
 	}
-	// moderation: все цены выключены — можно.
-	if _, err := e.svc.SetPrices(e.ctx(), org, c.ID, []domain.Price{{FormatID: "f_2_48", Amount: 450000}}); err != nil {
+	if _, err := e.svc.SetPrices(e.ctx(), org, c.ID, []domain.Price{{FormatID: "f_2_48", Amount: 450000}}); reason(t, err) != "validation_failed/required" {
 		t.Fatalf("moderation all off: %v", err)
 	}
 	if _, err := e.svc.SetPrices(e.ctx(), org, c.ID, []domain.Price{{FormatID: "f_1_24", Amount: 9999, IsEnabled: true}}); reason(t, err) != "validation_failed/out_of_range" {
@@ -268,7 +264,7 @@ func TestModeration(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = e.svc.Approve(ctx, adminID, noPrice.ID)
-	if ae, ok := apperr.As(err); !ok || ae.Code != apperr.CodeConflict || !slices.Equal(ae.Details["missing"].([]string), []string{"price"}) {
+	if ae, ok := apperr.As(err); !ok || ae.Code != apperr.CodeConflict || ae.Details["status"] != "draft" {
 		t.Fatalf("no price: %v", err)
 	}
 
@@ -281,15 +277,18 @@ func TestModeration(t *testing.T) {
 		t.Fatalf("12000 without rkn: %v", err)
 	}
 
-	// Отказ → rejected с причиной; правка блогером → снова moderation.
+	// Отказ сохраняет причину до явной повторной подачи.
 	rej := e.moderated(-80000000034)
 	view, err = e.svc.Reject(ctx, adminID, rej.ID, "Нет тематики")
 	if err != nil || view.Channel.Status != domain.StatusRejected || view.Channel.StatusReason != "Нет тематики" {
 		t.Fatalf("reject: %+v %v", view, err)
 	}
 	desc := "Рецепты на каждый день"
-	if got, err := e.svc.Update(e.ctx(), *rej.OrganizationID, rej.ID, domain.ProfileUpdate{Description: &desc}); err != nil || got.Status != domain.StatusModeration {
+	if got, err := e.svc.Update(e.ctx(), *rej.OrganizationID, rej.ID, domain.ProfileUpdate{Description: &desc}); err != nil || got.Status != domain.StatusRejected || got.StatusReason != "Нет тематики" {
 		t.Fatalf("after edit: %v", err)
+	}
+	if got, err := e.svc.Update(e.ctx(), *rej.OrganizationID, rej.ID, domain.ProfileUpdate{SubmitForModeration: true}); err != nil || got.Status != domain.StatusModeration {
+		t.Fatalf("resubmit: %v", err)
 	}
 	if e.count(`SELECT count(*) FROM audit_log WHERE action = 'channel.rejected' AND actor_type = 'admin' AND reason = 'Нет тематики'`) != 1 {
 		t.Fatal("rejection not in audit_log")

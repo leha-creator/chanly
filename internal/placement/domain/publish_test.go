@@ -129,7 +129,7 @@ func TestPublishRecomputesRemoveAt(t *testing.T) {
 	if len(c.MoveJobs) != 1 || c.MoveJobs[0].DedupeKey != RemoveKey(p.ID) || !c.MoveJobs[0].RunAt.Equal(*p.RemoveAt) {
 		t.Fatalf("remove job move %+v", c.MoveJobs)
 	}
-	if len(c.Notices) != 2 || c.Notices[0].Template != NoticePublished {
+	if len(c.Notices) != 3 || c.Notices[2].Role != ActorAdmin || c.Notices[0].Template != NoticePublished {
 		t.Fatalf("notices %+v", c.Notices)
 	}
 	// Время MAX не пришло — берётся текущий момент.

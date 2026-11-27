@@ -35,7 +35,7 @@ func TestCatalogEndToEnd(t *testing.T) {
 		t.Fatalf("unavailability: %d %s", r.status, r.body)
 	}
 
-	// S-16: отказ с причиной → блогер правит описание → канал снова в очереди.
+	// S-16: после отказа блогер редактирует описание и повторно подаёт канал.
 	const rejectReason = "Описание не про еду, уточните тематику"
 	if r := mod.do(http.MethodPost, "/admin/channels/"+id+"/reject", map[string]any{"reason": rejectReason}); r.status != http.StatusOK {
 		t.Fatalf("reject: %d %s", r.status, r.body)
@@ -46,6 +46,10 @@ func TestCatalogEndToEnd(t *testing.T) {
 	if r := blg.do(http.MethodPatch, "/blogger/channels/"+id, map[string]any{"description": "Супы и пироги"}); r.status != http.StatusOK {
 		t.Fatalf("edit: %d %s", r.status, r.body)
 	}
+	if c := blg.channels(t)[0]; c.Status != "rejected" || c.StatusReason != rejectReason {
+		t.Fatalf("edit without submission: %+v", c)
+	}
+	expectStatus(t, blg.do(http.MethodPatch, "/blogger/channels/"+id, map[string]any{"submit_for_moderation": true}), http.StatusOK, "resubmit")
 	var queue struct {
 		Items []struct {
 			ID string `json:"id"`

@@ -55,7 +55,7 @@ func TestSendToBlogger(t *testing.T) {
 	if err != nil || off.Status != StatusCancelled || c.Reason != ReasonChannelUnavailable {
 		t.Fatalf("channel unavailable: %v %+v", err, c)
 	}
-	if len(c.Notices) != 1 || c.Notices[0].Role != ActorAdvertiser {
+	if len(c.Notices) != 2 || c.Notices[0].Role != ActorAdvertiser || c.Notices[1].Role != ActorAdmin {
 		t.Fatalf("blogger never saw the placement and is not notified: %+v", c.Notices)
 	}
 }

@@ -118,7 +118,23 @@ func (s *Service) AdminGet(ctx context.Context, id uuid.UUID) (*AdminChannelView
 // Approve — одобрение канала (S-16 шаг 3, R-18).
 func (s *Service) Approve(ctx context.Context, adminID, id uuid.UUID) (*AdminChannelView, error) {
 	const op = "Channel.Approve"
-	err := s.adminDecision(ctx, op, id, func(c *domain.Channel) (domain.StatusChange, audit.Entry, error) {
+	err := s.adminDecision(ctx, op, id, func(ctx context.Context, c *domain.Channel) (domain.StatusChange, audit.Entry, error) {
+		if c.Status == domain.StatusModeration {
+			if c.CategoryID != nil {
+				if err := s.checkActiveCategory(ctx, *c.CategoryID); err != nil {
+					if apperr.Is(err, apperr.CodeValidationFailed) {
+						err = apperr.Conflict("channel category is archived").WithDetail("missing", []string{domain.MissingCategory})
+					}
+					return domain.StatusChange{}, audit.Entry{}, err
+				}
+			}
+			if _, err := s.lockPriceFormats(ctx, c); err != nil {
+				return domain.StatusChange{}, audit.Entry{}, err
+			}
+			if !c.OfferedPricesWithinRange(s.Config.MinPriceAmount) {
+				return domain.StatusChange{}, audit.Entry{}, apperr.Conflict("channel price is out of range").WithDetail("missing", []string{domain.MissingPrice})
+			}
+		}
 		change, err := c.Approve(adminID, s.Config.RknThreshold, s.Clock.Now())
 		var blocked *domain.ApproveBlockedError
 		if errors.As(err, &blocked) {
@@ -130,6 +146,9 @@ func (s *Service) Approve(ctx context.Context, adminID, id uuid.UUID) (*AdminCha
 		// R-13: ошибка ОРД одобрение не отменяет — ОРД вызывается позже заданием; здесь только записи.
 		return s.channelApproved(ctx, op, c)
 	})
+	if errors.Is(err, domain.ErrCatalogConflict) {
+		return nil, apperr.Conflict("channel catalog changed concurrently")
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +159,7 @@ func (s *Service) Approve(ctx context.Context, adminID, id uuid.UUID) (*AdminCha
 // Reject — отказ модерации с причиной (S-16).
 func (s *Service) Reject(ctx context.Context, adminID, id uuid.UUID, reason string) (*AdminChannelView, error) {
 	const op = "Channel.Reject"
-	err := s.adminDecision(ctx, op, id, func(c *domain.Channel) (domain.StatusChange, audit.Entry, error) {
+	err := s.adminDecision(ctx, op, id, func(_ context.Context, c *domain.Channel) (domain.StatusChange, audit.Entry, error) {
 		change, err := c.Reject(reason, s.Clock.Now())
 		text := c.StatusReason
 		return change, audit.Entry{Action: "channel.rejected", Reason: &text, Data: map[string]any{"status": c.Status}}, err
@@ -155,7 +174,7 @@ func (s *Service) Reject(ctx context.Context, adminID, id uuid.UUID, reason stri
 // SetRknCheck — итог ручной проверки номера РКН (06 §6.3, Q-34, R-18), затем правило R-16.
 func (s *Service) SetRknCheck(ctx context.Context, adminID, id uuid.UUID, result domain.RknCheckResult, comment string) (*AdminChannelView, error) {
 	const op = "Channel.SetRknCheck"
-	err := s.adminDecision(ctx, op, id, func(c *domain.Channel) (domain.StatusChange, audit.Entry, error) {
+	err := s.adminDecision(ctx, op, id, func(_ context.Context, c *domain.Channel) (domain.StatusChange, audit.Entry, error) {
 		change, err := c.RknChecked(result, adminID, s.Config.RknThreshold, s.Clock.Now())
 		e := audit.Entry{Action: "channel.rkn_checked", Data: map[string]any{"result": string(result), "rkn_status": c.RknStatus}}
 		if comment != "" {
@@ -174,7 +193,7 @@ func (s *Service) SetRknCheck(ctx context.Context, adminID, id uuid.UUID, result
 // domain, сохранение со сменой доступности (R-11) и запись журнала действий с актором admin.
 // after — последствия решения в той же транзакции после сохранения; nil — нет.
 func (s *Service) adminDecision(ctx context.Context, op string, id uuid.UUID,
-	decide func(c *domain.Channel) (domain.StatusChange, audit.Entry, error),
+	decide func(context.Context, *domain.Channel) (domain.StatusChange, audit.Entry, error),
 	after func(ctx context.Context, c *domain.Channel) error) error {
 	ctx = audit.WithActor(ctx, adminActor(ctx))
 	return s.Tx.InTx(ctx, func(ctx context.Context) error {
@@ -185,7 +204,7 @@ func (s *Service) adminDecision(ctx context.Context, op string, id uuid.UUID,
 		if err != nil {
 			return err
 		}
-		change, entry, err := decide(c)
+		change, entry, err := decide(ctx, c)
 		switch {
 		case errors.Is(err, domain.ErrNotInModeration):
 			s.log.WarnContext(ctx, "admin channel decision rejected", logx.KeyOp, op, KeyChannelID, c.ID, "status", c.Status)

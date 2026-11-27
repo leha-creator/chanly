@@ -18,6 +18,7 @@ import (
 	"github.com/leha-creator/chanly/internal/platform/inbound"
 	"github.com/leha-creator/chanly/internal/platform/job"
 	"github.com/leha-creator/chanly/internal/platform/logx"
+	"github.com/leha-creator/chanly/internal/platform/money"
 	"github.com/leha-creator/chanly/internal/platform/outbound"
 	"github.com/leha-creator/chanly/internal/platform/tx"
 )
@@ -95,15 +96,18 @@ func (c channelMAX) SendUserMessage(ctx context.Context, userID int64, text stri
 	return c.api.SendUserMessage(ctx, userID, text)
 }
 
+func channelMinPrice(cfg Config) money.Kopecks {
+	if cfg.Env == EnvDevelopment {
+		return 1
+	}
+	return domain.MinPriceAmount
+}
+
 // newChannelService собирает модуль каналов. Порты MAX подключаются только в worker.
 func newChannelService(cfg Config, in *infra, txRunner tx.Runner, queue job.Enqueuer, auditLog audit.Recorder) (*channelapp.Service, *channelpg.Store) {
 	in.log.Debug("public and private MAX channels accepted", "op", "Bootstrap.Channel")
 	store := channelpg.New(in.pool, in.log.With(logx.KeyModule, "channel"))
 	ch := cfg.Channel
-	minimum := domain.MinPriceAmount
-	if cfg.Env == "development" {
-		minimum = 1
-	}
 	day := 24 * time.Hour
 	deps := channelapp.Deps{
 		AuthorMessages: store,
@@ -116,7 +120,7 @@ func newChannelService(cfg Config, in *infra, txRunner tx.Runner, queue job.Enqu
 		Catalog: store.Catalog(), Admin: store.AdminChannels(),
 		Alerts: in.alerter, Tx: txRunner, Jobs: queue, Audit: auditLog, Clock: in.clock, Log: in.log,
 		Config: channelapp.Config{
-			MinPriceAmount: minimum,
+			MinPriceAmount: channelMinPrice(cfg),
 			LinkCodeTTL:    cfg.Channel.LinkCodeTTL, LinkCodesPerHour: cfg.Channel.LinkCodesPerHour,
 			UnclaimedTTL: cfg.Channel.UnclaimedTTL, RknThreshold: cfg.Channel.RknThreshold,
 			Pepper: []byte(cfg.AuthCodePepper), BotName: cfg.MAX.BotName,

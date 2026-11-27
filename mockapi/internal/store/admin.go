@@ -428,7 +428,8 @@ func (tx *Tx) UnblockChannel(adminID uuid.UUID, c *Channel, reason string) error
 	if c.Status != "blocked" {
 		return ConflictReason("channel_not_blocked", "channel is not blocked", map[string]any{"status": c.Status})
 	}
-	c.Status, c.StatusReason, c.UpdatedAt = "moderation", "", tx.Now
+	c.Status, c.StatusReason, c.UpdatedAt = "draft", "", tx.Now
+	tx.RecheckChannel(c)
 	tx.Audit(adminID, c.OrgID, "channel.unblocked", "channel", c.ID.String(), reason, nil)
 	return nil
 }

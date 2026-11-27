@@ -15,6 +15,13 @@ type AuthorContact struct {
 type AuthorMessage struct {
 	ID, ChannelID, AdminID                              uuid.UUID
 	IdempotencyKey, Method, Body, RecipientHash, Status string
+	CreatedAt                                           time.Time
+}
+
+type AuthorMessageHistoryItem struct {
+	ID                               uuid.UUID
+	CreatedAt                        time.Time
+	Method, Body, Status, ActorEmail string
 }
 
 type AuthorMessages interface {
@@ -27,4 +34,5 @@ type AuthorMessages interface {
 	LockMessage(context.Context, uuid.UUID) (AuthorMessage, error)
 	ActiveAdmin(context.Context, uuid.UUID) (bool, error)
 	SetMessageStatus(context.Context, uuid.UUID, string) error
+	History(ctx context.Context, channel, after uuid.UUID, limit int) ([]AuthorMessageHistoryItem, error)
 }

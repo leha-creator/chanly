@@ -138,7 +138,7 @@ func (r *Categories) NextPosition(ctx context.Context) (int, error) {
 func (r *Categories) GetForUpdate(ctx context.Context, id uuid.UUID) (domain.Category, error) {
 	row, err := r.s.q(ctx).GetCategoryForUpdate(ctx, id)
 	if err != nil {
-		return domain.Category{}, r.s.fail(ctx, "Channel.Categories.GetForUpdate", err)
+		return domain.Category{}, r.s.catalogWriteError(ctx, "Channel.Categories.GetForUpdate", err)
 	}
 	return domain.Category{ID: row.ID, Slug: row.Slug, Name: row.Name, Position: int(row.Position), Archived: !row.IsActive}, nil
 }
@@ -147,7 +147,7 @@ func (r *Categories) Update(ctx context.Context, c domain.Category, now time.Tim
 	const op = "Channel.Categories.Update"
 	if err := r.s.q(ctx).UpdateCategory(ctx, sqlc.UpdateCategoryParams{ID: c.ID, Name: c.Name, Position: int32(c.Position),
 		IsActive: !c.Archived, UpdatedAt: now}); err != nil {
-		return r.s.fail(ctx, op, err)
+		return r.s.catalogWriteError(ctx, op, err)
 	}
 	r.s.debug(ctx, op, "category_id", c.ID, "archived", c.Archived)
 	return nil

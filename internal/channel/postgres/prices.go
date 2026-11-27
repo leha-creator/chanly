@@ -15,6 +15,14 @@ import (
 // Formats — справочник форматов размещения.
 type Formats struct{ s *Store }
 
+func (r *Formats) ListActiveFormatIDsForShare(ctx context.Context) ([]string, error) {
+	ids, err := r.s.q(ctx).ListActiveFormatIDsForShare(ctx)
+	if err != nil {
+		return nil, r.s.catalogWriteError(ctx, "Channel.Formats.ListActiveFormatIDsForShare", err)
+	}
+	return ids, nil
+}
+
 func (r *Formats) ListActive(ctx context.Context) ([]domain.Format, error) {
 	const op = "Channel.Formats.ListActive"
 	rows, err := r.s.q(ctx).ListActiveFormats(ctx)

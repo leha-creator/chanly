@@ -180,7 +180,7 @@ func (p *Placement) Publish(msg SentMessage, now time.Time) (StateChange, error)
 	removeAt := at.Add(time.Duration(p.DurationHours) * time.Hour)
 	p.PublishedAt, p.RemoveAt = &at, &removeAt
 	change.MoveJobs = []JobMove{{DedupeKey: RemoveKey(p.ID), RunAt: removeAt}}
-	change.Notices = p.notifyBoth(NoticePublished)
+	change.Notices = p.notifyPartiesAndAdmin(NoticePublished)
 	if msg.URL != "" {
 		for i := range change.Notices {
 			change.Notices[i].Data = map[string]any{"publication_url": msg.URL}
@@ -199,7 +199,7 @@ func (p *Placement) FailPublish(reason, text string, now time.Time) (StateChange
 	change.ReasonText = text
 	change.CancelJobs = []string{PublishKey(p.ID), RemoveKey(p.ID)}
 	// Публикация не состоялась — администратору тоже (R-9 этапа уведомлений).
-	change.Notices = append(p.notifyBoth(NoticeFailed), NoticeTo{Template: NoticeFailed, Role: ActorAdmin})
+	change.Notices = p.notifyPartiesAndAdmin(NoticeFailed)
 	return change, nil
 }
 
@@ -228,6 +228,6 @@ func (p *Placement) OpenDispute(kind ViolationKind, now time.Time, r ControlRule
 	}
 	change.CancelJobs = []string{TimerKey(p.ID, TimerClaim)}
 	change.Jobs = []Job{TimerJob(p.ID, TimerDispute, now.Add(r.DisputeDeadline), StatusDisputed)}
-	change.Notices = append(p.notifyBoth(NoticeDisputed), NoticeTo{Template: NoticeDisputed, Role: ActorAdmin})
+	change.Notices = p.notifyPartiesAndAdmin(NoticeDisputed)
 	return change, nil
 }

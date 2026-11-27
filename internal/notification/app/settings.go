@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -52,6 +53,13 @@ func (s *Service) UpdateSettings(ctx context.Context, user uuid.UUID, patch doma
 
 // deliveryPolicy is evaluated on every attempt, including after quiet hours or a retry.
 func (s *Service) deliveryPolicy(ctx context.Context, n domain.Notification) (bool, error) {
+	// A queued admin message can outlive the recipient's admin privileges.
+	if n.SettingsRole() == domain.RoleAdmin && (n.Channel == domain.ChannelMaxBot || n.Channel == domain.ChannelTelegramBot) && s.SettingsAudience != nil {
+		access, err := s.SettingsAudience.SettingsAccess(ctx, n.UserID)
+		if err != nil || !slices.Contains(access.Roles, domain.RoleAdmin) {
+			return false, err
+		}
+	}
 	if s.SettingsRepo == nil {
 		return true, nil
 	}

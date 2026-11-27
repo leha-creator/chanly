@@ -15,8 +15,8 @@ func TestSettingsDefaultsRightsAndMandatory(t *testing.T) {
 	}{{nil, false}, {[]Role{RoleAdvertiser}, false}, {[]Role{RoleAdvertiser}, true}, {[]Role{RoleBlogger}, false}, {[]Role{RoleBlogger}, true}, {[]Role{RoleAdmin}, false}, {[]Role{RoleAdmin}, true}} {
 		a := SettingsAccess{Roles: tc.roles, MaxBot: tc.max}
 		for _, o := range s.Catalog(a) {
-			if o.Channel == "max_bot" && o.Available && (!tc.max || tc.roles[0] == RoleAdmin) {
-				t.Fatal("MAX leaked")
+			if o.Channel == "max_bot" && o.Available != tc.max {
+				t.Fatalf("unexpected MAX availability for %v: %+v", tc.roles, o)
 			}
 			if (o.Channel == "browser" || o.Channel == "sound") && o.Enabled {
 				t.Fatal("browser signal on by default")

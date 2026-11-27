@@ -264,6 +264,7 @@ type ChannelAuthorMessage struct {
 	Body           string
 	RecipientHash  string
 	Status         string
+	CreatedAt      time.Time
 }
 
 type ChannelCategory struct {

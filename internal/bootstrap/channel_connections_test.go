@@ -310,15 +310,14 @@ func TestPrivateChannelConnectionInProduction(t *testing.T) {
 	}
 	var isPublic bool
 	var status string
-	if err := a.db.Pool.QueryRow(context.Background(), `SELECT is_public,status FROM channel WHERE id=$1`, chID).Scan(&isPublic, &status); err != nil || isPublic || status != "moderation" {
+	if err := a.db.Pool.QueryRow(context.Background(), `SELECT is_public,status FROM channel WHERE id=$1`, chID).Scan(&isPublic, &status); err != nil || isPublic || status != "draft" {
 		t.Fatalf("private persisted: %v %s %v", isPublic, status, err)
 	}
 	path := "/blogger/channels/" + chID.String()
-	if r := c.do("PATCH", path, map[string]any{"category_id": channeltest.CategoryFood}); r.status != 200 {
-		t.Fatalf("private category %d %s", r.status, r.body)
-	}
-	if r := c.do("PUT", path+"/prices", map[string]any{"prices": []map[string]any{{"format_id": "f_1_24", "amount": 300000, "is_enabled": true}}}); r.status != 200 {
-		t.Fatalf("private prices %d %s", r.status, r.body)
+	if r := c.do("PATCH", path, map[string]any{"category_id": channeltest.CategoryFood, "submit_for_moderation": true,
+		"prices": []map[string]any{{"format_id": "f_1_24", "amount": 300000, "is_enabled": true}},
+	}); r.status != 200 {
+		t.Fatalf("submit private channel %d %s", r.status, r.body)
 	}
 	admin := a.adminClient("private.moderator@example.ru", accountdomain.AdminModerator)
 	if r := admin.do("POST", "/admin/channels/"+chID.String()+"/approve", nil); r.status != 200 {

@@ -37,7 +37,7 @@ type Role string
 const (
 	RoleAdvertiser Role = "advertiser"
 	RoleBlogger    Role = "blogger"
-	// RoleAdmin — администраторы платформы (R-9): только кабинет.
+	// RoleAdmin — администраторы платформы.
 	RoleAdmin Role = "admin"
 )
 

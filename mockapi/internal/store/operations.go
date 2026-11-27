@@ -424,25 +424,26 @@ func (tx *Tx) shiftTo(t time.Time) {
 
 // ---------------------------------------------------------------- каналы
 
-// RecheckChannel повторяет автоматическую модерацию канала после правки.
-// Заглушка одобряет канал сразу, если выполнено ограничение 04 §3.
+// RecheckChannel applies changes to rights and eligibility without submitting a profile.
 func (tx *Tx) RecheckChannel(c *Channel) {
-	switch c.Status {
-	case "moderation", "pending_rights", "rejected", "active":
-	default:
-		return
-	}
 	prev := c.Status
-	missing := ApproveMissing(c)
-	switch {
-	case slices.Contains(missing, "rights"):
-		c.Status, c.StatusReason = "pending_rights", "missing_rights"
-	case slices.Contains(missing, "category") || slices.Contains(missing, "price"):
-		c.Status, c.StatusReason = "moderation", ""
-	case slices.Contains(missing, "rkn"):
-		c.Status, c.StatusReason = "moderation", "rkn_required"
-	default:
-		c.Status, c.StatusReason = "active", ""
+	switch c.Status {
+	case "draft", "moderation", "pending_rights":
+		switch {
+		case !hasChannelRights(c):
+			c.Status, c.StatusReason = "pending_rights", "missing_rights"
+		case c.Status == "pending_rights" || c.Status == "moderation" && tx.checkSubmission(c) != nil:
+			c.Status, c.StatusReason = "draft", ""
+		}
+	case "active", "suspended":
+		switch {
+		case !hasChannelRights(c):
+			c.Status, c.StatusReason = "suspended", "missing_rights"
+		case c.Subscribers >= 10000 && c.RknStatus != "confirmed":
+			c.Status, c.StatusReason = "suspended", "rkn_required"
+		case c.StatusReason == "missing_rights" || c.StatusReason == "rkn_required":
+			c.Status, c.StatusReason = "active", ""
+		}
 	}
 	if prev != c.Status {
 		c.UpdatedAt = tx.Now
@@ -461,7 +462,7 @@ func (tx *Tx) RknRecheckDue(c *Channel) bool {
 // ApproveMissing — чего не хватает каналу для одобрения (S-16, details.missing).
 func ApproveMissing(c *Channel) []string {
 	missing := []string{}
-	if !c.BotIsAdmin || !slices.Contains(c.BotPermissions, "write") || !slices.Contains(c.BotPermissions, "delete") {
+	if !hasChannelRights(c) {
 		missing = append(missing, "rights")
 	}
 	if c.CategoryID == nil {
@@ -530,9 +531,7 @@ func (tx *Tx) RknCheckChannel(adminID uuid.UUID, c *Channel, result, comment str
 	c.RknCheckedAt, c.UpdatedAt = &now, now
 	c.Moderation = append(c.Moderation, ModerationEntry{Action: "rkn_checked", ActorUserID: adminID, Result: result,
 		Comment: comment, CreatedAt: tx.Now})
-	if c.Status == "suspended" && c.StatusReason == "rkn_required" && result == "confirmed" {
-		c.Status, c.StatusReason = "active", ""
-	}
+	tx.RecheckChannel(c)
 	log.Info("[FIX] rkn checked", "status", c.Status)
 	return nil
 }

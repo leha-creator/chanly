@@ -9,6 +9,7 @@ import (
 	"log/slog"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/leha-creator/chanly/internal/channel/domain"
@@ -86,6 +87,16 @@ func (s *Store) fail(ctx context.Context, op string, err error) error {
 		s.log.ErrorContext(ctx, "repository call failed", logx.KeyOp, op, logx.KeyError, err.Error())
 	}
 	return err
+}
+
+// Archiving a category or format also locks its pending applications. If a
+// cabinet save already holds that channel, PostgreSQL rolls one transaction back.
+func (s *Store) catalogWriteError(ctx context.Context, op string, err error) error {
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "40P01" {
+		return domain.ErrCatalogConflict
+	}
+	return s.fail(ctx, op, err)
 }
 
 // text — пустая строка домена хранится как NULL.
