@@ -25,7 +25,7 @@ var (
 	ErrNotInModeration = errors.New("channel: not in moderation")
 	// ErrApproveBlocked — каналу не хватает условий одобрения; подробности — *ApproveBlockedError.
 	ErrApproveBlocked = errors.New("channel: approve requirements are not met")
-	// ErrRknNotCheckable — номер РКН нельзя проверить: канал не подключён или номера нет.
+	// ErrRknNotCheckable — номер РКН нельзя проверить: канал не подключён или проверка не требуется.
 	ErrRknNotCheckable = errors.New("channel: rkn number cannot be checked")
 	// ErrRejectReason — причина отказа пуста или длиннее RejectReasonMaxLength.
 	ErrRejectReason = &RuleError{Field: "reason", Reason: "length"}
@@ -100,7 +100,7 @@ const (
 // RknChecked — администратор сверил номер с реестром (R-18): состояние проверки,
 // кто и когда; затем правило РКН (R-16) возвращает канал из rkn_required или оставляет.
 func (c *Channel) RknChecked(result RknCheckResult, adminID uuid.UUID, rknThreshold int, now time.Time) (StatusChange, error) {
-	if c.Status == StatusUnclaimed || c.Status == StatusDisconnected || c.RknNumber == "" {
+	if c.Status == StatusUnclaimed || c.Status == StatusDisconnected || c.SubscribersCount <= rknThreshold {
 		return StatusChange{}, ErrRknNotCheckable
 	}
 	switch result {

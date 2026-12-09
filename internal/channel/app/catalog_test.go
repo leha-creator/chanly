@@ -304,7 +304,6 @@ func TestRknCheck(t *testing.T) {
 	e := newEnv(t)
 	adminID, ctx := e.admin()
 	a := e.active(-80000000041)
-	org := *a.OrganizationID
 
 	// Подписчиков стало 12 000 → refresh_channel_info приостанавливает канал (R-16).
 	grown := publicCh
@@ -317,13 +316,6 @@ func TestRknCheck(t *testing.T) {
 	}
 	if len(e.avail.lost) != 1 {
 		t.Fatalf("availability lost calls %d", len(e.avail.lost))
-	}
-	if _, err := e.svc.SetRknCheck(ctx, adminID, a.ID, domain.RknCheckConfirmed, ""); !apperr.Is(err, apperr.CodeConflict) {
-		t.Fatalf("check without number: %v", err)
-	}
-	num := "4930000000"
-	if _, err := e.svc.Update(e.ctx(), org, a.ID, domain.ProfileUpdate{RknNumber: &num}); err != nil {
-		t.Fatal(err)
 	}
 	view, err := e.svc.SetRknCheck(ctx, adminID, a.ID, domain.RknCheckRejected, "нет в реестре")
 	if err != nil || view.Channel.Status != domain.StatusSuspended || view.Channel.RknStatus != domain.RknRejected {
@@ -407,16 +399,16 @@ func TestMetrics(t *testing.T) {
 	}
 	e.max.failMessages = nil
 
-	// 9 999 → 10 000 подписчиков без номера → suspended/rkn_required, канал пропал из каталога.
+	// 9 999 → 10 001 подписчиков без номера → suspended/rkn_required, канал пропал из каталога.
 	grown := publicCh
-	grown.SubscribersCount = 10000
+	grown.SubscribersCount = 10001
 	e.max.set(-80000000051, grown, allRights)
 	e.clk.Advance(24 * time.Hour)
 	if err := e.svc.RefreshMetrics(context.Background(), app.MetricsPayload{ChannelID: a.ID, Date: "2026-10-17"}); err != nil {
 		t.Fatal(err)
 	}
 	if c := e.channel(-80000000051); c.Status != domain.StatusSuspended || c.StatusReason != domain.ReasonRknRequired {
-		t.Fatalf("after 10000: %s/%s", c.Status, c.StatusReason)
+		t.Fatalf("after 10001: %s/%s", c.Status, c.StatusReason)
 	}
 	if page, _ := e.svc.ListCatalog(context.Background(), app.CatalogRequest{}); len(page.Items) != 0 {
 		t.Fatal("rkn_required channel in catalog")

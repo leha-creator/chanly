@@ -2,14 +2,11 @@ package domain
 
 import (
 	"slices"
-	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/leha-creator/chanly/internal/platform/money"
 )
-
-var ErrRknNumberRequired = &RuleError{Field: "rkn_number", Reason: "required"}
 
 // CheckSubmissionState validates the command against the locked channel.
 func (c *Channel) CheckSubmissionState() error {
@@ -25,7 +22,7 @@ func (c *Channel) CheckSubmissionState() error {
 	return ErrNotEditable
 }
 
-func (c *Channel) CheckSubmissionProfile(threshold int, minimum money.Kopecks) error {
+func (c *Channel) CheckSubmissionProfile(minimum money.Kopecks) error {
 	if c.problem() != "" {
 		return &RuleError{Field: "bot_permissions", Reason: ReasonMissingRights}
 	}
@@ -37,9 +34,6 @@ func (c *Channel) CheckSubmissionProfile(threshold int, minimum money.Kopecks) e
 	}
 	if n := utf8.RuneCountInString(c.RknNumber); n > 50 {
 		return &RuleError{Field: "rkn_number", Reason: "length"}
-	}
-	if err := c.checkSubmissionRkn(threshold); err != nil {
-		return err
 	}
 	if !c.HasOfferedPrice() {
 		return ErrSubmissionPriceRequired
@@ -57,24 +51,6 @@ func (c *Channel) OfferedPricesWithinRange(minimum money.Kopecks) bool {
 	return !slices.ContainsFunc(c.Prices, func(p Price) bool {
 		return p.Offered() && (p.Amount < minimum || p.Amount > MaxPriceAmount)
 	})
-}
-
-// CheckRknNumber validates the saved number independently of registry verification.
-func (c *Channel) CheckRknNumber(threshold int) error {
-	if c.SubscribersCount > threshold && strings.TrimSpace(c.RknNumber) == "" {
-		return ErrRknNumberRequired
-	}
-	return nil
-}
-
-func (c *Channel) checkSubmissionRkn(threshold int) error {
-	if err := c.CheckRknNumber(threshold); err != nil {
-		return err
-	}
-	if c.SubscribersCount > threshold && c.RknStatus == RknRejected {
-		return &RuleError{Field: "rkn_number", Reason: "rejected"}
-	}
-	return nil
 }
 
 // UpdateProfileWithPrices validates a complete proposed state before changing the
@@ -97,11 +73,7 @@ func (c *Channel) UpdateProfileWithPrices(p ProfileUpdate, formats []Format, thr
 		return StatusChange{}, err
 	}
 	if p.SubmitForModeration || c.Status == StatusModeration {
-		if err := next.CheckSubmissionProfile(threshold, minimum); err != nil {
-			return StatusChange{}, err
-		}
-	} else if c.Status == StatusActive || c.Status == StatusSuspended {
-		if err := next.CheckRknNumber(threshold); err != nil {
+		if err := next.CheckSubmissionProfile(minimum); err != nil {
 			return StatusChange{}, err
 		}
 	}

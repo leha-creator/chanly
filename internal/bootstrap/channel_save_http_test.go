@@ -44,9 +44,6 @@ func TestChannelSubmissionHTTP(t *testing.T) {
 	checkQueue(0)
 	expectStatus(t, mod.do(http.MethodPost, "/admin/channels/"+id+"/approve", nil), http.StatusConflict, "approve draft")
 	checkInvalid(blg.do(http.MethodPatch, path, map[string]any{"submit_for_moderation": true}), "category_id", "required")
-	checkInvalid(blg.do(http.MethodPatch, path, map[string]any{
-		"category_id": channeltest.CategoryFood, "prices": price, "submit_for_moderation": true,
-	}), "rkn_number", "required")
 	var draft apigen.BloggerChannel
 	r := blg.do(http.MethodGet, path, nil)
 	expectStatus(t, r, http.StatusOK, "get draft after invalid submission")
@@ -55,7 +52,7 @@ func TestChannelSubmissionHTTP(t *testing.T) {
 		t.Fatalf("submission partly applied: %s", r.body)
 	}
 	expectStatus(t, blg.do(http.MethodPatch, path, map[string]any{
-		"category_id": channeltest.CategoryFood, "rkn_number": "4930000777",
+		"category_id": channeltest.CategoryFood,
 	}), http.StatusOK, "save profile with no prices")
 	checkInvalid(blg.do(http.MethodPatch, path, map[string]any{"submit_for_moderation": true}), "prices", "required")
 	expectStatus(t, blg.do(http.MethodPut, path+"/prices", map[string]any{"prices": price}), http.StatusOK, "save prices on draft")
@@ -89,13 +86,10 @@ func TestChannelSubmissionHTTP(t *testing.T) {
 	checkInvalid(blg.do(http.MethodPatch, path, map[string]any{"submit_for_moderation": true}), "prices", "required")
 	checkQueue(0)
 	expectStatus(t, mod.do(http.MethodPost, "/admin/channels/"+id+"/rkn-check", map[string]any{"result": "rejected"}), http.StatusOK, "reject RKN number")
-	checkInvalid(blg.do(http.MethodPatch, path, map[string]any{
-		"rkn_number": "4930000777", "prices": price, "submit_for_moderation": true,
-	}), "rkn_number", "rejected")
-	r = blg.do(http.MethodPatch, path, map[string]any{"rkn_number": "4930000778", "prices": price, "submit_for_moderation": true})
-	expectStatus(t, r, http.StatusOK, "atomic resubmission with corrected RKN number")
+	r = blg.do(http.MethodPatch, path, map[string]any{"prices": price, "submit_for_moderation": true})
+	expectStatus(t, r, http.StatusOK, "atomic resubmission without RKN number")
 	r.json(t, &submitted)
-	if submitted.Status != "moderation" || submitted.RknStatus != "pending" {
+	if submitted.Status != "moderation" || submitted.RknStatus != "rejected" {
 		t.Fatalf("resubmission: %s", r.body)
 	}
 	checkQueue(1)

@@ -277,8 +277,9 @@ func TestUpdateProfile(t *testing.T) {
 		want   RknStatus
 	}{
 		{9999, &num, RknNotRequired, RknNotRequired},
-		{10000, &num, RknNotRequired, RknPending},
-		{10000, nil, RknNotRequired, RknPending},
+		{10000, &num, RknNotRequired, RknNotRequired},
+		{10001, &num, RknNotRequired, RknPending},
+		{10000, nil, RknNotRequired, RknNotRequired},
 		{12000, nil, RknConfirmed, RknConfirmed},
 		{12000, &num, RknConfirmed, RknPending},
 		{12000, nil, RknRejected, RknRejected},

@@ -146,14 +146,9 @@ func (s *Service) saveBlogger(ctx context.Context, orgID, id uuid.UUID, p *domai
 		if p != nil {
 			change, err = c.UpdateProfileWithPrices(*p, formats, s.Config.RknThreshold, s.Clock.Now(), s.Config.MinPriceAmount)
 		} else {
-			if c.Status == domain.StatusActive || c.Status == domain.StatusSuspended {
-				err = c.CheckRknNumber(s.Config.RknThreshold)
-			}
-			if err == nil {
-				err = c.SetPricesWithMinimum(*prices, formats, s.Clock.Now(), s.Config.MinPriceAmount)
-			}
+			err = c.SetPricesWithMinimum(*prices, formats, s.Clock.Now(), s.Config.MinPriceAmount)
 			if err == nil && checkSubmission {
-				err = c.CheckSubmissionProfile(s.Config.RknThreshold, s.Config.MinPriceAmount)
+				err = c.CheckSubmissionProfile(s.Config.MinPriceAmount)
 			}
 		}
 		if errors.Is(err, domain.ErrNotEditable) {

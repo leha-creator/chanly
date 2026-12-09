@@ -211,8 +211,8 @@ func (s *Service) adminDecision(ctx context.Context, op string, id uuid.UUID,
 			return apperr.Conflict("channel is not in moderation").WithDetail("status", string(c.Status))
 		case errors.Is(err, domain.ErrRknNotCheckable):
 			s.log.WarnContext(ctx, "admin channel decision rejected", logx.KeyOp, op, KeyChannelID, c.ID, "status", c.Status,
-				"has_rkn_number", c.RknNumber != "")
-			return apperr.Conflict("rkn number cannot be checked").WithDetail("status", string(c.Status))
+				"subscribers_count", c.SubscribersCount)
+			return apperr.Conflict("channel registry check is not applicable").WithDetail("status", string(c.Status))
 		case err != nil:
 			return ruleError(err)
 		}

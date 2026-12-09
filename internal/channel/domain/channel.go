@@ -67,7 +67,7 @@ const (
 	ReasonNotPublic        = "not_public"
 	ReasonMissingRights    = "missing_rights"
 	ReasonUnclaimedExpired = "unclaimed_expired"
-	// ReasonRknRequired — подписчиков не меньше порога, а номер РКН не подтверждён (D-11, S-32 шаг 2).
+	// ReasonRknRequired — подписчиков больше порога, а номер РКН не подтверждён (D-11, S-32 шаг 2).
 	ReasonRknRequired = "rkn_required"
 )
 
@@ -207,10 +207,10 @@ func (c *Channel) problem() string {
 	return ""
 }
 
-// RknRequired — подписчиков не меньше порога, а номер РКН не подтверждён: реклама
+// RknRequired — подписчиков больше порога, а номер РКН не подтверждён: реклама
 // в канале запрещена (D-11).
 func (c *Channel) RknRequired(rknThreshold int) bool {
-	return c.SubscribersCount >= rknThreshold && c.RknStatus != RknConfirmed
+	return c.SubscribersCount > rknThreshold && c.RknStatus != RknConfirmed
 }
 
 // target — состояние, которое следует из фактов канала (R-8 этапа «Подключение
@@ -232,10 +232,6 @@ func (c *Channel) target(rknThreshold int) (Status, string) {
 	switch c.Status {
 	case StatusPendingRights:
 		return StatusDraft, ""
-	case StatusModeration:
-		if c.checkSubmissionRkn(rknThreshold) != nil {
-			return StatusDraft, ""
-		}
 	case StatusActive, StatusSuspended:
 		if c.RknRequired(rknThreshold) {
 			return StatusSuspended, ReasonRknRequired
@@ -429,7 +425,7 @@ func (c *Channel) updateProfile(p ProfileUpdate, rknThreshold int, now time.Time
 
 // nextRknStatus — состояние проверки номера РКН после правки (D-11).
 func nextRknStatus(cur RknStatus, numberChanged bool, subscribers, threshold int) RknStatus {
-	if subscribers < threshold {
+	if subscribers <= threshold {
 		if cur == RknConfirmed && !numberChanged {
 			return cur
 		}

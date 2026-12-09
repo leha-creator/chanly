@@ -200,7 +200,7 @@ func TestChannelSaveAtomicRollback(t *testing.T) {
 			before := e.channel(c.MaxChatID)
 			// Changing the confirmed RKN number suspends an active channel and
 			// schedules one notification, in the same transaction as prices.
-			_, err := e.d.Pool.Exec(t.Context(), `UPDATE channel SET subscribers_count=10000, rkn_status='confirmed' WHERE id=$1`, c.ID)
+			_, err := e.d.Pool.Exec(t.Context(), `UPDATE channel SET subscribers_count=10001, rkn_status='confirmed' WHERE id=$1`, c.ID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -264,7 +264,7 @@ func TestChannelSaveValidationAndIdempotentEffects(t *testing.T) {
 	if !apperr.Is(err, apperr.CodeNotFound) {
 		t.Fatalf("foreign: %v", err)
 	}
-	if _, err := e.d.Pool.Exec(t.Context(), `UPDATE channel SET subscribers_count=10000, rkn_status='confirmed' WHERE id=$1`, c.ID); err != nil {
+	if _, err := e.d.Pool.Exec(t.Context(), `UPDATE channel SET subscribers_count=10001, rkn_status='confirmed' WHERE id=$1`, c.ID); err != nil {
 		t.Fatal(err)
 	}
 	e.svc.Notifier = saveNotifier{queue: e.svc.Jobs}

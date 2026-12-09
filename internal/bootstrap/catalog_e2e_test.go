@@ -112,9 +112,9 @@ func TestCatalogEndToEnd(t *testing.T) {
 		t.Fatalf("snapshot not in card: %+v", card.MetricsHistory)
 	}
 
-	// Рост до 10 000 подписчиков → rkn_required, канал пропал из каталога.
+	// Рост до 10 001 подписчика → rkn_required, канал пропал из каталога.
 	fake.SetChat(max.Chat{ChatID: chatID, Type: max.ChatTypeChannel, Title: "Рецепты", IsPublic: true,
-		Link: "https://max.ru/recipes", ParticipantsCount: 10000})
+		Link: "https://max.ru/recipes", ParticipantsCount: 10001})
 	a.nextDay()
 	if c := blg.channels(t)[0]; c.Status != "suspended" || c.StatusReason != "rkn_required" {
 		t.Fatalf("after growth: %+v", c)
@@ -122,10 +122,7 @@ func TestCatalogEndToEnd(t *testing.T) {
 	if r := adv.do(http.MethodGet, "/catalog/channels/"+id, nil); r.status != http.StatusNotFound {
 		t.Fatalf("rkn_required card: %d", r.status)
 	}
-	// Блогер вводит номер, администратор подтверждает → канал снова в каталоге.
-	if r := blg.do(http.MethodPatch, "/blogger/channels/"+id, map[string]any{"rkn_number": "4930000777"}); r.status != http.StatusOK {
-		t.Fatalf("rkn number: %d %s", r.status, r.body)
-	}
+	// Модератор сверяет канал по ссылке без номера от блогера.
 	// Сессия администратора живёт 12 часов (07 §4): за двое суток она истекла.
 	if r := mod.do(http.MethodGet, "/admin/channels", nil); r.status != http.StatusUnauthorized {
 		t.Fatalf("admin session after 2 days: %d", r.status)

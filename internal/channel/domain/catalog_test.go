@@ -149,11 +149,11 @@ func TestValidateUnavailability(t *testing.T) {
 }
 
 func TestCatalogVisible(t *testing.T) {
-	for _, subs := range []int{9999, 10000} {
+	for _, subs := range []int{9999, 10000, 10001} {
 		for _, st := range []RknStatus{RknNotRequired, RknPending, RknConfirmed, RknRejected} {
 			c := priced(StatusActive)
 			c.SubscribersCount, c.RknStatus = subs, st
-			want := subs < rkn || st == RknConfirmed
+			want := subs <= rkn || st == RknConfirmed
 			if got := CatalogVisible(c, rkn); got != want {
 				t.Errorf("subs %d, rkn %s: visible %v, want %v", subs, st, got, want)
 			}
@@ -298,15 +298,15 @@ func TestRknRule(t *testing.T) {
 		return ChatInfo{Title: "Канал", IsPublic: true, IsChannel: true, SubscribersCount: subs}
 	}
 
-	// active 9 999 → 10 000 без номера → suspended/rkn_required.
+	// active 9 999 → 10 001 без номера → suspended/rkn_required.
 	c := priced(StatusActive)
 	c.SubscribersCount = 9999
-	change := c.MetricsRefreshed(info(10000), rkn, t0)
+	change := c.MetricsRefreshed(info(10001), rkn, t0)
 	if c.Status != StatusSuspended || c.StatusReason != ReasonRknRequired || !change.AvailabilityLost() || c.RknStatus != RknPending {
 		t.Fatalf("crossing threshold: %s/%s rkn %s, %+v", c.Status, c.StatusReason, c.RknStatus, change)
 	}
 	// Повтор с тем же числом ничего не меняет.
-	if again := c.MetricsRefreshed(info(10000), rkn, t0); again.Changed() {
+	if again := c.MetricsRefreshed(info(10001), rkn, t0); again.Changed() {
 		t.Fatalf("repeat changed status: %+v", again)
 	}
 	// Отказ проверки — канал остаётся приостановленным.
@@ -326,7 +326,7 @@ func TestRknRule(t *testing.T) {
 	// Падение ниже порога снимает rkn_required.
 	down := priced(StatusSuspended)
 	down.StatusReason, down.SubscribersCount, down.RknStatus = ReasonRknRequired, 10500, RknPending
-	down.MetricsRefreshed(info(9999), rkn, t0)
+	down.MetricsRefreshed(info(10000), rkn, t0)
 	if down.Status != StatusActive || down.RknStatus != RknNotRequired {
 		t.Fatalf("below threshold: %s rkn %s", down.Status, down.RknStatus)
 	}
@@ -364,13 +364,13 @@ func TestRknRule(t *testing.T) {
 
 	// Каждое состояние × порог: только active и suspended приостанавливаются по РКН.
 	for _, s := range Statuses {
-		for _, subs := range []int{9999, 10000} {
+		for _, subs := range []int{9999, 10000, 10001} {
 			c := priced(s)
 			if s == StatusUnclaimed {
 				c.OrganizationID = nil
 			}
 			c.MetricsRefreshed(info(subs), rkn, t0)
-			wantRkn := subs >= rkn && (s == StatusActive || s == StatusSuspended)
+			wantRkn := subs > rkn && (s == StatusActive || s == StatusSuspended)
 			if got := c.StatusReason == ReasonRknRequired; got != wantRkn {
 				t.Errorf("%s with %d subscribers: %s/%s", s, subs, c.Status, c.StatusReason)
 			}

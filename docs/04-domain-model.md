@@ -186,7 +186,7 @@ erDiagram
 | `moderated_at`, `moderated_by` | `timestamptz`, `uuid` | нет | |
 | `ord_platform_ready_at` | `timestamptz` | нет | Площадка канала зарегистрирована в ОРД (принята или подтверждена). Каталог и корзина показывают канал только при непустом значении. Ставит модуль каналов по сигналу маркировки; при `ORD_ENABLED=false` — при одобрении |
 
-Ограничение: канал может быть `active` только при `organization_id is not null`, правах `write` и `delete`, заполненной категории, хотя бы одной включённой цене и (`subscribers_count < 10000` или `rkn_status = 'confirmed'`). В базе ограничение закреплено проверкой `channel_active_requirements` и отложенным триггером-ограничением `channel_active_requires_price` на `channel` и `channel_price`: при фиксации транзакции у канала в `active` есть включённая цена активного формата. Порог РКН — параметр конфигурации `RKN_SUBSCRIBERS_THRESHOLD`, его проверяет модуль каналов.
+Ограничение: канал может быть `active` только при `organization_id is not null`, правах `write` и `delete`, заполненной категории, хотя бы одной включённой цене и (`subscribers_count <= 10000` или `rkn_status = 'confirmed'`). В базе ограничение закреплено проверкой `channel_active_requirements` и отложенным триггером-ограничением `channel_active_requires_price` на `channel` и `channel_price`: при фиксации транзакции у канала в `active` есть включённая цена активного формата. Порог РКН — параметр конфигурации `RKN_SUBSCRIBERS_THRESHOLD`, его проверяет модуль каналов.
 
 ### channel_connection
 

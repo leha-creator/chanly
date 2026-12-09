@@ -118,7 +118,7 @@ func TestCatalogVisibilityAndFilters(t *testing.T) {
 	confirmed := seed(t, d, spec{title: "Большой", subs: 20000, rknStatus: "confirmed", prices: price(1000000)})
 	// Не видны: без цены формата, в moderation, 10 000 без подтверждения.
 	seed(t, d, spec{title: "Модерация", status: "moderation", prices: price(200000)})
-	seed(t, d, spec{title: "Без РКН", subs: 10000, rknStatus: "pending", prices: price(200000)})
+	seed(t, d, spec{title: "Без РКН", subs: 10001, rknStatus: "pending", prices: price(200000)})
 
 	// R-14 этапа «Маркировка»: без площадки в ОРД канал не виден.
 	noPlatform := seed(t, d, spec{title: "Без площадки", subs: 100, prices: price(200000)})

@@ -21,7 +21,6 @@ func TestExplicitSubmissionValidatesResult(t *testing.T) {
 		{"old price above maximum", "prices", "out_of_range", func(c *Channel) { c.Prices[0].Amount = MaxPriceAmount + 1 }},
 		{"long description", "description", "length", func(c *Channel) { c.Description = strings.Repeat("я", 2001) }},
 		{"long number", "rkn_number", "length", func(c *Channel) { c.RknNumber = strings.Repeat("я", 51) }},
-		{"missing number", "rkn_number", "required", func(c *Channel) { c.SubscribersCount = rkn + 1 }},
 	} {
 		for _, status := range []Status{StatusDraft, StatusRejected} {
 			t.Run(string(status)+"/"+tc.name, func(t *testing.T) {
@@ -38,28 +37,22 @@ func TestExplicitSubmissionValidatesResult(t *testing.T) {
 	}
 }
 
-func TestSubmissionAfterRejectedRknCheck(t *testing.T) {
-	c := priced(StatusModeration)
-	c.SubscribersCount, c.RknNumber, c.RknStatus = rkn+1, "registry-1", RknPending
-	change, err := c.RknChecked(RknCheckRejected, admin, rkn, t0)
-	if err != nil || change.To != StatusDraft {
-		t.Fatalf("after number rejected: %+v, %v", change, err)
+func TestModerateWithoutRknNumber(t *testing.T) {
+	c := priced(StatusDraft)
+	c.SubscribersCount = rkn + 1
+	if _, err := c.UpdateProfile(ProfileUpdate{SubmitForModeration: true}, rkn, t0); err != nil {
+		t.Fatal(err)
 	}
-	spaced := " " + c.RknNumber + " "
-	for _, old := range []*string{nil, &spaced} {
-		_, err := c.UpdateProfile(ProfileUpdate{SubmitForModeration: true, RknNumber: old}, rkn, t0)
-		var rule *RuleError
-		if !errors.As(err, &rule) || rule.Field != "rkn_number" || rule.Reason != "rejected" || c.Status != StatusDraft {
-			t.Fatalf("rejected registration number accepted: %+v, %v", c, err)
+	for _, result := range []RknCheckResult{RknCheckRejected, RknCheckConfirmed} {
+		if _, err := c.Approve(admin, rkn, t0); err == nil {
+			t.Fatal("approved without registry confirmation")
+		}
+		if _, err := c.RknChecked(result, admin, rkn, t0); err != nil {
+			t.Fatal(err)
 		}
 	}
-	corrected := "registry-2"
-	change, err = c.UpdateProfile(ProfileUpdate{SubmitForModeration: true, RknNumber: &corrected}, rkn, t0)
-	if err != nil || change.From != StatusDraft || change.To != StatusModeration || c.RknStatus != RknPending || c.RknCheckedAt != nil {
-		t.Fatalf("corrected number: %+v, %v", c, err)
-	}
-	if _, err = c.UpdateProfile(ProfileUpdate{SubmitForModeration: true}, rkn, t0); !errors.Is(err, ErrNotEditable) {
-		t.Fatalf("duplicate submission: %v", err)
+	if _, err := c.Approve(admin, rkn, t0); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -84,26 +77,6 @@ func TestSubmissionValidatesAllInheritedOfferedPrices(t *testing.T) {
 				t.Fatalf("invalid mixed prices: %s, %v", c.Status, err)
 			}
 		})
-	}
-}
-
-func TestMetricsWithdrawApplicationUntilExplicitResubmission(t *testing.T) {
-	c := priced(StatusModeration)
-	info := pub
-	info.SubscribersCount = rkn
-	if got := c.MetricsRefreshed(info, rkn, t0); got.To != StatusModeration {
-		t.Fatalf("boundary: %+v", got)
-	}
-	info.SubscribersCount++
-	if got := c.MetricsRefreshed(info, rkn, t0); got.To != StatusDraft {
-		t.Fatalf("new number needed: %+v", got)
-	}
-	info.SubscribersCount--
-	if got := c.MetricsRefreshed(info, rkn, t0); got.To != StatusDraft {
-		t.Fatalf("auto-submitted: %+v", got)
-	}
-	if got, err := c.UpdateProfile(ProfileUpdate{SubmitForModeration: true}, rkn, t0); err != nil || got.To != StatusModeration {
-		t.Fatalf("submit at boundary: %+v, %v", got, err)
 	}
 }
 
@@ -153,7 +126,7 @@ func TestAtomicPricesCannotBypassOriginalOrFinalActive(t *testing.T) {
 		number := "new-rkn"
 		p := ProfileUpdate{Prices: &empty}
 		if status == StatusActive {
-			c.SubscribersCount, c.RknStatus = rkn, RknConfirmed
+			c.SubscribersCount, c.RknStatus = rkn+1, RknConfirmed
 			before = *c
 			p.RknNumber = &number // would suspend before a sequential price call
 		}
@@ -161,42 +134,6 @@ func TestAtomicPricesCannotBypassOriginalOrFinalActive(t *testing.T) {
 		if !errors.Is(err, ErrActiveRequiresPrice) || !reflect.DeepEqual(*c, before) {
 			t.Fatalf("%s bypass or mutation: %v", status, err)
 		}
-	}
-}
-
-func TestSaveRequiresRknNumberAboveThreshold(t *testing.T) {
-	number, blank, empty := "4930000001", " \t ", ""
-	for _, tc := range []struct {
-		name        string
-		subscribers int
-		saved       string
-		input       *string
-		reject      bool
-	}{
-		{"below threshold", rkn - 1, "", nil, false},
-		{"at threshold", rkn, "", nil, false},
-		{"missing", rkn + 1, "", nil, true},
-		{"clear saved number", rkn + 1, number, &empty, true},
-		{"whitespace", rkn + 1, number, &blank, true},
-		{"legacy whitespace", rkn + 1, blank, nil, true},
-		{"keep saved number", rkn + 1, number, nil, false},
-		{"supply number", rkn + 1, "", &number, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			c := priced(StatusModeration)
-			c.SubscribersCount, c.RknNumber = tc.subscribers, tc.saved
-			before := *c
-			description := "updated"
-			prices := []Price{{FormatID: "f_2_48", Amount: 400000, IsEnabled: true}}
-			_, err := c.UpdateProfileWithPrices(ProfileUpdate{Description: &description, Prices: &prices, RknNumber: tc.input}, formats, rkn, t0.Add(time.Hour), 0)
-			if tc.reject {
-				if !errors.Is(err, ErrRknNumberRequired) || !reflect.DeepEqual(*c, before) {
-					t.Fatalf("expected atomic rejection: %v, channel %+v", err, c)
-				}
-			} else if err != nil || c.Description != description {
-				t.Fatalf("expected successful update: %v", err)
-			}
-		})
 	}
 }
 
