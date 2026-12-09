@@ -142,12 +142,15 @@ func TestLabeled(t *testing.T) {
 	if white < 100 {
 		t.Fatalf("missing glyphs: %d white pixels", white)
 	}
-	if !near(img.At(layout.X+layout.Width/2, layout.Y+1), 0x17, 0x1A, 0x1F, 0) {
-		t.Fatal("card background is not opaque #171A1F")
+	x, y := layout.X+layout.Padding/2, layout.Y+layout.Height/2
+	r, g, b, _ := orig.At(x, y).RGBA()
+	dim := func(v uint32) uint8 { return uint8(v * 175 / 255 >> 8) }
+	if !near(img.At(x, y), dim(r), dim(g), dim(b), 1) {
+		t.Fatal("card background must blend with the original photo")
 	}
 }
 
-func TestLabeledV2Golden(t *testing.T) {
+func TestLabeledV3Golden(t *testing.T) {
 	long := "Общество с ограниченной ответственностью «Очень длинное название рекламодателя Василёк»"
 	var white bytes.Buffer
 	whiteImage := image.NewNRGBA(image.Rect(0, 0, 640, 480))
@@ -180,7 +183,7 @@ func TestLabeledV2Golden(t *testing.T) {
 			if err != nil || !strings.Contains(strings.Join(layout.Lines, " "), "ИНН "+inn) {
 				t.Fatalf("layout %+v %v", layout, err)
 			}
-			path := filepath.Join("testdata", "labeled_v2_"+tt.name+".png")
+			path := filepath.Join("testdata", "labeled_v3_"+tt.name+".png")
 			if tt.name == "normal_320" {
 				src, err := png.Decode(bytes.NewReader(out.Data))
 				if err != nil {
@@ -201,18 +204,18 @@ func TestLabeledV2Golden(t *testing.T) {
 			}
 			want, err := os.ReadFile(path)
 			if err != nil {
-				t.Fatalf("golden: %v (run -run TestLabeledV2Golden -update)", err)
+				t.Fatalf("golden: %v (run -run TestLabeledV3Golden -update)", err)
 			}
 			// PNG output and the embedded font are deterministic. Do not allow a broad
 			// pixel tolerance to hide a missing short line such as the INN.
 			if !bytes.Equal(out.Data, want) {
-				t.Fatal("v2 golden differs")
+				t.Fatal("v3 golden differs")
 			}
 		})
 	}
 }
 
-func TestLabeledV2FormatsAndAspectRatios(t *testing.T) {
+func TestLabeledV3FormatsAndAspectRatios(t *testing.T) {
 	inputs := [][]byte{imagingtest.JPEG(160, 160, 0), imagingtest.OpaquePNG(7680, 160), imagingtest.OpaquePNG(160, 7680), imagingtest.AlphaWebP(), imagingtest.OpaqueWebP(), imagingtest.JPEG(800, 600, 6)}
 	for _, src := range inputs {
 		out, err := renderer(50<<20).Render(context.Background(), src, domain.NewDerivativeParams(domain.KindLabeled, strings.Repeat("Василёк", 70), "123456789012"))

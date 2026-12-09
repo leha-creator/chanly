@@ -206,7 +206,7 @@ func (d Derivative) Ready() bool { return d.Status == DerivativeReady && d.Purge
 // Версии построения (R-5). Меняются вместе с кодом построения, а не конфигурацией:
 // новая версия даёт новый params_hash, уже зафиксированные версии поста не перестраиваются.
 const (
-	PlateTemplateVersion = 2
+	PlateTemplateVersion = 3
 	RenderVersion        = 1
 )
 

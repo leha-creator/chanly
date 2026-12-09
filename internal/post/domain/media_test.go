@@ -116,8 +116,8 @@ func TestNeededKindAt(t *testing.T) {
 
 func TestCurrentDerivativeHashes(t *testing.T) {
 	const name, inn = "ООО Василёк", "7707083893"
-	if got := domain.NewDerivativeParams(domain.KindLabeled, name, inn).Hash(); got != domain.ParamsHash(domain.KindLabeled, 2, name, inn) {
-		t.Fatal("current plate must use v2")
+	if got := domain.NewDerivativeParams(domain.KindLabeled, name, inn).Hash(); got != domain.ParamsHash(domain.KindLabeled, 3, name, inn) {
+		t.Fatal("current plate must use v3")
 	}
 	for _, kind := range []domain.DerivativeKind{domain.KindPlain, domain.KindPreview} {
 		if got := domain.NewDerivativeParams(kind, name, inn).Hash(); got != domain.ParamsHash(kind, 1, "", "") {

@@ -7,7 +7,7 @@ import (
 	"unicode"
 )
 
-// Plate v2 geometry is part of PlateTemplateVersion, not runtime configuration.
+// Plate v3 geometry is part of PlateTemplateVersion, not runtime configuration.
 const PlateEllipsis = "…"
 
 // ErrPlateLayout prevents a successful derivative with missing/clipped marking.
@@ -37,18 +37,18 @@ type PlateLayout struct {
 // LayoutPlate wraps the advertiser name onto at most two lines. Only the name
 // may be ellipsized; the advertising label and complete INN must always fit.
 func LayoutPlate(width, height int, name, inn string, m TextMeasurer) (PlateLayout, error) {
-	// About 10 px when an ordinary photo is displayed at 320 px wide. The
-	// height bound keeps panoramic images usable; tiny sources retain 12 px.
-	size := max(12, math.Round(min(float64(width)/32, float64(height)/8)))
-	margin := max(8, int(math.Round(min(float64(width)*0.02, float64(height)*0.05))))
-	padding := max(8, int(math.Round(size/2)))
+	// Scale the caption with the image width.
+	// Limit the font size on panoramic images.
+	size := max(10, math.Round(min(float64(width)/52, float64(height)/8)))
+	margin := max(3, int(math.Round(float64(width)*0.016)))
+	padding := int(math.Round(size))
 	available := float64(width - 2*margin - 2*padding)
 	metrics := m.Metrics(size)
 	if available <= 0 || math.IsInf(metrics.Ascent+metrics.Descent, 0) || math.IsNaN(metrics.Ascent+metrics.Descent) {
 		return PlateLayout{}, ErrPlateLayout
 	}
-	lineHeight := int(math.Ceil(max(size*1.2, metrics.Ascent+metrics.Descent)))
-	l := PlateLayout{X: margin, Padding: padding, Radius: max(6, int(math.Round(size*0.3))), FontSize: size,
+	lineHeight := int(math.Ceil(metrics.Ascent + metrics.Descent))
+	l := PlateLayout{X: margin, Padding: padding, Radius: lineHeight / 2, FontSize: size,
 		LineHeight: lineHeight, Ascent: metrics.Ascent}
 	name = strings.Join(strings.Fields(name), " ")
 	full := PlateText(name, inn)
@@ -81,9 +81,10 @@ func LayoutPlate(width, height int, name, inn string, m TextMeasurer) (PlateLayo
 		maxWidth = max(maxWidth, m.Width(line, size))
 	}
 	l.Width = int(math.Ceil(maxWidth)) + 2*padding
-	l.Height = len(l.Lines)*lineHeight + 2*padding
-	l.Y = height - margin - l.Height
-	if l.Y < margin || l.X+l.Width > width-margin {
+	l.Height = len(l.Lines) * lineHeight
+	bottom := max(3, int(math.Round(float64(height)*0.03)))
+	l.Y = height - bottom - l.Height
+	if l.Y < bottom || l.X+l.Width > width-margin {
 		return PlateLayout{}, ErrPlateLayout
 	}
 	l.Radius = min(l.Radius, l.Width/2, l.Height/2)

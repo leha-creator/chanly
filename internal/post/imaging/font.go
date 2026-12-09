@@ -5,19 +5,19 @@ import (
 	"math"
 
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
 
 	"github.com/leha-creator/chanly/internal/post/domain"
 )
 
-// Шрифт плашки — Go Bold (лицензия BSD, есть кириллица), встроен в бинарник (R-5).
+// Шрифт плашки — Go Regular (лицензия BSD, есть кириллица), встроен в бинарник (R-5).
 var plateFont = mustParseFont()
 
 func mustParseFont() *opentype.Font {
-	f, err := opentype.Parse(gobold.TTF)
+	f, err := opentype.Parse(goregular.TTF)
 	if err != nil {
-		panic(fmt.Sprintf("imaging: parse Go Bold: %v", err))
+		panic(fmt.Sprintf("imaging: parse Go Regular: %v", err))
 	}
 	return f
 }

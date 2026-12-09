@@ -27,7 +27,7 @@ func TestLayoutPlate(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%v: %v", size, err)
 				}
-				if l.X < 8 || l.Y < 8 || l.X+l.Width > size[0]-8 || l.Y+l.Height > size[1]-8 || l.FontSize < 12 || len(l.Lines) > 4 {
+				if l.X < 3 || l.Y < 3 || l.X+l.Width > size[0]-3 || l.Y+l.Height > size[1]-3 || l.FontSize < 10 || len(l.Lines) > 4 {
 					t.Fatalf("%v: %+v", size, l)
 				}
 				for _, line := range l.Lines {
@@ -52,7 +52,7 @@ func TestLayoutPlateWrapAndErrors(t *testing.T) {
 	if err != nil || l.Truncated || len(l.Lines) < 3 {
 		t.Fatalf("short Cyrillic name: %+v %v", l, err)
 	}
-	for _, size := range [][2]int{{0, 0}, {20, 20}, {160, 20}} {
+	for _, size := range [][2]int{{0, 0}, {20, 20}, {160, 12}} {
 		if _, err := domain.LayoutPlate(size[0], size[1], "Имя", "7707083893", fixedMeasurer{}); !errors.Is(err, domain.ErrPlateLayout) {
 			t.Fatalf("%v: %v", size, err)
 		}
@@ -66,7 +66,7 @@ func TestLayoutPlateScalesSpacingWithText(t *testing.T) {
 			t.Fatal(err)
 		}
 		scale := 320 / float64(dimensions[0])
-		if l.FontSize*scale < 9.5 || l.FontSize*scale > 10.5 || float64(l.Padding)*scale < 4 || float64(l.X)*scale < 6 || float64(l.Radius)*scale < 2.5 {
+		if l.FontSize*scale < 5.9 || l.FontSize*scale > 6.5 || float64(l.Padding)*scale < 5 || float64(l.X)*scale < 4.5 || float64(l.Radius)*scale < 2.5 {
 			t.Fatalf("spacing is lost when %v is displayed at 320px: %+v", dimensions, l)
 		}
 	}
