@@ -862,6 +862,27 @@ type Payout struct {
 	ReconciliationRequired bool
 }
 
+type PayoutReviewDefault struct {
+	Singleton bool
+	Manual    bool
+	Revision  int64
+}
+
+type PayoutReviewMode struct {
+	PayoutID uuid.UUID
+	Manual   bool
+}
+
+type PayoutStepApproval struct {
+	PayoutID       uuid.UUID
+	Action         string
+	TaskID         int64
+	ProviderStatus string
+	Commission     int64
+	AdminID        uuid.UUID
+	ApprovedAt     time.Time
+}
+
 type Placement struct {
 	ID                    uuid.UUID
 	OrderID               uuid.UUID

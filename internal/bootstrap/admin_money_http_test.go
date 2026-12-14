@@ -208,6 +208,28 @@ func TestAdminPayoutsHTTP(t *testing.T) {
 	_, legal, small := a.acceptedPayout(true, 80_000)
 	_, _, big := a.acceptedPayout(true, 12_000_000)
 
+	var mode struct {
+		Manual   bool
+		Revision int64
+	}
+	s1.do(http.MethodGet, "/admin/payouts/review-mode", nil).json(t, &mode)
+	if !mode.Manual || mode.Revision != 1 {
+		t.Fatal(mode)
+	}
+	path := "/admin/payouts/" + small.String()
+	var detail struct {
+		Payout struct{ ID string }
+		Next   string `json:"next_action"`
+	}
+	s1.do(http.MethodGet, path, nil).json(t, &detail)
+	if detail.Payout.ID != small.String() || detail.Next != "" {
+		t.Fatal(detail)
+	}
+	mod := a.adminClient("payout-mod@example.ru", accountdomain.AdminModerator)
+	expectStatus(t, mod.do(http.MethodGet, path, nil), http.StatusForbidden, "moderator details")
+	expectStatus(t, mod.do(http.MethodPost, path+"/approve", map[string]any{"action": "pay", "reason": "test", "token": "fake"}), http.StatusForbidden, "moderator approval")
+	expectStatus(t, mod.do(http.MethodPut, "/admin/payouts/review-mode", map[string]any{"mode": "automatic", "reason": "test", "revision": 1}), http.StatusForbidden, "moderator mode")
+
 	var list page[struct {
 		ID      string `json:"id"`
 		Method  string `json:"method"`

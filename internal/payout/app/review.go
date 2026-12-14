@@ -1,0 +1,291 @@
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/leha-creator/chanly/internal/payout/domain"
+	"github.com/leha-creator/chanly/internal/platform/audit"
+	"github.com/leha-creator/chanly/internal/platform/job"
+)
+
+type StepView struct {
+	Action, State string
+	UpdatedAt     *time.Time
+	Approval      *domain.StepApproval
+}
+
+type Review struct {
+	Payout                                         domain.Payout
+	Workflow                                       domain.Workflow
+	Manual                                         bool
+	Status, NextAction, Token, Note, SignatureForm string
+	Commission                                     *int64
+	Steps                                          []StepView
+}
+
+func (s *Service) ReviewDefault(ctx context.Context) (bool, int64, error) {
+	store, ok := s.Store.(domain.ReviewStore)
+	if !ok {
+		return false, 0, domain.ErrProviderDisabled
+	}
+	return store.ReviewDefault(ctx)
+}
+
+func validDecision(admin uuid.UUID, reason string) bool {
+	return admin != uuid.Nil && strings.TrimSpace(reason) != "" && utf8.RuneCountInString(reason) <= 1000
+}
+
+func (s *Service) ChangeReviewDefault(ctx context.Context, admin uuid.UUID, manual bool, revision int64, reason string) error {
+	if !validDecision(admin, reason) {
+		return domain.ErrInvalidPayout
+	}
+	store, ok := s.Store.(domain.ReviewStore)
+	if !ok || s.Config.ProviderScope == nil || !s.Config.ProviderEnabled {
+		return domain.ErrProviderDisabled
+	}
+	return s.Tx.InTx(ctx, func(ctx context.Context) error {
+		if err := store.SetReviewDefault(ctx, manual, revision); err != nil {
+			return err
+		}
+		return s.Audit.Record(ctx, audit.Entry{ActorType: audit.ActorAdmin, Action: "payout.review_mode", ObjectType: "payout", ObjectID: "registry", Reason: &reason, Data: map[string]any{"manual": manual, "revision": revision + 1, "admin_id": admin}})
+	})
+}
+
+// ReviewPayout only reads provider data. No workflow is advanced by opening a card.
+func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error) {
+	p, err := s.Store.PayoutByID(ctx, id, false)
+	if err != nil {
+		return Review{}, err
+	}
+	r := Review{Payout: p}
+	if p.Method != domain.MethodRocketwork {
+		return r, nil
+	}
+	store, ok := s.Store.(domain.WorkflowStore)
+	if !ok {
+		return r, domain.ErrProviderDisabled
+	}
+	r.Manual, err = store.ManualReview(ctx, id)
+	if err != nil {
+		return r, err
+	}
+	if p.Status == domain.StatusSucceeded {
+		fee := int64(p.ProviderFee)
+		r.Commission = &fee
+	}
+	w, err := store.Workflow(ctx, id, false)
+	if errors.Is(err, domain.ErrNotFound) {
+		if !p.Status.Final() {
+			r.Note = "Ожидается подготовка условий сделки."
+		}
+		return r, nil
+	}
+	if err != nil {
+		return r, err
+	}
+	r.Workflow = w
+	r.Status = w.ObservedStatus
+	r.SignatureForm = w.Terms.SignatureForm
+	if w.Terms.CreateOnlyUntil != 0 {
+		r.Manual = true
+	}
+	busy := false
+	for _, action := range []string{"create", "complete", "sign_act", "pay", "cancel"} {
+		step := StepView{Action: action, State: "waiting"}
+		op, e := store.Operation(ctx, id, action)
+		if e == nil {
+			step.State = string(op.State)
+			step.UpdatedAt = &op.UpdatedAt
+			if op.State == domain.OperationUncertain || op.State == domain.OperationInFlight {
+				busy = true
+			}
+		} else if !errors.Is(e, domain.ErrNotFound) {
+			return r, e
+		}
+		if action == "create" && w.TaskID != nil && step.State == "rejected" {
+			step.State = "linked"
+		}
+		if action == "cancel" && step.State == "waiting" {
+			continue
+		}
+		a, e := store.StepApproval(ctx, id, action)
+		if e == nil {
+			step.Approval = &a
+		} else if !errors.Is(e, domain.ErrNotFound) {
+			return r, e
+		}
+		r.Steps = append(r.Steps, step)
+	}
+	if p.Status.Final() || w.Phase == "canceled" || w.Phase == "cancel_requested" {
+		return r, nil
+	}
+	if s.Config.ProviderScope == nil || !s.Config.ProviderEnabled || w.Scope != *s.Config.ProviderScope || w.Phase == "legacy" {
+		r.Note = "Сделка недоступна для согласования в текущем окружении."
+		return r, nil
+	}
+	action := "create"
+	if w.TaskID != nil {
+		api, ok := s.Provider.(domain.TaskProvider)
+		if !ok {
+			return r, domain.ErrProviderDisabled
+		}
+		b, e := store.ExecutorBinding(ctx, w.Scope, p.BloggerOrganizationID)
+		if e != nil {
+			return r, e
+		}
+		t, e := api.ReadTask(ctx, *w.TaskID)
+		if e != nil || w.ValidateTask(t, b) != nil {
+			r.Note = "Не удалось сверить сделку с Рокет Ворк. Действия заблокированы."
+			return r, nil
+		}
+		if docs, e := w.Documents.Merge(t.Documents); e == nil {
+			r.Workflow.Documents = docs
+		}
+		r.Status = knownTaskStatus(t.Status)
+		r.SignatureForm = t.SignatureForm
+		if t.Commission != nil {
+			fee := int64(*t.Commission)
+			r.Commission = &fee
+		}
+		action = domain.NextTaskAction(t)
+		if r.Manual && action != "" && !reviewableTask(w, t) {
+			r.Note = "Проверьте комиссию и настройки автоматических действий сделки."
+			return r, nil
+		}
+	} else if w.Terms.CreateOnlyUntil != 0 {
+		r.Note = "Создание доступно только по отдельному допуску. Повтор из карточки запрещён."
+		return r, nil
+	}
+	if !r.Manual {
+		return r, nil
+	}
+	if busy || action == "" {
+		r.Note = "Ожидается подтверждение от Рокет Ворк."
+		return r, nil
+	}
+	for _, step := range r.Steps {
+		if step.Action != action {
+			continue
+		}
+		if step.State == "rejected" {
+			r.Note = "Рокет Ворк отклонил операцию. Нужна ручная сверка."
+			return r, nil
+		}
+		if step.Approval != nil && r.Commission != nil && step.Approval.Commission != *r.Commission {
+			r.Note = "Комиссия изменилась после согласования. Нужна ручная сверка."
+			return r, nil
+		}
+		if step.Approval != nil || (step.State != "prepared" && step.State != "waiting") {
+			r.Note = "Шаг уже согласован или выполняется. Обновите данные позже."
+			return r, nil
+		}
+	}
+	if w.Terms.Autosignable || w.Terms.Autocomplete || w.Terms.Autopayable || !w.Terms.ActRequired {
+		r.Note = "Условия сделки не позволяют разделить операции."
+		return r, nil
+	}
+	r.NextAction = action
+	a := r.approval()
+	r.Token = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s/%s/%d/%s/%s/%d", id, w.TermsHash, a.TaskID, action, a.ProviderStatus, a.Commission))))
+	return r, nil
+}
+
+func reviewableTask(w domain.Workflow, t domain.ProviderTask) bool {
+	return t.Commission != nil && w.Terms.AllowsCommission(*t.Commission) &&
+		t.Autosignable != nil && !*t.Autosignable && t.Autopayable != nil && !*t.Autopayable &&
+		(t.Autocomplete == nil || !*t.Autocomplete)
+}
+
+func (r Review) approval() domain.StepApproval {
+	a := domain.StepApproval{PayoutID: r.Payout.ID, Action: r.NextAction, ProviderStatus: r.Status}
+	if r.Workflow.TaskID != nil {
+		a.TaskID = *r.Workflow.TaskID
+	}
+	if r.Commission != nil {
+		a.Commission = *r.Commission
+	}
+	return a
+}
+
+func (s *Service) ApproveStep(ctx context.Context, id, admin uuid.UUID, action, token, reason string) error {
+	if !validDecision(admin, reason) {
+		return domain.ErrInvalidPayout
+	}
+	r, err := s.ReviewPayout(ctx, id)
+	if err != nil {
+		return err
+	}
+	if action == "" || action != r.NextAction || token == "" || token != r.Token || !r.Manual {
+		return domain.ErrInvalidPayoutState
+	}
+	store := s.Store.(domain.WorkflowStore)
+	a := r.approval()
+	a.ApprovedAt, a.AdminID = s.Clock.Now(), admin
+	return s.Tx.InTx(ctx, func(ctx context.Context) error {
+		p, err := s.Store.PayoutByID(ctx, id, true)
+		if err != nil {
+			return err
+		}
+		w, err := store.Workflow(ctx, id, true)
+		if err != nil {
+			return err
+		}
+		if p.Status.Final() || p.Status != r.Payout.Status || w.TermsHash != r.Workflow.TermsHash || w.Phase != r.Workflow.Phase || w.ObservedStatus != r.Workflow.ObservedStatus {
+			return domain.ErrInvalidPayoutState
+		}
+		op, err := store.Operation(ctx, id, action)
+		if err == nil && op.State != domain.OperationPrepared {
+			return domain.ErrInvalidPayoutState
+		}
+		if err != nil && !errors.Is(err, domain.ErrNotFound) {
+			return err
+		}
+		if err = store.AddStepApproval(ctx, a); err != nil {
+			return err
+		}
+		if err = s.Audit.Record(ctx, audit.Entry{ActorType: audit.ActorAdmin, Action: "payout.approve_step", ObjectType: "payout", ObjectID: id.String(), OrganizationID: &p.BloggerOrganizationID, Reason: &reason,
+			Data: map[string]any{"step": action, "task_id": a.TaskID, "amount_kopecks": p.Amount, "commission_kopecks": a.Commission, "admin_id": admin}}); err != nil {
+			return err
+		}
+		return s.Jobs.Enqueue(ctx, job.Job{Kind: KindPollPayout, DedupeKey: PollPayoutKey(id) + ":approved:" + action, Payload: PayoutPayload{PayoutID: id}, RunAt: a.ApprovedAt, MaxAttempts: PollAttempts})
+	})
+}
+
+// Approvals are immutable and can only authorize the corresponding operation.
+// The operation CAS still serializes workers, webhook deliveries and retries.
+func stepAllowed(ctx context.Context, store domain.WorkflowStore, w domain.Workflow, t domain.ProviderTask, action string) (bool, error) {
+	if action == "cancel" {
+		return w.Terms.CreateOnlyUntil == 0, nil
+	}
+	if action == "create" && w.Terms.CreateOnlyUntil != 0 {
+		return w.TaskID == nil, nil
+	}
+	manual, err := store.ManualReview(ctx, w.PayoutID)
+	if err != nil {
+		return false, err
+	}
+	if !manual && w.Terms.CreateOnlyUntil == 0 {
+		return true, nil
+	}
+	a, err := store.StepApproval(ctx, w.PayoutID, action)
+	if errors.Is(err, domain.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if action == "create" {
+		return w.TaskID == nil && a.TaskID == 0, nil
+	}
+	if !reviewableTask(w, t) || w.TaskID == nil || a.TaskID != *w.TaskID || a.TaskID != t.ID || a.ProviderStatus != t.Status || a.Commission != int64(*t.Commission) || action != domain.NextTaskAction(t) {
+		return false, domain.ErrInvalidPayoutState
+	}
+	return true, nil
+}

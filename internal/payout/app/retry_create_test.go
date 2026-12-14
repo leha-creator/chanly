@@ -99,6 +99,23 @@ func TestWorkflowLinkCreatedTask(t *testing.T) {
 	if provider.creates != 2 || len(provider.actions) != 0 {
 		t.Fatal("unexpected provider write")
 	}
+	provider.task = task
+	review, err := e.svc.ReviewPayout(ctx, next.ID)
+	if err != nil || !review.Manual || review.NextAction != "complete" {
+		t.Fatal("linked task was not available for review", err, review.NextAction)
+	}
+	if err = e.svc.ApproveStep(ctx, next.ID, e.admin, "complete", review.Token, "accept work"); err != nil {
+		t.Fatal(err)
+	}
+	if err = e.svc.PollPayout(ctx, next.ID); !isPostponed(err) {
+		t.Fatal(err)
+	}
+	if err = e.svc.ApplyPayout(ctx, "77"); err != nil {
+		t.Fatal(err)
+	}
+	if provider.actions["complete"] != 1 || len(provider.actions) != 1 {
+		t.Fatal("linked task advanced without approval")
+	}
 }
 
 func TestWorkflowRejectedCreateOnly(t *testing.T) {

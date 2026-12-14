@@ -21,7 +21,8 @@ const (
 
 // PayoutItem — строка blg/payouts: попытка, заказ и канал.
 type PayoutItem struct {
-	Workflow *WorkflowView
+	ManualReview *bool
+	Workflow     *WorkflowView
 	domain.Payout
 	Brief domain.PlacementBrief
 }

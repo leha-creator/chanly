@@ -73,7 +73,19 @@ func (s *Service) DrivePayout(ctx context.Context, id uuid.UUID) error {
 		return nil
 	}
 	if w.Terms.CreateOnlyUntil != 0 && w.TaskID != nil {
-		return nil
+		// Linked tasks stay dormant until a senior explicitly approves a step.
+		active := false
+		for _, action := range []string{"complete", "sign_act", "pay"} {
+			if _, e := store.StepApproval(ctx, id, action); e == nil {
+				active = true
+				break
+			} else if !errors.Is(e, domain.ErrNotFound) {
+				return e
+			}
+		}
+		if !active {
+			return nil
+		}
 	}
 	b, err := store.ExecutorBinding(ctx, w.Scope, p.BloggerOrganizationID)
 	if err != nil {
@@ -132,15 +144,18 @@ func (s *Service) DrivePayout(ctx context.Context, id uuid.UUID) error {
 		if (t.Status != "draft" && t.Status != "inwork") || t.CustomerSigned == nil || *t.CustomerSigned || t.ExecutorSigned == nil || *t.ExecutorSigned {
 			return s.workflowWait("cancellation requires unsigned task")
 		}
-		return s.performTaskAction(ctx, store, p, w, "cancel")
+		return s.performTaskAction(ctx, store, p, w, t, "cancel")
 	}
 	if action == "" {
 		return s.workflowWait("waiting for provider or executor")
 	}
+	if allowed, e := stepAllowed(ctx, store, w, t, action); e != nil || !allowed {
+		return e
+	}
 	if err := s.beforeWorkflowWrite(ctx, p, &w.Terms); err != nil {
 		return err
 	}
-	return s.performTaskAction(ctx, store, p, w, action)
+	return s.performTaskAction(ctx, store, p, w, t, action)
 }
 
 func (s *Service) saveWorkflowDocuments(ctx context.Context, store domain.WorkflowStore, id uuid.UUID, documents domain.PayoutDocuments, status string) error {
@@ -232,7 +247,10 @@ func (s *Service) createWorkflowTask(ctx context.Context, store domain.WorkflowS
 	if err := s.beforeWorkflowWrite(ctx, p, &w.Terms); err != nil {
 		return err
 	}
-	claimed, err := s.claimWorkflowOperation(ctx, store, p, o)
+	claimed, err := s.claimWorkflowOperation(ctx, store, p, o, domain.ProviderTask{})
+	if errors.Is(err, errAwaitingApproval) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -267,6 +285,7 @@ func (s *Service) attachWorkflowTask(ctx context.Context, store domain.WorkflowS
 			return nil
 		}
 		w.TaskID = &t.ID
+		w.ObservedStatus = knownTaskStatus(t.Status)
 		w.Phase = "agreement"
 		if w.Terms.CreateOnlyUntil != 0 {
 			w.Phase = "reconcile"
@@ -340,7 +359,7 @@ func (s *Service) reconcileOperations(ctx context.Context, store domain.Workflow
 	return nil
 }
 
-func (s *Service) performTaskAction(ctx context.Context, store domain.WorkflowStore, p domain.Payout, w domain.Workflow, action string) error {
+func (s *Service) performTaskAction(ctx context.Context, store domain.WorkflowStore, p domain.Payout, w domain.Workflow, t domain.ProviderTask, action string) error {
 	api, ok := s.Provider.(domain.TaskActions)
 	if !ok {
 		return domain.ErrProviderDisabled
@@ -353,7 +372,7 @@ func (s *Service) performTaskAction(ctx context.Context, store domain.WorkflowSt
 	if o.State != domain.OperationPrepared {
 		return s.workflowWait("action already attempted; read reconciliation required")
 	}
-	claimed, err := s.claimWorkflowOperation(ctx, store, p, o)
+	claimed, err := s.claimWorkflowOperation(ctx, store, p, o, t)
 	if err != nil {
 		return err
 	}
@@ -444,7 +463,9 @@ func (s *Service) finishWorkflowPayment(ctx context.Context, p domain.Payout, w 
 	return nil
 }
 
-func (s *Service) claimWorkflowOperation(ctx context.Context, store domain.WorkflowStore, p domain.Payout, o domain.WorkflowOperation) (bool, error) {
+var errAwaitingApproval = errors.New("payout step awaiting approval")
+
+func (s *Service) claimWorkflowOperation(ctx context.Context, store domain.WorkflowStore, p domain.Payout, o domain.WorkflowOperation, t domain.ProviderTask) (bool, error) {
 	claimed := false
 	err := s.Tx.InTx(ctx, func(ctx context.Context) error {
 		current, err := s.Store.PayoutByID(ctx, p.ID, true)
@@ -461,8 +482,15 @@ func (s *Service) claimWorkflowOperation(ctx context.Context, store domain.Workf
 		if w.Phase == "legacy" || w.Scope != *s.Config.ProviderScope {
 			return domain.ErrInvalidPayout
 		}
-		if until := w.Terms.CreateOnlyUntil; until != 0 && (o.Action != "create" || w.TaskID != nil || s.Clock.Now().Unix() >= until) {
+		if until := w.Terms.CreateOnlyUntil; until != 0 && o.Action == "create" && (w.TaskID != nil || s.Clock.Now().Unix() >= until) {
 			return domain.ErrInvalidPayoutState
+		}
+		allowed, err := stepAllowed(ctx, store, w, t, o.Action)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return errAwaitingApproval
 		}
 		if (w.Phase == "cancel_requested") != (o.Action == "cancel") {
 			return domain.ErrInvalidPayoutState

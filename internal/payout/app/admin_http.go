@@ -71,13 +71,36 @@ func (s *Service) withBriefs(ctx context.Context, rows []domain.Payout) ([]Payou
 	if err != nil {
 		return nil, fmt.Errorf("payout admin briefs: %w", err)
 	}
+	manual := map[uuid.UUID]bool{}
+	if store, ok := s.Store.(domain.ReviewStore); ok && len(rows) > 0 {
+		payoutIDs := make([]uuid.UUID, 0, len(rows))
+		for _, p := range rows {
+			if p.Method == domain.MethodRocketwork {
+				payoutIDs = append(payoutIDs, p.ID)
+			}
+		}
+		if len(payoutIDs) > 0 {
+			selected, e := store.ListManualReviews(ctx, payoutIDs)
+			if e != nil {
+				return nil, e
+			}
+			for _, id := range selected {
+				manual[id] = true
+			}
+		}
+	}
 	out := make([]PayoutItem, 0, len(rows))
 	for _, p := range rows {
 		view, err := s.workflowView(ctx, p)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, PayoutItem{Payout: p, Brief: briefs[p.PlacementID], Workflow: view})
+		item := PayoutItem{Payout: p, Brief: briefs[p.PlacementID], Workflow: view}
+		if p.Method == domain.MethodRocketwork {
+			v := manual[p.ID]
+			item.ManualReview = &v
+		}
+		out = append(out, item)
 	}
 	return out, nil
 }

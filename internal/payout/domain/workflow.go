@@ -188,6 +188,7 @@ type WorkflowOperation struct {
 // WorkflowStore shares the caller's transaction with payout/job writes. Claim
 // is a compare-and-set transition; no external network call occurs in a tx.
 type WorkflowStore interface {
+	ReviewStore
 	BindExecutor(context.Context, ExecutorBinding) (ExecutorBinding, error)
 	ExecutorBinding(context.Context, ProviderScope, uuid.UUID) (ExecutorBinding, error)
 	PrepareWorkflow(context.Context, Workflow) (Workflow, error)

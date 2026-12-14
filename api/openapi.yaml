@@ -3389,6 +3389,81 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/review-mode:
+    get:
+      tags: [admin-payouts]
+      operationId: getPayoutReviewMode
+      summary: Режим новых выплат Рокет Ворк
+      description: 'Роль: senior.'
+      responses:
+        '200':
+          description: Данные для администратора
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayoutReviewMode' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    put:
+      tags: [admin-payouts]
+      operationId: setPayoutReviewMode
+      summary: Изменить режим новых выплат Рокет Ворк
+      description: 'Роль: senior.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PayoutReviewModeInput' }
+            example: { mode: manual, revision: 1, reason: Поэтапная проверка }
+      responses:
+        '204': { description: Решение сохранено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/{id}:
+    get:
+      tags: [admin-payouts]
+      operationId: getPayoutReview
+      summary: Карточка выплаты и операции
+      description: 'Роль: senior.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Данные для администратора
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayoutReview' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/{id}/approve:
+    post:
+      tags: [admin-payouts]
+      operationId: approvePayoutStep
+      summary: Согласовать один шаг выплаты
+      description: 'Роль: senior.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PayoutStepInput' }
+            example: { action: complete, token: example, reason: Работа проверена }
+      responses:
+        '204': { description: Решение сохранено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/payouts/{id}/retry:
     post:
       tags: [admin-payouts]
@@ -7397,12 +7472,66 @@ components:
         text: { type: string, minLength: 1, maxLength: 2000 }
 
     # ------------------------------------------------ admin: payouts
+    PayoutReviewMode:
+      type: object
+      required: [manual, revision]
+      properties:
+        manual: { type: boolean }
+        revision: { type: integer, format: int64 }
+    PayoutReviewModeInput:
+      type: object
+      required: [mode, revision, reason]
+      properties:
+        mode: { type: string, enum: [manual, automatic] }
+        revision: { type: integer, format: int64 }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    PayoutStepInput:
+      type: object
+      required: [action, token, reason]
+      properties:
+        action: { type: string }
+        token: { type: string }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+    PayoutStep:
+      type: object
+      required: [action, state]
+      properties:
+        action: { type: string }
+        state: { type: string }
+        updated_at: { type: string, format: date-time }
+        approved_at: { type: string, format: date-time }
+        admin_id: { $ref: '#/components/schemas/Uuid' }
+    PayoutReview:
+      type: object
+      required: [payout, manual, stage, provider_status, steps, next_action, token, note]
+      properties:
+        payout: { $ref: '#/components/schemas/AdminPayout' }
+        manual: { type: boolean }
+        stage: { type: string }
+        provider_status: { type: string }
+        task_id: { type: integer, format: int64 }
+        commission: { type: integer, format: int64 }
+        max_commission: { type: integer, format: int64 }
+        document_number: { type: string }
+        document_name: { type: string }
+        document_date: { type: string }
+        period_from: { type: string }
+        period_to: { type: string }
+        signature_form: { type: string }
+        sent_at: { type: string, format: date-time }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/PayoutStep' }
+        next_action: { type: string }
+        token: { type: string }
+        note: { type: string }
     AdminPayout:
       allOf:
         - $ref: '#/components/schemas/Payout'
         - type: object
           required: [blogger]
           properties:
+            manual_review: { type: boolean, description: Поэтапное согласование Рокет Ворк }
             blogger: { $ref: '#/components/schemas/AdminOrganizationRef' }
             bank_reference: { type: string, description: Платёжное поручение для `bank_transfer` }
     AdminPayoutStatusTotal:

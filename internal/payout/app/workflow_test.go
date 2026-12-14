@@ -78,6 +78,9 @@ func (p *taskProvider) ActOnTask(ctx context.Context, id int64, action string) (
 
 func workflowEnv(t *testing.T) (*env, *taskProvider, domain.Payout) {
 	e := newEnv(t)
+	if _, err := e.d.Pool.Exec(context.Background(), "UPDATE payout_review_default SET manual=false"); err != nil {
+		t.Fatal(err)
+	}
 	org := e.blogger(accountdomain.SelfEmployed)
 	_, id := e.accepted(org, 10000)
 	p := &taskProvider{t: t, actions: map[string]int{}, visible: true}
