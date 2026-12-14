@@ -23,6 +23,7 @@ type taskProvider struct {
 	creates             int
 	actions             map[string]int
 	loseCreate, visible bool
+	rejectCreate        bool
 }
 
 func (p *taskProvider) check(ctx context.Context) {
@@ -44,6 +45,9 @@ func (p *taskProvider) CreateTask(ctx context.Context, o domain.TaskOrder) (doma
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.creates++
+	if p.rejectCreate {
+		return domain.ProviderTask{}, &domain.RejectedError{Code: domain.FailureProviderError, Message: "HTTP 400"}
+	}
 	act, tax := o.Terms.ActRequired, o.Terms.TaxRetention
 	p.task = domain.ProviderTask{ID: 77, ExternalID: o.ExternalID, Type: "OneTime", Status: "inwork", Amount: o.Terms.Amount, ExecutorID: 7, ExecutorINN: o.ExecutorINN, EmploymentKind: o.Terms.EmploymentKind, ActRequired: &act, TaxRetention: &tax, SignatureForm: o.Terms.SignatureForm}
 	if p.loseCreate {
@@ -135,6 +139,9 @@ func TestWorkflowUnknownCreateRetryRetainsIdentity(t *testing.T) {
 	provider.visible = false
 	if err := e.svc.Send(ctx, p.ID, 1); !isPostponed(err) {
 		t.Fatal(err)
+	}
+	if _, err := e.svc.RetryRejectedCreate(ctx, p.ID, e.admin, "unknown", p.Amount, 100); !errors.Is(err, domain.ErrPayoutNotRetryable) {
+		t.Fatalf("unknown result allowed a replacement: %v", err)
 	}
 	e.svc.SendExhausted(ctx, p.ID, errors.New("attempts exhausted"))
 	if got := e.payout(p.ID); got.Status == domain.StatusFailed || !got.ReconciliationRequired {

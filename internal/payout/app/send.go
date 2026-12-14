@@ -28,7 +28,8 @@ func (s *Service) Send(ctx context.Context, payoutID uuid.UUID, attempt int) err
 	if s.Config.ProviderScope != nil && p.Method == domain.MethodRocketwork {
 		return s.DrivePayout(ctx, payoutID)
 	}
-	if p.Status != domain.StatusCreated || p.Method != domain.MethodRocketwork {
+	// Never fall back to the legacy payment API for an existing workflow.
+	if p.ReconciliationRequired || p.Status != domain.StatusCreated || p.Method != domain.MethodRocketwork {
 		s.log.DebugContext(ctx, "payout send skipped", logx.KeyOp, op, KeyPayoutID, p.ID, "status", p.Status, "method", p.Method)
 		return nil
 	}
@@ -179,7 +180,7 @@ func (s *Service) SendExhausted(ctx context.Context, payoutID uuid.UUID, cause e
 		log.ErrorContext(ctx, "payout fail after exhaustion failed", logx.KeyError, err.Error())
 		return
 	}
-	if p.Status != domain.StatusCreated || p.Method != domain.MethodRocketwork {
+	if p.ReconciliationRequired || p.Status != domain.StatusCreated || p.Method != domain.MethodRocketwork {
 		return
 	}
 	found, ok, ferr := s.Provider.FindPayout(ctx, p.IdempotencyKey)

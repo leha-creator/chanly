@@ -1,0 +1,110 @@
+package app_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/leha-creator/chanly/internal/payout/domain"
+)
+
+func TestWorkflowRejectedCreateOnly(t *testing.T) {
+	ctx := context.Background()
+	e, provider, p := workflowEnv(t)
+	provider.rejectCreate = true
+	e.svc.Config.AgreementTemplate.MaxCommission = 0
+	e.svc.Config.AgreementTemplate.CommissionUnlimited = true
+	e.svc.Config.ActTemplates = &domain.ActTemplates{SelfEmployed: "Акт СМЗ", Entrepreneur: "Акт ИП", EntrepreneurNPD: "Акт ИП на НПД"}
+	e.svc.ActSource = payoutActSource(func(ctx context.Context, po domain.Payout) (domain.ActData, error) {
+		return domain.ActData{OrganizationID: po.BloggerOrganizationID, LegalType: domain.SelfEmployed, TaxRegime: "npd",
+			OfferAcceptedAt: po.CreatedAt.Add(-72 * time.Hour), OrderNumber: 77, PublicationURL: "https://max.ru/published/77",
+			TopHours: 1, DurationHours: 24, PublishedAt: po.CreatedAt.Add(-25 * time.Hour), RemovedAt: po.CreatedAt.Add(-time.Hour)}, nil
+	})
+	if err := e.svc.Send(ctx, p.ID, 1); !isPostponed(err) {
+		t.Fatal(err)
+	}
+	retry := func() (domain.Payout, error) {
+		return e.svc.RetryRejectedCreate(ctx, p.ID, e.admin, "inspect rejection", p.Amount, 100)
+	}
+	provider.task.ExternalID = p.ID.String()
+	if _, err := retry(); !errors.Is(err, domain.ErrPayoutNotRetryable) {
+		t.Fatalf("provider task already exists: %v", err)
+	}
+	provider.visible, provider.rejectCreate = false, false
+	if _, err := e.svc.RetryRejectedCreate(ctx, p.ID, e.admin, "wrong amount", p.Amount+1, 100); !errors.Is(err, domain.ErrPayoutNotRetryable) {
+		t.Fatal(err)
+	}
+	type result struct {
+		p   domain.Payout
+		err error
+	}
+	results := make(chan result, 2)
+	for range 2 {
+		go func() {
+			next, err := retry()
+			results <- result{next, err}
+		}()
+	}
+	a, b := <-results, <-results
+	if a.err != nil {
+		a, b = b, a
+	}
+	if a.err != nil || !errors.Is(b.err, domain.ErrPayoutNotRetryable) {
+		t.Fatalf("expected exactly one attempt: %v / %v", a.err, b.err)
+	}
+	next := a.p
+	if old := e.payout(p.ID); old.Status != domain.StatusFailed || next.Attempt != 2 || next.PlacementID != p.PlacementID || next.Amount != p.Amount || next.ID == p.ID {
+		t.Fatal("invalid replacement")
+	}
+	if err := e.svc.Send(ctx, p.ID, 2); err != nil {
+		t.Fatal(err)
+	}
+	scope := e.svc.Config.ProviderScope
+	e.svc.Config.ProviderScope = nil
+	if err := e.svc.Send(ctx, next.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	e.svc.Config.ProviderScope = scope
+	if err := e.svc.Send(ctx, next.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	store := e.svc.Store.(domain.WorkflowStore)
+	w, err := store.Workflow(ctx, next.ID, false)
+	if err != nil || w.TaskID == nil || w.Terms.MaxCommission != 100 || w.Terms.CommissionUnlimited || w.Terms.CreateOnlyUntil == 0 {
+		t.Fatalf("missing create-only snapshot: %v", err)
+	}
+	if w.Terms.DocumentNumber != "CH-"+next.ID.String() || w.Terms.DocumentName != "Акт СМЗ" || w.Terms.Variables == nil || w.Terms.Variables.Table[0].OrderNumber != "77" {
+		t.Fatal("incorrect act snapshot")
+	}
+	e.clk.Advance(2 * time.Hour)
+	for _, status := range []string{"inwork", "accepting", "completed"} {
+		provider.task.Status = status
+		if err = e.svc.PollPayout(ctx, next.ID); err != nil {
+			t.Fatal(err)
+		}
+		if err = e.svc.ApplyPayout(ctx, "77"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if provider.creates != 2 || len(provider.actions) != 0 || e.payout(next.ID).Status != domain.StatusSent {
+		t.Fatal("continued beyond creation")
+	}
+}
+
+func TestWorkflowCreateOnlyDeadline(t *testing.T) {
+	ctx := context.Background()
+	e, provider, p := workflowEnv(t)
+	provider.rejectCreate = true
+	if err := e.svc.Send(ctx, p.ID, 1); !isPostponed(err) {
+		t.Fatal(err)
+	}
+	next, err := e.svc.RetryRejectedCreate(ctx, p.ID, e.admin, "expired", p.Amount, 200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.clk.Advance(time.Hour)
+	if err = e.svc.Send(ctx, next.ID, 1); err != nil || provider.creates != 1 {
+		t.Fatalf("expired request dispatched: %v", err)
+	}
+}

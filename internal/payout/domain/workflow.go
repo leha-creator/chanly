@@ -79,9 +79,14 @@ type AgreementTerms struct {
 	Autopayable         bool          `json:"autopayable"`
 	MaxCommission       money.Kopecks `json:"max_commission_kopecks"`
 	CommissionUnlimited bool          `json:"commission_unlimited,omitempty"`
+	// Nonzero permanently prohibits follow-up writes. Only creation expires.
+	CreateOnlyUntil int64 `json:"create_only_until,omitempty"`
 }
 
 func (a AgreementTerms) Validate() error {
+	if a.CreateOnlyUntil != 0 && (a.CreateOnlyUntil < 0 || a.CommissionUnlimited || a.Autocomplete || a.Autosignable || a.Autopayable || !a.ActRequired) {
+		return ErrInvalidPayout
+	}
 	if a.Amount <= 0 || a.Currency != "RUB" || a.ExecutorID <= 0 || a.Title == "" || a.Description == "" || a.MaxCommission < 0 {
 		return fmt.Errorf("%w: agreement terms", ErrInvalidPayout)
 	}

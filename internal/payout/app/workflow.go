@@ -69,6 +69,12 @@ func (s *Service) DrivePayout(ctx context.Context, id uuid.UUID) error {
 	if w.Scope != *s.Config.ProviderScope {
 		return domain.ErrInvalidPayout
 	}
+	if w.Phase == "canceled" && p.Status == domain.StatusFailed {
+		return nil
+	}
+	if w.Terms.CreateOnlyUntil != 0 && w.TaskID != nil {
+		return nil
+	}
 	b, err := store.ExecutorBinding(ctx, w.Scope, p.BloggerOrganizationID)
 	if err != nil {
 		return err
@@ -203,6 +209,9 @@ func (s *Service) createWorkflowTask(ctx context.Context, store domain.WorkflowS
 	}
 	if o.State != domain.OperationPrepared {
 		if o.State == domain.OperationRejected {
+			if w.Terms.CreateOnlyUntil != 0 {
+				return nil
+			}
 			return s.workflowWait("creation rejected; operator review required")
 		}
 		t, found, err := provider.FindTask(ctx, w.ExternalID)
@@ -216,6 +225,9 @@ func (s *Service) createWorkflowTask(ctx context.Context, store domain.WorkflowS
 			return err
 		}
 		return s.attachWorkflowTask(ctx, store, p, w, o, t)
+	}
+	if w.Terms.CreateOnlyUntil != 0 && s.Clock.Now().Unix() >= w.Terms.CreateOnlyUntil {
+		return nil
 	}
 	if err := s.beforeWorkflowWrite(ctx, p, &w.Terms); err != nil {
 		return err
@@ -256,6 +268,9 @@ func (s *Service) attachWorkflowTask(ctx context.Context, store domain.WorkflowS
 		}
 		w.TaskID = &t.ID
 		w.Phase = "agreement"
+		if w.Terms.CreateOnlyUntil != 0 {
+			w.Phase = "reconcile"
+		}
 		w.UpdatedAt = s.Clock.Now()
 		if err := store.UpdateWorkflow(ctx, w); err != nil {
 			return err
@@ -273,10 +288,17 @@ func (s *Service) attachWorkflowTask(ctx context.Context, store domain.WorkflowS
 		if err := s.Store.UpdatePayout(ctx, &locked); err != nil {
 			return err
 		}
+		if w.Terms.CreateOnlyUntil != 0 {
+			return nil
+		}
 		return s.Jobs.Enqueue(ctx, job.Job{Kind: KindPollPayout, DedupeKey: PollPayoutKey(p.ID), Payload: PayoutPayload{p.ID}, RunAt: s.Clock.Now().Add(s.Config.PollFast), MaxAttempts: PollAttempts})
 	})
 	if err != nil {
 		return err
+	}
+	if w.Terms.CreateOnlyUntil != 0 {
+		s.log.InfoContext(ctx, "rocketwork create-only task held", "payout_id", p.ID)
+		return nil
 	}
 	return s.workflowWait("agreement created; awaiting authoritative state")
 }
@@ -438,6 +460,9 @@ func (s *Service) claimWorkflowOperation(ctx context.Context, store domain.Workf
 		}
 		if w.Phase == "legacy" || w.Scope != *s.Config.ProviderScope {
 			return domain.ErrInvalidPayout
+		}
+		if until := w.Terms.CreateOnlyUntil; until != 0 && (o.Action != "create" || w.TaskID != nil || s.Clock.Now().Unix() >= until) {
+			return domain.ErrInvalidPayoutState
 		}
 		if (w.Phase == "cancel_requested") != (o.Action == "cancel") {
 			return domain.ErrInvalidPayoutState

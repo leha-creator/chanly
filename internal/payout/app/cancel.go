@@ -32,7 +32,7 @@ func (s *Service) RequestCancellation(ctx context.Context, id, adminID uuid.UUID
 		if w.Phase == "canceled" {
 			return nil
 		}
-		if p.Status.Final() || w.TaskID == nil || w.Scope != *s.Config.ProviderScope {
+		if p.Status.Final() || w.TaskID == nil || w.Scope != *s.Config.ProviderScope || w.Terms.CreateOnlyUntil != 0 {
 			return domain.ErrInvalidPayoutState
 		}
 		w.Phase, w.UpdatedAt = "cancel_requested", s.Clock.Now()

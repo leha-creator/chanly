@@ -38,6 +38,8 @@ func (s *Service) workflowView(ctx context.Context, p domain.Payout) (*WorkflowV
 		return v, nil
 	}
 	switch {
+	case w.Terms.CreateOnlyUntil != 0:
+		v.Stage, v.NextAction = "reconcile", "contact_support"
 	case w.Phase == "cancel_requested":
 		v.NextAction = "wait_cancellation"
 	case w.Phase == "complete" || w.Phase == "canceled":
