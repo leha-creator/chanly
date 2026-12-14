@@ -7216,7 +7216,7 @@ components:
         publish_from:
           type: string
           format: date-time
-          description: Самое раннее начало окна публикации размещений заказа
+          description: Самое раннее время выхода среди размещений. Для каждого берётся фактическое время, затем запланированное, иначе начало первого дня с учётом time_from по Москве.
         urgent:
           type: boolean
           description: Заказ в `moderation`, и до `publish_from` меньше 6 часов или оно прошло (A-40); в других состояниях — `false`

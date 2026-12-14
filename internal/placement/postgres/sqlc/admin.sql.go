@@ -156,7 +156,7 @@ const listAdminOrders = `-- name: ListAdminOrders :many
 WITH q AS (
     SELECT o.id, o.number, o.organization_id, o.status, o.total_amount, o.created_at,
         c.name AS campaign_name,
-        (SELECT min(p.window_start) FROM placement p WHERE p.order_id = o.id)::timestamptz AS publish_from,
+        (SELECT min(COALESCE(p.published_at, p.publish_at, p.window_start + (p.time_from - TIME '00:00'))) FROM placement p WHERE p.order_id = o.id)::timestamptz AS publish_from,
         (SELECT count(*) FROM placement p WHERE p.order_id = o.id)::int AS placements_count,
         (CASE WHEN o.status = 'moderation' THEN pv.created_at ELSE o.updated_at END)::timestamptz AS waiting_since
     FROM "order" o

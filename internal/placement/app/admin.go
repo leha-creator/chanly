@@ -106,13 +106,24 @@ func (s *Service) AdminOrder(ctx context.Context, id uuid.UUID) (AdminOrderView,
 		out.WaitingSince = v.Version.CreatedAt
 	}
 	for _, p := range v.Placements {
-		if out.PublishFrom == nil || p.Placement.WindowStart.Before(*out.PublishFrom) {
-			ws := p.Placement.WindowStart
-			out.PublishFrom = &ws
+		from := adminPublishFrom(p.Placement)
+		if out.PublishFrom == nil || from.Before(*out.PublishFrom) {
+			out.PublishFrom = &from
 		}
 	}
 	out.Urgent = s.urgent(o.Status, out.PublishFrom)
 	return out, nil
+}
+
+// Keep the priority in sync with ListAdminOrders in postgres/queries/admin.sql.
+func adminPublishFrom(p domain.Placement) time.Time {
+	if p.PublishedAt != nil {
+		return *p.PublishedAt
+	}
+	if p.PublishAt != nil {
+		return *p.PublishAt
+	}
+	return p.WindowStart.Add(p.TimeFrom.Duration())
 }
 
 // moderated — заказ в moderation, иначе 409 invalid_transition (S-17).
