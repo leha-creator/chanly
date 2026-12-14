@@ -37,10 +37,13 @@ var (
 	ErrWebhookFormat = errors.New("rocketwork: webhook format error")
 )
 
+var ErrRetryDeposit = errors.New("rocketwork: insufficient deposit for a replacement task")
+
 // RejectedError — сервис окончательно отказал в операции с нашим кодом (05 §4.3).
 type RejectedError struct {
-	Code    FailureCode
-	Message string
+	Diagnostic string
+	Code       FailureCode
+	Message    string
 }
 
 func (e *RejectedError) Error() string {

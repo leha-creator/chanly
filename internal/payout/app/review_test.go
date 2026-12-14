@@ -73,3 +73,86 @@ func TestWorkflowManualReview(t *testing.T) {
 		t.Fatal(n)
 	}
 }
+
+func TestWorkflowSwitchExistingToManual(t *testing.T) {
+	ctx := context.Background()
+	e, provider, p := workflowEnv(t)
+	_, err := e.d.Pool.Exec(ctx, "UPDATE job SET last_error='rocketwork deposit is insufficient: deposit 250000 < 300000' WHERE dedupe_key=$1", "send_payout:"+p.ID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.svc.ReviewPayout(ctx, p.ID)
+	if err != nil || !r.CanEnableManual || r.CanRetryCreate || r.DepositAvailable == nil || *r.DepositAvailable != 250000 || *r.DepositRequired != 300000 {
+		t.Fatal("missing deposit wait", err)
+	}
+	if err = e.svc.EnableManualPayout(ctx, p.ID, e.admin, "pause"); err != nil {
+		t.Fatal(err)
+	}
+	if err = e.svc.EnableManualPayout(ctx, p.ID, e.admin, "duplicate"); !errors.Is(err, domain.ErrInvalidPayoutState) {
+		t.Fatal(err)
+	}
+	if err = e.svc.Send(ctx, p.ID, 1); err != nil || provider.creates != 0 {
+		t.Fatal("automatic send after switch", err)
+	}
+	r, err = e.svc.ReviewPayout(ctx, p.ID)
+	if err != nil || !r.Manual || r.CanEnableManual || r.CanRetryCreate || r.NextAction != "create" {
+		t.Fatal("manual review unavailable", err)
+	}
+	if n := e.count("SELECT count(*) FROM audit_log WHERE action='payout.enable_manual' AND object_id=$1", p.ID.String()); n != 1 {
+		t.Fatal(n)
+	}
+	manual, _, err := e.svc.ReviewDefault(ctx)
+	if err != nil || manual {
+		t.Fatal("changed default", err)
+	}
+}
+
+func TestWorkflowRejectedCreateReviewActions(t *testing.T) {
+	ctx := context.Background()
+	e, provider, p := rejectedAct(t)
+	r, err := e.svc.ReviewPayout(ctx, p.ID)
+	if err != nil || !r.CanEnableManual || !r.CanRetryCreate || r.Steps[0].Diagnostic != "HTTP 400 TABLE.COST" {
+		t.Fatal("missing rejection", err)
+	}
+	if err = e.svc.EnableManualPayout(ctx, p.ID, e.admin, "pause"); err != nil {
+		t.Fatal(err)
+	}
+	r, err = e.svc.ReviewPayout(ctx, p.ID)
+	if err != nil || r.CanEnableManual || !r.CanRetryCreate || r.NextAction != "" {
+		t.Fatal("rejection reset by mode change", err)
+	}
+	provider.visible = false
+	provider.lowDeposit = true
+	if _, err = e.svc.RetryRejectedCreate(ctx, p.ID, e.admin, "deposit check", p.Amount, 100); !errors.Is(err, domain.ErrRetryDeposit) || e.payout(p.ID).Status != domain.StatusCreated {
+		t.Fatal("retired without funds", err)
+	}
+	provider.lowDeposit = false
+	next, err := e.svc.RetryRejectedCreate(ctx, p.ID, e.admin, "reviewed", p.Amount, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err = e.svc.ReviewPayout(ctx, next.ID)
+	if err != nil || !r.Manual || r.CanRetryCreate || r.CanEnableManual || r.NextAction != "" {
+		t.Fatal("retry not held", err)
+	}
+	r, err = e.svc.ReviewPayout(ctx, p.ID)
+	if err != nil || r.CanEnableManual || r.CanRetryCreate || r.Steps[0].Diagnostic != "HTTP 400 TABLE.COST" {
+		t.Fatal("old evidence changed", err)
+	}
+}
+
+func TestWorkflowNoRetryOnUncertainCreate(t *testing.T) {
+	ctx := context.Background()
+	e, provider, p := workflowEnv(t)
+	provider.loseCreate = true
+	if err := e.svc.Send(ctx, p.ID, 1); !isPostponed(err) {
+		t.Fatal(err)
+	}
+	r, err := e.svc.ReviewPayout(ctx, p.ID)
+	if err != nil || r.CanRetryCreate || r.CanEnableManual || r.Steps[0].Diagnostic == "" {
+		t.Fatal("uncertain write", err)
+	}
+	if err = e.svc.EnableManualPayout(ctx, p.ID, e.admin, "race"); !errors.Is(err, domain.ErrInvalidPayoutState) {
+		t.Fatal(err)
+	}
+}

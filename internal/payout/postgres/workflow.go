@@ -117,7 +117,7 @@ func (s *Store) UpdateWorkflow(ctx context.Context, w domain.Workflow) error {
 }
 
 func operationOf(r sqlc.RocketworkOperation) domain.WorkflowOperation {
-	return domain.WorkflowOperation{PayoutID: r.PayoutID, Action: r.Action, State: domain.OperationState(r.State), PayloadHash: r.PayloadHash, CorrelationID: r.CorrelationID, Evidence: r.Evidence, UpdatedAt: r.UpdatedAt}
+	return domain.WorkflowOperation{Diagnostic: r.Diagnostic, PayoutID: r.PayoutID, Action: r.Action, State: domain.OperationState(r.State), PayloadHash: r.PayloadHash, CorrelationID: r.CorrelationID, Evidence: r.Evidence, UpdatedAt: r.UpdatedAt}
 }
 
 func (s *Store) PrepareOperation(ctx context.Context, o domain.WorkflowOperation) (domain.WorkflowOperation, error) {
@@ -141,7 +141,7 @@ func (s *Store) TransitionOperation(ctx context.Context, o domain.WorkflowOperat
 	if !domain.CanTransitionOperation(o.State, next) {
 		return false, domain.ErrInvalidPayoutState
 	}
-	n, err := s.q(ctx).TransitionRocketworkOperation(ctx, sqlc.TransitionRocketworkOperationParams{PayoutID: o.PayoutID, Action: o.Action, CorrelationID: o.CorrelationID, PreviousState: string(o.State), NextState: string(next), Evidence: o.Evidence, UpdatedAt: o.UpdatedAt})
+	n, err := s.q(ctx).TransitionRocketworkOperation(ctx, sqlc.TransitionRocketworkOperationParams{Diagnostic: o.Diagnostic, PayoutID: o.PayoutID, Action: o.Action, CorrelationID: o.CorrelationID, PreviousState: string(o.State), NextState: string(next), Evidence: o.Evidence, UpdatedAt: o.UpdatedAt})
 	if err != nil {
 		return false, s.workflowError(ctx, "transition_operation", err)
 	}

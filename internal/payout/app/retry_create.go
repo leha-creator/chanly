@@ -2,7 +2,7 @@ package app
 
 import (
 	"context"
-	"strings"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -22,7 +22,7 @@ func (s *Service) RetryRejectedCreate(ctx context.Context, id, admin uuid.UUID, 
 	if !ok || !live || !s.Config.ProviderEnabled || s.Config.ProviderScope == nil {
 		return next, domain.ErrProviderDisabled
 	}
-	if admin == uuid.Nil || strings.TrimSpace(reason) == "" || amount <= 0 || fee < 0 {
+	if !validDecision(admin, reason) || amount <= 0 || fee < 0 || int64(fee) > math.MaxInt64-int64(amount) {
 		return next, domain.ErrInvalidPayout
 	}
 	w, err := s.rejectedWorkflow(ctx, store, id)
@@ -36,6 +36,17 @@ func (s *Service) RetryRejectedCreate(ctx context.Context, id, admin uuid.UUID, 
 		return next, err
 	} else if found {
 		return next, domain.ErrPayoutNotRetryable
+	}
+	// Do not retire a rejected attempt if the replacement cannot start.
+	if !w.Terms.CommissionUnlimited && w.Terms.MaxCommission < fee {
+		fee = w.Terms.MaxCommission
+	}
+	balance, err := s.Provider.GetDepositBalance(ctx)
+	if err != nil {
+		return next, err
+	}
+	if balance < amount+fee {
+		return next, domain.ErrRetryDeposit
 	}
 	err = s.Tx.InTx(ctx, func(ctx context.Context) error {
 		p, current, err := s.lockRejectedAttempt(ctx, store, w)
@@ -65,15 +76,22 @@ func (s *Service) RetryRejectedCreate(ctx context.Context, id, admin uuid.UUID, 
 		}
 		terms := current.Terms
 		terms.CreateOnlyUntil = now.Add(time.Hour).Unix()
-		if terms.CommissionUnlimited || fee < terms.MaxCommission {
-			terms.CommissionUnlimited, terms.MaxCommission = false, fee
-		}
+		terms.CommissionUnlimited, terms.MaxCommission = false, fee
 		if terms.Variables != nil {
 			terms.DocumentNumber = "CH-" + next.ID.String()
 			terms.DocumentDate = now.In(time.FixedZone("MSK", 3*3600)).Format(time.DateOnly)
 		}
 		if err = s.Store.InsertPayout(ctx, next); err != nil {
 			return err
+		}
+		manual, e := store.ManualReview(ctx, next.ID)
+		if e != nil {
+			return e
+		}
+		if !manual {
+			if err = store.EnableManualReview(ctx, next.ID); err != nil {
+				return err
+			}
 		}
 		if _, err = store.PrepareWorkflow(ctx, domain.Workflow{PayoutID: next.ID, Scope: current.Scope, Terms: terms, CreatedAt: now, UpdatedAt: now}); err != nil {
 			return err

@@ -77,7 +77,7 @@ func (s *Service) Send(ctx context.Context, payoutID uuid.UUID, attempt int) err
 	}
 	s.Metrics.Deposit("api", deposit)
 	if deposit < p.Amount {
-		return s.depositShort(ctx, p, int64(deposit))
+		return s.depositShort(ctx, p, int64(deposit), int64(p.Amount))
 	}
 
 	brief, err := s.Placements.Brief(ctx, []uuid.UUID{p.PlacementID})
@@ -90,7 +90,7 @@ func (s *Service) Send(ctx context.Context, payoutID uuid.UUID, attempt int) err
 	if err != nil {
 		if rej, ok := domain.AsRejected(err); ok {
 			if rej.Code == domain.FailureInsufficientDeposit {
-				return s.depositShort(ctx, p, int64(deposit))
+				return s.depositShort(ctx, p, int64(deposit), int64(p.Amount))
 			}
 			return s.fail(ctx, p.ID, rej.Code, rej.Message)
 		}
@@ -134,12 +134,12 @@ func purpose(b domain.PlacementBrief) string {
 }
 
 // depositShort — депозита не хватает: выплата остаётся created, ERROR и оповещение, повтор через час.
-func (s *Service) depositShort(ctx context.Context, p domain.Payout, deposit int64) error {
+func (s *Service) depositShort(ctx context.Context, p domain.Payout, deposit, required int64) error {
 	s.log.ErrorContext(ctx, "rocketwork deposit insufficient", logx.KeyOp, "Payout.Send", KeyPayoutID, p.ID,
-		"deposit", deposit, "required", int64(p.Amount), "retry_in", s.Config.DepositRetry.String())
+		"deposit", deposit, "required", required, "retry_in", s.Config.DepositRetry.String())
 	s.raise(ctx, alert.LevelError, AlertDepositInsufficient, payoutObject(p.ID), "rocketwork deposit is not enough for a payout",
-		map[string]any{"payout_id": p.ID.String(), "deposit": deposit, "required": int64(p.Amount)})
-	return job.Postpone(fmt.Errorf("%w: deposit %d < %d", errDepositShort, deposit, p.Amount), s.Config.DepositRetry)
+		map[string]any{"payout_id": p.ID.String(), "deposit": deposit, "required": required})
+	return job.Postpone(fmt.Errorf("%w: deposit %d < %d", errDepositShort, deposit, required), s.Config.DepositRetry)
 }
 
 var errDepositShort = errors.New("rocketwork deposit is insufficient")

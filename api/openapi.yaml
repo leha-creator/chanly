@@ -3464,6 +3464,56 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/{id}/manual:
+    post:
+      tags: [admin-payouts]
+      operationId: enableManualPayout
+      summary: Перевести выплату в ручной режим
+      description: 'Роль: senior.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdminReasonInput' }
+            example: { reason: Проверка выплаты перед отправкой }
+      responses:
+        '204': { description: Решение сохранено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/{id}/retry-create:
+    post:
+      tags: [admin-payouts]
+      operationId: retryPayoutCreation
+      summary: Повторить создание сделки после явного отказа
+      description: 'Роль: senior.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RetryPayoutCreationInput' }
+            example: { amount: 50000, max_commission: 10000, reason: Исправлен шаблон акта }
+      responses:
+        '200':
+          description: Создана попытка с допуском только на создание и подпись договора заказчиком
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: { $ref: '#/components/schemas/Uuid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/payouts/{id}/retry:
     post:
       tags: [admin-payouts]
@@ -7485,6 +7535,13 @@ components:
         mode: { type: string, enum: [manual, automatic] }
         revision: { type: integer, format: int64 }
         reason: { type: string, minLength: 1, maxLength: 1000 }
+    RetryPayoutCreationInput:
+      type: object
+      required: [reason, amount, max_commission]
+      properties:
+        amount: { type: integer, format: int64, minimum: 1 }
+        max_commission: { type: integer, format: int64, minimum: 0 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
     PayoutStepInput:
       type: object
       required: [action, token, reason]
@@ -7496,6 +7553,7 @@ components:
       type: object
       required: [action, state]
       properties:
+        diagnostic: { type: string }
         action: { type: string }
         state: { type: string }
         updated_at: { type: string, format: date-time }
@@ -7503,8 +7561,12 @@ components:
         admin_id: { $ref: '#/components/schemas/Uuid' }
     PayoutReview:
       type: object
-      required: [payout, manual, stage, provider_status, steps, next_action, token, note]
+      required: [payout, manual, stage, provider_status, steps, next_action, token, note, can_enable_manual, can_retry_create]
       properties:
+        can_enable_manual: { type: boolean }
+        can_retry_create: { type: boolean }
+        deposit_available: { type: integer, format: int64 }
+        deposit_required: { type: integer, format: int64 }
         payout: { $ref: '#/components/schemas/AdminPayout' }
         manual: { type: boolean }
         stage: { type: string }

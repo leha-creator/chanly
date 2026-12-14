@@ -1104,6 +1104,7 @@ type RocketworkOperation struct {
 	CorrelationID uuid.UUID
 	Evidence      string
 	UpdatedAt     time.Time
+	Diagnostic    string
 }
 
 type RocketworkReturnEvidence struct {

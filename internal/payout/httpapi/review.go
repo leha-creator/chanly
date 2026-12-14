@@ -5,6 +5,7 @@ import (
 
 	"github.com/leha-creator/chanly/internal/apigen"
 	"github.com/leha-creator/chanly/internal/platform/apperr"
+	"github.com/leha-creator/chanly/internal/platform/money"
 )
 
 func (h *Handlers) GetPayoutReviewMode(ctx context.Context, _ apigen.GetPayoutReviewModeRequestObject) (apigen.GetPayoutReviewModeResponseObject, error) {
@@ -61,7 +62,7 @@ func (h *Handlers) GetPayoutReview(ctx context.Context, req apigen.GetPayoutRevi
 		return nil, err
 	}
 	w := r.Workflow
-	v := apigen.GetPayoutReview200JSONResponse{Payout: out[0], Manual: r.Manual, Stage: w.Phase, ProviderStatus: r.Status, TaskId: w.TaskID,
+	v := apigen.GetPayoutReview200JSONResponse{Payout: out[0], Manual: r.Manual, CanEnableManual: r.CanEnableManual, CanRetryCreate: r.CanRetryCreate, DepositAvailable: r.DepositAvailable, DepositRequired: r.DepositRequired, Stage: w.Phase, ProviderStatus: r.Status, TaskId: w.TaskID,
 		Commission: r.Commission, DocumentNumber: opt(w.Terms.DocumentNumber), DocumentName: opt(w.Terms.DocumentName), DocumentDate: opt(w.Terms.DocumentDate),
 		PeriodFrom: opt(w.Terms.PeriodFrom), PeriodTo: opt(w.Terms.PeriodTo), SignatureForm: opt(r.SignatureForm), SentAt: r.Payout.SentAt,
 		Steps: []apigen.PayoutStep{}, NextAction: r.NextAction, Token: r.Token, Note: r.Note}
@@ -70,7 +71,7 @@ func (h *Handlers) GetPayoutReview(ctx context.Context, req apigen.GetPayoutRevi
 		v.MaxCommission = &fee
 	}
 	for _, step := range r.Steps {
-		item := apigen.PayoutStep{Action: step.Action, State: step.State, UpdatedAt: step.UpdatedAt}
+		item := apigen.PayoutStep{Action: step.Action, State: step.State, UpdatedAt: step.UpdatedAt, Diagnostic: opt(step.Diagnostic)}
 		if a := step.Approval; a != nil {
 			item.AdminId = &a.AdminID
 			item.ApprovedAt = &a.ApprovedAt
@@ -93,4 +94,34 @@ func (h *Handlers) ApprovePayoutStep(ctx context.Context, req apigen.ApprovePayo
 		return nil, adminError(err)
 	}
 	return apigen.ApprovePayoutStep204Response{}, nil
+}
+
+func (h *Handlers) EnableManualPayout(ctx context.Context, req apigen.EnableManualPayoutRequestObject) (apigen.EnableManualPayoutResponseObject, error) {
+	ctx, principal, err := h.senior(ctx, "Admin.EnableManualPayout")
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil {
+		return nil, apperr.Validation("reason", "required")
+	}
+	if err = h.svc.EnableManualPayout(ctx, req.Id, principal.UserID, req.Body.Reason); err != nil {
+		return nil, adminError(err)
+	}
+	return apigen.EnableManualPayout204Response{}, nil
+}
+
+func (h *Handlers) RetryPayoutCreation(ctx context.Context, req apigen.RetryPayoutCreationRequestObject) (apigen.RetryPayoutCreationResponseObject, error) {
+	ctx, principal, err := h.senior(ctx, "Admin.RetryPayoutCreation")
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	if b == nil {
+		return nil, apperr.Validation("reason", "required")
+	}
+	next, err := h.svc.RetryRejectedCreate(ctx, req.Id, principal.UserID, b.Reason, money.Kopecks(b.Amount), money.Kopecks(b.MaxCommission))
+	if err != nil {
+		return nil, adminError(err)
+	}
+	return apigen.RetryPayoutCreation200JSONResponse{Id: next.ID}, nil
 }

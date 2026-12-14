@@ -118,8 +118,9 @@ var (
 
 // RejectedError — окончательный отказ сервиса с нашим кодом.
 type RejectedError struct {
-	Code    string
-	Message string
+	Diagnostic string
+	Code       string
+	Message    string
 }
 
 func (e *RejectedError) Error() string {

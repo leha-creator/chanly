@@ -43,6 +43,18 @@ func (q *Queries) AddStepApproval(ctx context.Context, arg AddStepApprovalParams
 	return result.RowsAffected(), nil
 }
 
+const enableManualReview = `-- name: EnableManualReview :execrows
+UPDATE payout_review_mode SET manual=true WHERE payout_id=$1 AND NOT manual
+`
+
+func (q *Queries) EnableManualReview(ctx context.Context, payoutID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, enableManualReview, payoutID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getReviewDefault = `-- name: GetReviewDefault :one
 SELECT manual,revision FROM payout_review_default WHERE singleton
 `
@@ -119,6 +131,19 @@ func (q *Queries) ListManualReviews(ctx context.Context, ids []uuid.UUID) ([]uui
 		return nil, err
 	}
 	return items, nil
+}
+
+const payoutDepositWait = `-- name: PayoutDepositWait :one
+SELECT coalesce((SELECT last_error FROM job
+WHERE dedupe_key=$1 AND status IN ('pending','running') AND kind='send_payout'
+AND last_error LIKE 'rocketwork deposit is insufficient: deposit %' LIMIT 1),'')::text
+`
+
+func (q *Queries) PayoutDepositWait(ctx context.Context, dedupeKey *string) (string, error) {
+	row := q.db.QueryRow(ctx, payoutDepositWait, dedupeKey)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const setReviewDefault = `-- name: SetReviewDefault :execrows

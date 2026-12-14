@@ -79,7 +79,7 @@ type AgreementTerms struct {
 	Autopayable         bool          `json:"autopayable"`
 	MaxCommission       money.Kopecks `json:"max_commission_kopecks"`
 	CommissionUnlimited bool          `json:"commission_unlimited,omitempty"`
-	// Nonzero permanently prohibits follow-up writes. Only creation expires.
+	// A nonzero deadline authorizes only creation. Each later step requires senior approval.
 	CreateOnlyUntil int64 `json:"create_only_until,omitempty"`
 }
 
@@ -176,6 +176,7 @@ type Workflow struct {
 }
 
 type WorkflowOperation struct {
+	Diagnostic    string
 	PayoutID      uuid.UUID
 	Action        string
 	State         OperationState

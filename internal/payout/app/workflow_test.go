@@ -24,6 +24,7 @@ type taskProvider struct {
 	actions             map[string]int
 	loseCreate, visible bool
 	rejectCreate        bool
+	lowDeposit          bool
 }
 
 func (p *taskProvider) check(ctx context.Context) {
@@ -38,6 +39,9 @@ func (p *taskProvider) ResolveExecutor(ctx context.Context, r domain.ExecutorLoo
 }
 func (p *taskProvider) GetDepositBalance(ctx context.Context) (money.Kopecks, error) {
 	p.check(ctx)
+	if p.lowDeposit {
+		return 0, nil
+	}
 	return 1_000_000_000, nil
 }
 func (p *taskProvider) CreateTask(ctx context.Context, o domain.TaskOrder) (domain.ProviderTask, error) {
@@ -46,7 +50,7 @@ func (p *taskProvider) CreateTask(ctx context.Context, o domain.TaskOrder) (doma
 	defer p.mu.Unlock()
 	p.creates++
 	if p.rejectCreate {
-		return domain.ProviderTask{}, &domain.RejectedError{Code: domain.FailureProviderError, Message: "HTTP 400"}
+		return domain.ProviderTask{}, &domain.RejectedError{Code: domain.FailureProviderError, Message: "HTTP 400", Diagnostic: "HTTP 400 TABLE.COST"}
 	}
 	act, tax := o.Terms.ActRequired, o.Terms.TaxRetention
 	p.task = domain.ProviderTask{ID: 77, ExternalID: o.ExternalID, Type: "OneTime", Status: "inwork", Amount: o.Terms.Amount, ExecutorID: 7, ExecutorINN: o.ExecutorINN, EmploymentKind: o.Terms.EmploymentKind, ActRequired: &act, TaxRetention: &tax, SignatureForm: o.Terms.SignatureForm}

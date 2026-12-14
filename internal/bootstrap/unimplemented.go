@@ -246,12 +246,20 @@ func (unimplemented) ApprovePayoutStep(context.Context, apigen.ApprovePayoutStep
 	return nil, apperr.NotImplemented("approvePayoutStep")
 }
 
+func (unimplemented) EnableManualPayout(context.Context, apigen.EnableManualPayoutRequestObject) (apigen.EnableManualPayoutResponseObject, error) {
+	return nil, apperr.NotImplemented("enableManualPayout")
+}
+
 func (unimplemented) MarkPayoutPaid(context.Context, apigen.MarkPayoutPaidRequestObject) (apigen.MarkPayoutPaidResponseObject, error) {
 	return nil, apperr.NotImplemented("markPayoutPaid")
 }
 
 func (unimplemented) RetryPayout(context.Context, apigen.RetryPayoutRequestObject) (apigen.RetryPayoutResponseObject, error) {
 	return nil, apperr.NotImplemented("retryPayout")
+}
+
+func (unimplemented) RetryPayoutCreation(context.Context, apigen.RetryPayoutCreationRequestObject) (apigen.RetryPayoutCreationResponseObject, error) {
+	return nil, apperr.NotImplemented("retryPayoutCreation")
 }
 
 func (unimplemented) ListAdminPlacements(context.Context, apigen.ListAdminPlacementsRequestObject) (apigen.ListAdminPlacementsResponseObject, error) {

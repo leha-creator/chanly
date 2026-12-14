@@ -46,6 +46,6 @@ RETURNING *;
 SELECT * FROM rocketwork_operation WHERE payout_id=$1 AND action=$2;
 
 -- name: TransitionRocketworkOperation :execrows
-UPDATE rocketwork_operation SET state=sqlc.arg(next_state),evidence=sqlc.arg(evidence),updated_at=sqlc.arg(updated_at)
+UPDATE rocketwork_operation SET state=sqlc.arg(next_state),evidence=sqlc.arg(evidence),diagnostic=sqlc.arg(diagnostic),updated_at=sqlc.arg(updated_at)
 WHERE payout_id=sqlc.arg(payout_id) AND action=sqlc.arg(action) AND state=sqlc.arg(previous_state)
 AND correlation_id=sqlc.arg(correlation_id);

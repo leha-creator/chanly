@@ -212,7 +212,7 @@ func (s *Service) beforeWorkflowWrite(ctx context.Context, p domain.Payout, term
 		return err
 	}
 	if deposit < p.Amount+fee {
-		return s.depositShort(ctx, p, int64(deposit))
+		return s.depositShort(ctx, p, int64(deposit), int64(p.Amount+fee))
 	}
 	return nil
 }
@@ -325,7 +325,12 @@ func (s *Service) attachWorkflowTask(ctx context.Context, store domain.WorkflowS
 func (s *Service) saveUnknownOperation(ctx context.Context, store domain.WorkflowStore, o domain.WorkflowOperation, cause error) error {
 	next := domain.OperationUncertain
 	o.Evidence = "unconfirmed"
-	if _, rejected := domain.AsRejected(cause); rejected {
+	var diagnostic interface{ ProviderDiagnostic() string }
+	if errors.As(cause, &diagnostic) {
+		o.Diagnostic = diagnostic.ProviderDiagnostic()
+	}
+	if rejection, rejected := domain.AsRejected(cause); rejected {
+		o.Diagnostic = rejection.Diagnostic
 		next = domain.OperationRejected
 		o.Evidence = "provider_rejection"
 	}

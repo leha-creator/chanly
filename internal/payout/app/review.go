@@ -16,12 +16,15 @@ import (
 )
 
 type StepView struct {
+	Diagnostic    string
 	Action, State string
 	UpdatedAt     *time.Time
 	Approval      *domain.StepApproval
 }
 
 type Review struct {
+	CanEnableManual, CanRetryCreate                bool
+	DepositAvailable, DepositRequired              *int64
 	Payout                                         domain.Payout
 	Workflow                                       domain.Workflow
 	Manual                                         bool
@@ -84,6 +87,10 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 	if errors.Is(err, domain.ErrNotFound) {
 		if !p.Status.Final() {
 			r.Note = "Ожидается подготовка условий сделки."
+			r.CanEnableManual = !r.Manual && s.canSwitch(p, w)
+			if err = r.depositWait(ctx, store); err != nil {
+				return r, err
+			}
 		}
 		return r, nil
 	}
@@ -97,11 +104,16 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		r.Manual = true
 	}
 	busy := false
-	for _, action := range []string{"create", "complete", "sign_act", "pay", "cancel"} {
+	rejectedCreate := false
+	for _, action := range reviewActions {
 		step := StepView{Action: action, State: "waiting"}
 		op, e := store.Operation(ctx, id, action)
 		if e == nil {
 			step.State = string(op.State)
+			step.Diagnostic = stepDiagnostic(op)
+			if action == "create" && op.State == domain.OperationRejected && op.Evidence == "provider_rejection" && op.PayloadHash == w.TermsHash {
+				rejectedCreate = true
+			}
 			step.UpdatedAt = &op.UpdatedAt
 			if op.State == domain.OperationUncertain || op.State == domain.OperationInFlight {
 				busy = true
@@ -129,6 +141,18 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 	if s.Config.ProviderScope == nil || !s.Config.ProviderEnabled || w.Scope != *s.Config.ProviderScope || w.Phase == "legacy" {
 		r.Note = "Сделка недоступна для согласования в текущем окружении."
 		return r, nil
+	}
+	r.CanEnableManual = !r.Manual && !busy && s.canSwitch(p, w)
+	if rejectedCreate && !busy && w.TaskID == nil && w.Phase == "prepared" && w.ExternalID == id.String() && w.ObservedStatus == "" &&
+		p.Status == domain.StatusCreated && p.ExternalID == "" && p.SentAt == nil && p.CompletedAt == nil && p.ReconciliationRequired && p.Amount == w.Terms.Amount {
+		r.CanRetryCreate = true
+		r.Note = "Перед повтором проверим, нет ли сделки в Рокет Ворк. Новая попытка останется в ручном режиме."
+		return r, nil
+	}
+	if p.Status == domain.StatusCreated && w.TaskID == nil && !busy {
+		if err = r.depositWait(ctx, store); err != nil {
+			return r, err
+		}
 	}
 	action := "create"
 	if w.TaskID != nil {
@@ -160,7 +184,11 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 			return r, nil
 		}
 	} else if w.Terms.CreateOnlyUntil != 0 {
-		r.Note = "Создание доступно только по отдельному допуску. Повтор из карточки запрещён."
+		if s.Clock.Now().Unix() >= w.Terms.CreateOnlyUntil {
+			r.Note = "Срок допуска на создание истёк. Нужна ручная сверка."
+		} else if r.Note == "" {
+			r.Note = "Создание сделки разрешено. Ожидается результат от Рокет Ворк."
+		}
 		return r, nil
 	}
 	if !r.Manual {

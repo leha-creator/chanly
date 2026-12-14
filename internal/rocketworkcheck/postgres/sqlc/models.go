@@ -1102,6 +1102,7 @@ type RocketworkOperation struct {
 	CorrelationID pgtype.UUID
 	Evidence      string
 	UpdatedAt     pgtype.Timestamptz
+	Diagnostic    string
 }
 
 type RocketworkReturnEvidence struct {

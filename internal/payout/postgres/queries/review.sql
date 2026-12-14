@@ -19,3 +19,11 @@ SELECT r.payout_id FROM payout_review_mode r
 LEFT JOIN rocketwork_workflow w ON w.payout_id=r.payout_id
 WHERE r.payout_id=ANY(sqlc.arg(ids)::uuid[])
  AND (r.manual OR coalesce((w.terms->>'create_only_until')::bigint,0)<>0);
+
+-- name: EnableManualReview :execrows
+UPDATE payout_review_mode SET manual=true WHERE payout_id=$1 AND NOT manual;
+
+-- name: PayoutDepositWait :one
+SELECT coalesce((SELECT last_error FROM job
+WHERE dedupe_key=$1 AND status IN ('pending','running') AND kind='send_payout'
+AND last_error LIKE 'rocketwork deposit is insufficient: deposit %' LIMIT 1),'')::text;

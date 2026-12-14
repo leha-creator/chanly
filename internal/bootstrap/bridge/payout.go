@@ -61,7 +61,7 @@ func providerErr(err error) error {
 	case err == nil:
 		return nil
 	case errors.As(err, &rej):
-		return &domain.RejectedError{Code: domain.FailureCode(rej.Code), Message: rej.Message}
+		return &domain.RejectedError{Code: domain.FailureCode(rej.Code), Message: rej.Message, Diagnostic: rej.Diagnostic}
 	case errors.Is(err, rocketwork.ErrDisabled):
 		return domain.ErrProviderDisabled
 	case errors.Is(err, rocketwork.ErrNotFound):

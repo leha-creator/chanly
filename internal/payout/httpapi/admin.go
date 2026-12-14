@@ -63,9 +63,11 @@ func (h *Handlers) senior(ctx context.Context, op string) (context.Context, *htt
 // adminError — ошибки модуля для операций администратора.
 func adminError(err error) error {
 	switch {
+	case errors.Is(err, domain.ErrRetryDeposit):
+		return apperr.Conflict("insufficient deposit for payout and commission").WithDetail("reason", "insufficient_deposit").WithCause(err)
 	case errors.Is(err, domain.ErrPayoutNotRetryable):
 		return apperr.Conflict("payout is not retryable").WithDetail("reason", "not_retryable").WithCause(err)
-	case errors.Is(err, domain.ErrInvalidPayoutState):
+	case errors.Is(err, domain.ErrInvalidPayoutState), errors.Is(err, domain.ErrPlacementState):
 		return apperr.Conflict("payout state does not allow the operation").WithDetail("reason", "invalid_state").WithCause(err)
 	case errors.Is(err, domain.ErrSecondApproval):
 		return apperr.Conflict("second approval is required").WithDetail("reason", "second_approval").WithCause(err)

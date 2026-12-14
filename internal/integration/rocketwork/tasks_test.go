@@ -84,3 +84,14 @@ func TestCreateTaskInvalidPolicyStopsBeforeNetwork(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCreateTaskDiagnosticRedacted(t *testing.T) {
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 400, map[string]any{"errors": []string{"TABLE.COST invalid for user@example.org"}})
+	})
+	_, err := c.CreateTask(context.Background(), syntheticTerms("online"))
+	var rej *rocketwork.RejectedError
+	if !errors.As(err, &rej) || rej.Message != "HTTP 400" || rej.Diagnostic != "HTTP 400 TABLE.COST invalid for [redacted]" {
+		t.Fatal("unexpected refusal", err)
+	}
+}

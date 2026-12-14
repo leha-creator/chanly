@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/leha-creator/chanly/internal/platform/outbound"
 	"github.com/leha-creator/chanly/internal/platform/ratelimit"
@@ -14,6 +15,13 @@ import (
 // ErrUncertain means a write may have reached the provider. Only authoritative
 // reconciliation can resolve it; a retry must not repeat the write.
 var ErrUncertain = errors.New("rocketwork: write outcome uncertain")
+
+// Keep only redacted provider diagnostics, separate from Error() and job logs.
+type uncertainResponse struct{ diagnostic string }
+
+func (e uncertainResponse) Error() string              { return ErrUncertain.Error() }
+func (e uncertainResponse) Unwrap() error              { return ErrUncertain }
+func (e uncertainResponse) ProviderDiagnostic() string { return e.diagnostic }
 
 func (c *Client) write(ctx context.Context, op, method, path string, body, result any) error {
 	return c.writeWithTask(ctx, op, method, path, body, result, nil)
@@ -39,11 +47,25 @@ func (c *Client) writeWithTask(ctx context.Context, op, method, path string, bod
 	}
 	response, err := c.out.Do(ctx, outbound.Call{Operation: "RocketWork." + op, Method: method, URL: c.opts.BaseURL + path, Body: body, NoRetry: true, Sensitive: true, Redact: RedactFields, Header: http.Header{"Authorization": {"Bearer " + c.opts.Token}, "Accept": {"application/json"}, "Content-Type": {"application/json"}, "User-Agent": {"maxim-rocketwork/1"}}})
 	if err != nil {
+		detail := strings.ReplaceAll(c.providerDiagnostic(response.Body), "\x00", "")
 		c.log.WarnContext(ctx, "rocketwork write not confirmed", "operation", op, "status", response.Status,
-			"provider_diagnostic", c.providerDiagnostic(response.Body))
+			"provider_diagnostic", detail)
+		switch detail {
+		case "empty", "oversized", "unrecognized_format", "unclassified":
+			detail = ""
+		}
+		if response.Status > 0 {
+			detail = strings.TrimSpace(fmt.Sprintf("HTTP %d %s", response.Status, detail))
+		}
+		if chars := []rune(detail); len(chars) > 2000 {
+			detail = string(chars[:1999]) + "…"
+		}
 		switch response.Status {
 		case 400, 401, 403, 404, 422:
-			return &RejectedError{Code: FailureProviderError, Message: fmt.Sprintf("HTTP %d", response.Status)}
+			return &RejectedError{Diagnostic: detail, Code: FailureProviderError, Message: fmt.Sprintf("HTTP %d", response.Status)}
+		}
+		if detail != "" {
+			return uncertainResponse{detail}
 		}
 		return ErrUncertain
 	}

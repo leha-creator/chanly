@@ -87,7 +87,7 @@ func (q *Queries) GetRocketworkBinding(ctx context.Context, arg GetRocketworkBin
 }
 
 const getRocketworkOperation = `-- name: GetRocketworkOperation :one
-SELECT payout_id, action, state, payload_hash, correlation_id, evidence, updated_at FROM rocketwork_operation WHERE payout_id=$1 AND action=$2
+SELECT payout_id, action, state, payload_hash, correlation_id, evidence, updated_at, diagnostic FROM rocketwork_operation WHERE payout_id=$1 AND action=$2
 `
 
 type GetRocketworkOperationParams struct {
@@ -106,6 +106,7 @@ func (q *Queries) GetRocketworkOperation(ctx context.Context, arg GetRocketworkO
 		&i.CorrelationID,
 		&i.Evidence,
 		&i.UpdatedAt,
+		&i.Diagnostic,
 	)
 	return i, err
 }
@@ -164,7 +165,7 @@ SELECT w.payout_id,$2,'prepared',$3,$4,$5 FROM rocketwork_workflow w
 WHERE w.payout_id=$1 AND w.environment <> 'legacy'
 ON CONFLICT (payout_id,action) DO UPDATE SET updated_at=rocketwork_operation.updated_at
 WHERE rocketwork_operation.payload_hash=EXCLUDED.payload_hash
-RETURNING payout_id, action, state, payload_hash, correlation_id, evidence, updated_at
+RETURNING payout_id, action, state, payload_hash, correlation_id, evidence, updated_at, diagnostic
 `
 
 type PrepareRocketworkOperationParams struct {
@@ -192,6 +193,7 @@ func (q *Queries) PrepareRocketworkOperation(ctx context.Context, arg PrepareRoc
 		&i.CorrelationID,
 		&i.Evidence,
 		&i.UpdatedAt,
+		&i.Diagnostic,
 	)
 	return i, err
 }
@@ -252,14 +254,15 @@ func (q *Queries) PrepareRocketworkWorkflow(ctx context.Context, arg PrepareRock
 }
 
 const transitionRocketworkOperation = `-- name: TransitionRocketworkOperation :execrows
-UPDATE rocketwork_operation SET state=$1,evidence=$2,updated_at=$3
-WHERE payout_id=$4 AND action=$5 AND state=$6
-AND correlation_id=$7
+UPDATE rocketwork_operation SET state=$1,evidence=$2,diagnostic=$3,updated_at=$4
+WHERE payout_id=$5 AND action=$6 AND state=$7
+AND correlation_id=$8
 `
 
 type TransitionRocketworkOperationParams struct {
 	NextState     string
 	Evidence      string
+	Diagnostic    string
 	UpdatedAt     time.Time
 	PayoutID      uuid.UUID
 	Action        string
@@ -271,6 +274,7 @@ func (q *Queries) TransitionRocketworkOperation(ctx context.Context, arg Transit
 	result, err := q.db.Exec(ctx, transitionRocketworkOperation,
 		arg.NextState,
 		arg.Evidence,
+		arg.Diagnostic,
 		arg.UpdatedAt,
 		arg.PayoutID,
 		arg.Action,

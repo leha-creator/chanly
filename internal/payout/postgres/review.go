@@ -7,6 +7,21 @@ import (
 	"github.com/leha-creator/chanly/internal/payout/postgres/sqlc"
 )
 
+func (s *Store) EnableManualReview(ctx context.Context, id uuid.UUID) error {
+	n, err := s.q(ctx).EnableManualReview(ctx, id)
+	if err != nil {
+		return s.fail(ctx, "enable_manual_review", err)
+	}
+	if n != 1 {
+		return domain.ErrInvalidPayoutState
+	}
+	return nil
+}
+
+func (s *Store) DepositWait(ctx context.Context, key string) (string, error) {
+	return s.q(ctx).PayoutDepositWait(ctx, &key)
+}
+
 func (s *Store) ListManualReviews(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
 	return s.q(ctx).ListManualReviews(ctx, ids)
 }
