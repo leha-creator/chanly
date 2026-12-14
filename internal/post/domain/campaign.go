@@ -112,10 +112,11 @@ func (c *Campaign) Archive(now time.Time) bool {
 
 // CampaignInput — поля формы; nil — поле не передано (не меняется).
 type CampaignInput struct {
-	Name              *string
-	DateFrom, DateTo  *Date
-	TimeFrom, TimeTo  *TimeOfDay
-	ExtraRequirements *string
+	ClearDates, ClearTime bool
+	Name                  *string
+	DateFrom, DateTo      *Date
+	TimeFrom, TimeTo      *TimeOfDay
+	ExtraRequirements     *string
 }
 
 // NewCampaign создаёт кампанию в draft (R-17). Обязательно только название.
@@ -133,7 +134,7 @@ func NewCampaign(id, orgID, userID uuid.UUID, in CampaignInput, now time.Time) (
 // Update меняет переданные поля (R-17) и возвращает имена изменённых полей.
 // Период и требования вне draft — ErrNotDraft; название меняется всегда.
 func (c *Campaign) Update(in CampaignInput, now time.Time) ([]string, error) {
-	if c.Status != CampaignDraft && (in.DateFrom != nil || in.DateTo != nil || in.TimeFrom != nil ||
+	if c.Status != CampaignDraft && (in.ClearDates || in.ClearTime || in.DateFrom != nil || in.DateTo != nil || in.TimeFrom != nil ||
 		in.TimeTo != nil || in.ExtraRequirements != nil) {
 		return nil, ErrNotDraft
 	}
@@ -174,6 +175,14 @@ func (c *Campaign) apply(in CampaignInput, now time.Time) ([]string, error) {
 			c.ExtraRequirements = &v
 			changed = append(changed, "extra_requirements")
 		}
+	}
+	if in.ClearDates && (c.DateFrom != nil || c.DateTo != nil) {
+		c.DateFrom, c.DateTo = nil, nil
+		changed = append(changed, "date_from", "date_to")
+	}
+	if in.ClearTime && (c.TimeFrom != nil || c.TimeTo != nil) {
+		c.TimeFrom, c.TimeTo = nil, nil
+		changed = append(changed, "time_from", "time_to")
 	}
 	datesChanged := false
 	if in.DateFrom != nil && (c.DateFrom == nil || !c.DateFrom.Equal(*in.DateFrom)) {

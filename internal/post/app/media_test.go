@@ -53,6 +53,9 @@ func TestUploadJPEG(t *testing.T) {
 	if err != nil || len(list.Items) != 1 {
 		t.Fatalf("list: %+v %v", list, err)
 	}
+	if !strings.Contains(list.Items[0].OriginalURL, url.PathEscape(f.StorageKey)) {
+		t.Fatal("original URL must still point to the uploaded file after preview build")
+	}
 	if strings.Contains(list.Items[0].PreviewURL, url.PathEscape(f.StorageKey)) || !strings.Contains(list.Items[0].PreviewURL, "derivative") {
 		t.Fatalf("preview url after build: %s", list.Items[0].PreviewURL)
 	}

@@ -13,7 +13,7 @@ func toMediaFile(v app.MediaView) apigen.MediaFile {
 	f := v.File
 	return apigen.MediaFile{
 		Id: f.ID, OriginalName: f.OriginalName, Mime: apigen.MediaFileMime(f.Mime), SizeBytes: f.SizeBytes,
-		Width: f.Width, Height: f.Height, PreviewUrl: v.PreviewURL, CreatedAt: f.CreatedAt,
+		Width: f.Width, Height: f.Height, PreviewUrl: v.PreviewURL, OriginalUrl: &v.OriginalURL, CreatedAt: f.CreatedAt,
 	}
 }
 
@@ -50,7 +50,7 @@ func toCampaign(c domain.Campaign) apigen.Campaign {
 
 // fromCampaignInput переводит форму кампании; время суток уже проверено схемой.
 func fromCampaignInput(in apigen.CampaignInput) (domain.CampaignInput, error) {
-	out := domain.CampaignInput{Name: in.Name, DateFrom: fromDate(in.DateFrom), DateTo: fromDate(in.DateTo),
+	out := domain.CampaignInput{ClearDates: in.ClearDates != nil && *in.ClearDates, ClearTime: in.ClearTime != nil && *in.ClearTime, Name: in.Name, DateFrom: fromDate(in.DateFrom), DateTo: fromDate(in.DateTo),
 		ExtraRequirements: in.ExtraRequirements}
 	for _, f := range []struct {
 		field string

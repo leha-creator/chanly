@@ -143,7 +143,7 @@ func (p *Placement) ReturnToCreated(actor ActorType, reason string, versionID uu
 	p.PostVersionID = versionID
 	p.PublishAt, p.RemoveAt, p.AcceptDeadlineAt, p.ScheduleDeadlineAt = nil, nil, nil, nil
 	change.CancelJobs = []string{TimerKey(p.ID, TimerAccept), TimerKey(p.ID, TimerSchedule), PublishKey(p.ID), RemoveKey(p.ID), ReminderKey(p.ID)}
-	change.Jobs = []Job{TimerJob(p.ID, TimerWindow, WindowDeadline(p.Window(), t), StatusCreated)}
+	change.Jobs = windowJobs(p.ID, p.Window(), t)
 	change.Notices = []NoticeTo{{Template: NoticeReturned, Role: ActorBlogger}}
 	return change, nil
 }

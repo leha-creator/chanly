@@ -100,16 +100,17 @@ func TestCheckoutRejects(t *testing.T) {
 	e := newEnv(t)
 	_, _, ch := e.blogger("Канал", 1_000_000)
 
-	// Нет дат кампании.
-	name := "Без дат"
-	bare, err := e.post.CreateCampaign(e.ctx(), e.adv, e.advUser, postdomain.CampaignInput{Name: &name})
+	// Указана только одна граница периода.
+	start := postdomain.NewDate(2026, 10, 20)
+	name := "Без даты окончания"
+	bare, err := e.post.CreateCampaign(e.ctx(), e.adv, e.advUser, postdomain.CampaignInput{Name: &name, DateFrom: &start})
 	if err != nil {
 		t.Fatal(err)
 	}
 	e.addToCart(ch)
 	_, err = e.svc.Checkout(e.ctx(), e.adv, e.advUser, bare.ID, "")
 	wantReason(t, err, apperr.CodeCampaignIncomplete, "")
-	if ae, _ := apperr.As(err); len(ae.Details["missing_fields"].([]string)) != 4 {
+	if ae, _ := apperr.As(err); len(ae.Details["missing_fields"].([]string)) != 1 {
 		t.Fatalf("missing fields %v", ae.Details)
 	}
 
@@ -247,5 +248,23 @@ func TestListOrders(t *testing.T) {
 	}
 	if _, err := e.svc.ListOrders(context.Background(), e.adv, nil, "garbage!", 10); !apperr.Is(err, apperr.CodeValidationFailed) {
 		t.Fatalf("broken cursor: %v", err)
+	}
+}
+
+func TestCheckoutASAP(t *testing.T) {
+	e := newEnv(t)
+	_, _, ch := e.blogger("Канал", 1_000_000)
+	e.addToCart(ch)
+	id := e.campaign("Как можно скорее")
+	if _, err := e.post.UpdateCampaign(e.ctx(), e.adv, e.advUser, id, postdomain.CampaignInput{ClearDates: true, ClearTime: true}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := e.svc.Checkout(e.ctx(), e.adv, e.advUser, id, "asap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := e.getOrder(o.ID).Placements[0].Placement
+	if p.WindowEnd.Year() != 9999 || p.TimeFrom != 0 || p.TimeTo != 24*60 {
+		t.Fatalf("window %+v", p.Window())
 	}
 }

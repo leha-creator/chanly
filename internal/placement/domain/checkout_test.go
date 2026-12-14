@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -112,4 +113,18 @@ func TestNewPlacement(t *testing.T) {
 // amounts — суммы размещения для сравнения в тестах.
 func (p Placement) amounts() [3]money.Kopecks {
 	return [3]money.Kopecks{p.BloggerAmount, p.FeeAmount, p.TotalAmount}
+}
+
+func TestCampaignASAP(t *testing.T) {
+	now := mskTime(2026, 10, 20, 23, 59)
+	c := CampaignSnapshot{Status: CampaignDraft}
+	w, err := CheckCampaign(c, now, DefaultTiming)
+	if err != nil || !w.Contains(now.Add(59*time.Second)) || !w.Contains(now.AddDate(1, 0, 0)) || !w.Contains(now.Add(time.Minute)) {
+		t.Fatalf("window %+v: %v", w, err)
+	}
+	c.TimeFrom, c.TimeTo = readyCampaign().TimeFrom, readyCampaign().TimeTo
+	w, err = CheckCampaign(c, now, DefaultTiming)
+	if err != nil || w.Contains(now) || !w.Contains(mskTime(2027, 10, 20, 15, 0)) {
+		t.Fatalf("time only %+v: %v", w, err)
+	}
 }

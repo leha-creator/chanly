@@ -45,8 +45,8 @@ func TestCheckoutIncompleteDetails(t *testing.T) {
 
 	er := errorOf(t, e.do(c, http.MethodPost, "/campaigns/"+camp.ID+"/checkout", nil, ""), http.StatusConflict, "campaign_incomplete", "")
 	missing, ok := er.Error.Details["missing_fields"].([]any)
-	if !ok || len(missing) == 0 {
-		t.Fatalf("missing_fields = %v, want non-empty array", er.Error.Details["missing_fields"])
+	if !ok || len(missing) != 0 {
+		t.Fatalf("missing_fields = %v, want empty array for ASAP", er.Error.Details["missing_fields"])
 	}
 	problems, ok := er.Error.Details["post_problems"].([]any)
 	if !ok || len(problems) == 0 {

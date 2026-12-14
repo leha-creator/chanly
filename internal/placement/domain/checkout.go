@@ -31,12 +31,19 @@ type CampaignSnapshot struct {
 	OrderID           *uuid.UUID
 }
 
-// CheckCampaign — кампания готова к оплате (R-6, A-39): draft, заданы даты и время, период
-// не в прошлом по Москве (D-20), до конца окна больше WindowGuard. Возвращает окно размещения.
-// Не draft — ErrCampaignNotDraft; не хватает полей — IncompleteError.
+// CheckCampaign разрешает независимые пустые пары дат и времени.
+// Для снимка с обязательными границами год 9999 обозначает открытый конец.
 func CheckCampaign(c CampaignSnapshot, now time.Time, t Timing) (Window, error) {
 	if c.Status != CampaignDraft {
 		return Window{}, ErrCampaignNotDraft
+	}
+	if c.DateFrom == nil && c.DateTo == nil {
+		today, end := TodayMSK(now), time.Date(9999, 12, 30, 0, 0, 0, 0, time.UTC)
+		c.DateFrom, c.DateTo = &today, &end
+	}
+	if c.TimeFrom == nil && c.TimeTo == nil {
+		start, end := TimeOfDay(0), TimeOfDay(24*60)
+		c.TimeFrom, c.TimeTo = &start, &end
 	}
 	var missing []string
 	if c.DateFrom == nil {
@@ -106,7 +113,7 @@ func NewPlacement(id, orderID uuid.UUID, offer ChannelOffer, price FormatPrice, 
 		return Placement{}, StateChange{}, err
 	}
 	change.UserID = &userID
-	change.Jobs = []Job{TimerJob(id, TimerWindow, WindowDeadline(w, t), StatusCreated)}
+	change.Jobs = windowJobs(id, w, t)
 	return p, change, nil
 }
 

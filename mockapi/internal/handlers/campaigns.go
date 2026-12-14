@@ -44,7 +44,8 @@ const (
 // applyCampaignInput переносит поля в кампанию и проверяет период (A-39).
 // Отказ — 422 с details.reason; кампания при отказе не меняется.
 func (h *Handlers) applyCampaignInput(ctx context.Context, tx *store.Tx, c *store.Campaign, in *api.CampaignInput) error {
-	periodChanged := in.DateFrom != nil || in.DateTo != nil || in.TimeFrom != nil || in.TimeTo != nil
+	clearDates, clearTime := in.ClearDates != nil && *in.ClearDates, in.ClearTime != nil && *in.ClearTime
+	periodChanged := clearDates || clearTime || in.DateFrom != nil || in.DateTo != nil || in.TimeFrom != nil || in.TimeTo != nil
 	if periodChanged && c.Status != "draft" {
 		return store.Conflict("conflict", "campaign period can be changed only in draft", map[string]any{"status": c.Status})
 	}
@@ -57,6 +58,12 @@ func (h *Handlers) applyCampaignInput(ctx context.Context, tx *store.Tx, c *stor
 	}
 	if in.ExtraRequirements != nil {
 		next.ExtraRequirements = in.ExtraRequirements
+	}
+	if clearDates {
+		next.DateFrom, next.DateTo = nil, nil
+	}
+	if clearTime {
+		next.TimeFrom, next.TimeTo = nil, nil
 	}
 	if in.DateFrom != nil {
 		next.DateFrom = &in.DateFrom.Time

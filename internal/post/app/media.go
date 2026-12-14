@@ -21,7 +21,8 @@ import (
 type MediaView struct {
 	File domain.MediaFile
 	// PreviewURL — подписанная ссылка на превью; пока оно строится — на оригинал (R-6).
-	PreviewURL string
+	PreviewURL  string
+	OriginalURL string
 }
 
 // MediaPage — страница медиатеки; NextCursor пуст на последней странице.
@@ -202,7 +203,14 @@ func (s *Service) mediaViews(ctx context.Context, files []domain.MediaFile) ([]M
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, MediaView{File: f, PreviewURL: u})
+		original := u
+		if key != f.StorageKey {
+			original, err = s.Storage.PresignGet(ctx, f.StorageKey, s.Config.URLTTL)
+			if err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, MediaView{File: f, PreviewURL: u, OriginalURL: original})
 	}
 	return out, nil
 }

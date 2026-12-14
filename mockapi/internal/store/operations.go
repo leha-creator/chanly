@@ -50,10 +50,10 @@ func (tx *Tx) Checkout(org *Organization, userID uuid.UUID, c *Campaign) (*Order
 		return nil, Conflict("conflict", "campaign is already ordered", map[string]any{"status": c.Status})
 	}
 	missing := []string{} // в ответе — [], а не null
-	if c.DateFrom == nil || c.DateTo == nil {
+	if (c.DateFrom == nil) != (c.DateTo == nil) {
 		missing = append(missing, "date_from", "date_to")
 	}
-	if c.TimeFrom == nil || c.TimeTo == nil {
+	if (c.TimeFrom == nil) != (c.TimeTo == nil) {
 		missing = append(missing, "time_from", "time_to")
 	}
 	body, problems := CheckDraft(c.Post)
@@ -65,7 +65,15 @@ func (tx *Tx) Checkout(org *Organization, userID uuid.UUID, c *Campaign) (*Order
 		return nil, Conflict("campaign_incomplete", "campaign is not ready for payment",
 			map[string]any{"missing_fields": missing, "post_problems": problems})
 	}
-	windowStart, windowEnd := WindowFor(*c.DateFrom, *c.DateTo)
+	start, end := tx.Now.In(MSK), time.Date(9999, 12, 30, 0, 0, 0, 0, MSK)
+	if c.DateFrom != nil {
+		start, end = *c.DateFrom, *c.DateTo
+	}
+	from, to := "00:00", "24:00"
+	if c.TimeFrom != nil {
+		from, to = *c.TimeFrom, *c.TimeTo
+	}
+	windowStart, windowEnd := WindowFor(start, end)
 	if !windowEnd.After(tx.Now.Add(time.Hour)) {
 		return nil, Conflict("campaign_incomplete", "campaign date range is in the past",
 			map[string]any{"missing_fields": []string{"date_to"}, "post_problems": []Problem{}})
@@ -110,7 +118,7 @@ func (tx *Tx) Checkout(org *Organization, userID uuid.UUID, c *Campaign) (*Order
 		p := &Placement{
 			ID: NewID(), OrderID: o.ID, ChannelID: l.Channel.ID, BloggerOrgID: *l.Channel.OrgID,
 			FormatID: f.ID, TopHours: f.TopHours, DurationHours: f.DurationHours,
-			WindowStart: windowStart, WindowEnd: windowEnd, TimeFrom: *c.TimeFrom, TimeTo: *c.TimeTo,
+			WindowStart: windowStart, WindowEnd: windowEnd, TimeFrom: from, TimeTo: to,
 			PostVersionID: v.ID, FeeRateBP: FeeRateBP, BloggerAmount: price, FeeAmount: fee, TotalAmount: ptotal,
 			CreatedAt: tx.Now,
 		}

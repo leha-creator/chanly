@@ -128,3 +128,15 @@ func TestTimeOfDay(t *testing.T) {
 		t.Fatal("25:00 accepted")
 	}
 }
+
+func TestClearCampaignPeriod(t *testing.T) {
+	today := domain.TodayMSK(time.Now())
+	start, end := domain.TimeOfDay(540), domain.TimeOfDay(1080)
+	c := domain.Campaign{Status: domain.CampaignDraft, DateFrom: &today, DateTo: &today, TimeFrom: &start, TimeTo: &end}
+	if _, err := c.Update(domain.CampaignInput{ClearDates: true}, time.Now()); err != nil || c.DateFrom != nil || c.DateTo != nil || c.TimeFrom == nil {
+		t.Fatalf("dates: %+v %v", c, err)
+	}
+	if _, err := c.Update(domain.CampaignInput{ClearTime: true}, time.Now()); err != nil || c.TimeFrom != nil || c.TimeTo != nil {
+		t.Fatalf("time: %+v %v", c, err)
+	}
+}

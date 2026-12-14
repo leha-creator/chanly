@@ -195,3 +195,10 @@ func (p *Placement) AcceptReminder(now time.Time) (NoticeTo, bool) {
 	key := ReminderKey(p.ID) + ":" + strconv.FormatInt(p.AcceptDeadlineAt.Unix(), 10)
 	return NoticeTo{Template: NoticeAcceptReminder, Role: ActorBlogger, Key: key}, true
 }
+
+func windowJobs(id uuid.UUID, w Window, t Timing) []Job {
+	if w.End.Year() == 9999 {
+		return nil
+	}
+	return []Job{TimerJob(id, TimerWindow, WindowDeadline(w, t), StatusCreated)}
+}
