@@ -94,7 +94,8 @@ func (c *Client) read(ctx context.Context, op, path string, query url.Values, re
 		Redact: RedactFields, Sensitive: true,
 	})
 	if err != nil {
-		c.log.WarnContext(ctx, "rocketwork read failed", logx.KeyOp, "RocketWork."+op, "status", resp.Status)
+		c.log.WarnContext(ctx, "rocketwork read failed", logx.KeyOp, "RocketWork."+op, "status", resp.Status,
+			"provider_diagnostic", providerDiagnostic(resp.Body))
 		if _, ok := job.RetryAfter(err); ok {
 			return err
 		}

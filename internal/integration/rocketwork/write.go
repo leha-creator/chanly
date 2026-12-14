@@ -39,7 +39,8 @@ func (c *Client) writeWithTask(ctx context.Context, op, method, path string, bod
 	}
 	response, err := c.out.Do(ctx, outbound.Call{Operation: "RocketWork." + op, Method: method, URL: c.opts.BaseURL + path, Body: body, NoRetry: true, Sensitive: true, Redact: RedactFields, Header: http.Header{"Authorization": {"Bearer " + c.opts.Token}, "Accept": {"application/json"}, "Content-Type": {"application/json"}, "User-Agent": {"maxim-rocketwork/1"}}})
 	if err != nil {
-		c.log.WarnContext(ctx, "rocketwork write not confirmed", "operation", op, "status", response.Status)
+		c.log.WarnContext(ctx, "rocketwork write not confirmed", "operation", op, "status", response.Status,
+			"provider_diagnostic", providerDiagnostic(response.Body))
 		switch response.Status {
 		case 400, 401, 403, 404, 422:
 			return &RejectedError{Code: FailureProviderError, Message: fmt.Sprintf("HTTP %d", response.Status)}
