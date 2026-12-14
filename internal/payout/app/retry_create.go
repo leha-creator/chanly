@@ -30,7 +30,7 @@ func (s *Service) RetryRejectedCreate(ctx context.Context, id, admin uuid.UUID, 
 		return next, err
 	}
 	if w.Scope != *s.Config.ProviderScope || w.ExternalID != id.String() || w.Phase != "prepared" ||
-		w.TaskID != nil || w.Terms.Amount != amount || w.Terms.CreateOnlyUntil != 0 {
+		w.TaskID != nil || w.Terms.Amount != amount {
 		return next, domain.ErrPayoutNotRetryable
 	}
 	op, err := store.Operation(ctx, id, "create")

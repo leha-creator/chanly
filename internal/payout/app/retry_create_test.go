@@ -108,3 +108,40 @@ func TestWorkflowCreateOnlyDeadline(t *testing.T) {
 		t.Fatalf("expired request dispatched: %v", err)
 	}
 }
+
+func TestWorkflowRetryRejectedCreateOnlyAgain(t *testing.T) {
+	ctx := context.Background()
+	e, provider, p := workflowEnv(t)
+	provider.rejectCreate = true
+	for i := 1; i <= 2; i++ {
+		if err := e.svc.Send(ctx, p.ID, 1); !isPostponed(err) {
+			t.Fatal(err)
+		}
+		if err := e.svc.PollPayout(ctx, p.ID); i == 2 && err != nil {
+			t.Fatal(err)
+		}
+		if provider.creates != i {
+			t.Fatal("automatic replay after rejection")
+		}
+		next, err := e.svc.RetryRejectedCreate(ctx, p.ID, e.admin, "explicit review", p.Amount, 200)
+		if err != nil || next.Attempt != i+1 {
+			t.Fatalf("retry %d: %v", i, err)
+		}
+		if _, err = e.svc.RetryRejectedCreate(ctx, next.ID, e.admin, "not rejected", p.Amount, 200); err == nil {
+			t.Fatal("replacement before rejection")
+		}
+		p = next
+	}
+	provider.rejectCreate = false
+	if err := e.svc.Send(ctx, p.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	provider.task.Status = "completed"
+	if err := e.svc.ApplyPayout(ctx, "77"); err != nil {
+		t.Fatal(err)
+	}
+	w, err := e.svc.Store.(domain.WorkflowStore).Workflow(ctx, p.ID, false)
+	if err != nil || w.Terms.MaxCommission != 100 || w.Terms.CreateOnlyUntil == 0 || provider.creates != 3 || len(provider.actions) != 0 {
+		t.Fatalf("unexpected follow-up or changed limits: %v", err)
+	}
+}
