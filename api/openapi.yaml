@@ -3342,8 +3342,7 @@ paths:
       operationId: getAdminPayoutSummary
       summary: Сводка выплат и депозита Рокет Ворк
       description: |
-        Роль: senior. Числа журнала проводок и таблицы выплат; остаток депозита по данным Рокет Ворк
-        и расхождение — в сверке (`maxim admin money reconcile`, задание `check_rocketwork_deposit`).
+        Роль: senior. Остаток из API и дефицит по нему отсутствуют, если запрос к Рокет Ворк не удался.
       responses:
         '200':
           description: Сводка
@@ -7611,6 +7610,19 @@ components:
           type: array
           description: Только состояния, в которых есть выплаты
           items: { $ref: '#/components/schemas/AdminPayoutStatusTotal' }
+        deposit_api_amount:
+          type: integer
+          format: int64
+          description: Остаток из API Рокет Ворк в копейках
+        deposit_checked_at:
+          type: string
+          format: date-time
+          description: Время получения остатка из API
+        deposit_api_shortage:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Дефицит в копейках по обязательствам Рокет Ворк с учётом фактического остатка
         deposit_ledger_amount:
           allOf: [{ $ref: '#/components/schemas/SignedMoney' }]
           description: Остаток депозита Рокет Ворк по журналу проводок

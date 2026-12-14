@@ -371,6 +371,26 @@ func TestCreateWarnsNearNPDLimit(t *testing.T) {
 	}
 }
 
+func TestAdminSummaryDeposit(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	e.accepted(e.blogger(accountdomain.SelfEmployed), 500_000)
+	for _, amount := range []int64{0, 250_000, 600_000} {
+		if err := e.rw.SetDeposit(amount); err != nil {
+			t.Fatal(err)
+		}
+		r, err := e.svc.AdminSummary(ctx)
+		if err != nil || r.DepositAPI == nil || *r.DepositAPI != amount || r.DepositCheckedAt == nil || r.DepositAPIShortage == nil || *r.DepositAPIShortage != max(500_000-amount, 0) || r.DepositLedger != 0 {
+			t.Fatalf("summary %+v: %v", r, err)
+		}
+	}
+	e.rw.FailNext("GetDepositBalance", rocketwork.ErrDisabled)
+	r, err := e.svc.AdminSummary(ctx)
+	if err != nil || r.DepositAPI != nil || r.DepositCheckedAt != nil || r.DepositAPIShortage != nil || r.Payable != 500_000 {
+		t.Fatalf("unavailable %+v: %v", r, err)
+	}
+}
+
 func TestCheckDeposit(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
