@@ -44,6 +44,7 @@ func runAdminPayout(ctx context.Context, cfg Config, log *slog.Logger, args []st
 	}
 	fs := flag.NewFlagSet("admin payout "+cmd, flag.ContinueOnError)
 	fs.SetOutput(out)
+	taskID := fs.Int64("task-id", 0, "existing Rocket Work task")
 	amount := fs.Int64("amount-kopecks", 0, "expected payout amount")
 	fee := fs.Int64("max-commission-kopecks", -1, "commission ceiling")
 	f := struct {
@@ -73,6 +74,8 @@ func runAdminPayout(ctx context.Context, cfg Config, log *slog.Logger, args []st
 		ok = *f.limit > 0
 	case "retry":
 		ok = need(f.payout, f.reason, f.email)
+	case "link-created":
+		ok = need(f.payout, f.reason, f.email) && *taskID > 0
 	case "retry-create-only":
 		ok = need(f.payout, f.reason, f.email) && *amount > 0 && *fee >= 0
 	case "mark-paid":
@@ -158,6 +161,11 @@ func runAdminPayout(ctx context.Context, cfg Config, log *slog.Logger, args []st
 			return err
 		}
 		fmt.Fprintf(out, "payout %s attempt %d queued for create only\n", next.ID, next.Attempt)
+	case "link-created":
+		if err := m.payout.LinkCreatedTask(ctx, id, *taskID, admin, *f.reason); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "payout %s linked to task %d, held for reconciliation\n", id, *taskID)
 	case "retry":
 		next, err := m.payout.Retry(ctx, id, admin, *f.reason)
 		if err != nil {

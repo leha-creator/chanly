@@ -9,7 +9,7 @@ import (
 	"github.com/leha-creator/chanly/internal/payout/domain"
 )
 
-func TestWorkflowRejectedCreateOnly(t *testing.T) {
+func rejectedAct(t *testing.T) (*env, *taskProvider, domain.Payout) {
 	ctx := context.Background()
 	e, provider, p := workflowEnv(t)
 	provider.rejectCreate = true
@@ -24,6 +24,86 @@ func TestWorkflowRejectedCreateOnly(t *testing.T) {
 	if err := e.svc.Send(ctx, p.ID, 1); !isPostponed(err) {
 		t.Fatal(err)
 	}
+	return e, provider, p
+}
+
+func TestWorkflowLinkCreatedTask(t *testing.T) {
+	ctx := context.Background()
+	e, provider, p := rejectedAct(t)
+	link := func(id domain.Payout) error { return e.svc.LinkCreatedTask(ctx, id.ID, 77, e.admin, "verified task") }
+	if err := link(p); !errors.Is(err, domain.ErrPayoutNotRetryable) {
+		t.Fatal(err)
+	}
+	next, err := e.svc.RetryRejectedCreate(ctx, p.ID, e.admin, "review", p.Amount, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.svc.Send(ctx, next.ID, 1); !isPostponed(err) {
+		t.Fatal(err)
+	}
+	store := e.svc.Store.(domain.WorkflowStore)
+	w, err := store.Workflow(ctx, next.ID, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := store.ExecutorBinding(ctx, w.Scope, next.BloggerOrganizationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := w.Terms
+	off, on := false, true
+	fee := a.MaxCommission
+	task := domain.ProviderTask{ID: 77, ExternalID: w.ExternalID, Type: "OneTime", Status: "inwork", Amount: a.Amount,
+		ExecutorID: b.ExecutorID, ExecutorINN: b.LookupValue, EmploymentKind: a.EmploymentKind, ActRequired: &a.ActRequired, TaxRetention: &a.TaxRetention,
+		SignatureForm: "manual", DocumentNumber: a.DocumentNumber, DocumentDate: a.DocumentDate, PeriodFrom: a.PeriodFrom, PeriodTo: a.PeriodTo,
+		Autosignable: &off, Autopayable: &off, Commission: &fee}
+	for _, change := range []func(*domain.ProviderTask){
+		func(v *domain.ProviderTask) { v.DocumentNumber = "" }, func(v *domain.ProviderTask) { v.DocumentDate = "2001-01-01" },
+		func(v *domain.ProviderTask) { v.PeriodTo = "" }, func(v *domain.ProviderTask) { v.ExternalID = p.ID.String() },
+		func(v *domain.ProviderTask) { v.ID++ }, func(v *domain.ProviderTask) { v.Amount++ }, func(v *domain.ProviderTask) { v.ExecutorINN = "wrong" },
+		func(v *domain.ProviderTask) { v.Autosignable = &on }, func(v *domain.ProviderTask) { v.Autopayable = nil },
+		func(v *domain.ProviderTask) { v.HasSettlementActivity = true }, func(v *domain.ProviderTask) { f := fee + 1; v.Commission = &f },
+	} {
+		provider.task = task
+		change(&provider.task)
+		if err = link(next); !errors.Is(err, domain.ErrInvalidPayout) {
+			t.Fatalf("incorrect task accepted: %v", err)
+		}
+	}
+	provider.task = task
+	e.clk.Advance(2 * time.Hour)
+	if err = link(next); err != nil {
+		t.Fatal(err)
+	}
+	if err = link(next); !errors.Is(err, domain.ErrPayoutNotRetryable) {
+		t.Fatal(err)
+	}
+	if got := e.payout(next.ID); got.Status != domain.StatusSent || got.ExternalID != "77" || !got.ReconciliationRequired {
+		t.Fatal("missing hold")
+	}
+	w, err = store.Workflow(ctx, next.ID, false)
+	if err != nil || w.TaskID == nil || *w.TaskID != 77 || w.Phase != "reconcile" || w.ObservedStatus != "inwork" || w.Terms.SignatureForm != "online" {
+		t.Fatal("invalid workflow", err)
+	}
+	op, err := store.Operation(ctx, next.ID, "create")
+	if err != nil || op.State != domain.OperationRejected {
+		t.Fatal("lost rejection", err)
+	}
+	provider.task.Status = "completed"
+	if err = e.svc.ApplyPayout(ctx, "77"); err != nil {
+		t.Fatal(err)
+	}
+	if err = e.svc.PollPayout(ctx, next.ID); err != nil {
+		t.Fatal(err)
+	}
+	if provider.creates != 2 || len(provider.actions) != 0 {
+		t.Fatal("unexpected provider write")
+	}
+}
+
+func TestWorkflowRejectedCreateOnly(t *testing.T) {
+	ctx := context.Background()
+	e, provider, p := rejectedAct(t)
 	retry := func() (domain.Payout, error) {
 		return e.svc.RetryRejectedCreate(ctx, p.ID, e.admin, "inspect rejection", p.Amount, 100)
 	}

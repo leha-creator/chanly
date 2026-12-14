@@ -23,6 +23,10 @@ func parseProviderTaskID(raw string) (int64, error) {
 }
 func providerTask(t rocketwork.TaskSnapshot) domain.ProviderTask {
 	r := domain.ProviderTask{ID: t.ID, ExternalID: t.ExternalID, Type: t.Type, Status: t.Status, EmploymentKind: t.EmploymentKind, ExecutorID: t.ExecutorID, ExecutorINN: t.ExecutorINN, Amount: money.Kopecks(t.AmountKopecks), TaxRetention: t.TaxRetention, ActRequired: t.ActRequired, ReceiptURL: t.ReceiptURL, SignatureForm: t.SignatureForm, CustomerSigned: t.CustomerSigned, ExecutorSigned: t.ExecutorSigned}
+	r.DocumentNumber, r.DocumentDate = t.DocumentNumber, t.DocumentDate
+	r.PeriodFrom, r.PeriodTo = t.PeriodFrom, t.PeriodTo
+	r.Autosignable, r.Autopayable, r.Autocomplete = t.Autosignable, t.Autopayable, t.Autocomplete
+	r.HasSettlementActivity = t.HasSettlementActivity
 	if t.CommissionKopecks != nil {
 		v := money.Kopecks(*t.CommissionKopecks)
 		r.Commission = &v

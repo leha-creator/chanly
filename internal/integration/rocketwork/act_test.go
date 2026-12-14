@@ -57,8 +57,19 @@ func TestConfiguredActWireMatchesProviderExample(t *testing.T) {
 		}
 		vars := body["metadata"].(map[string]any)["task_variables"].(map[string]any)
 		rows := vars["table"].([]any)
-		if vars["id_ispolnitelya"] != "org-synthetic" || vars["data_akcepta"] != "2026-10-24" || len(rows) != 3 || rows[0].(map[string]any)["stoimost_uslug"] != "7500.00" {
+		if vars["id_ispolnitelya"] != "org-synthetic" || vars["data_akcepta"] != "2026-10-24" || len(rows) != 3 {
 			t.Error("act variables or money changed")
+		}
+		for _, row := range rows {
+			fields := row.(map[string]any)
+			if len(fields) != 4 || fields["nomer_zakaza"] == nil || fields["kanal_max_ssylka_na_pub"] == nil ||
+				fields["format"] == nil || fields["data_i_srok_razmeshcheniya"] == nil {
+				t.Error("unexpected СМЗ table columns")
+			}
+		}
+		service := body["services"].([]any)[0].(map[string]any)
+		if service["unit_price_cents"] != json.Number("2650000") || service["total_price_cents"] != json.Number("2650000") {
+			t.Error("lost service amount")
 		}
 		if body["autopayable"] != false || body["autosignable"] != false || body["autocomplete"] != false {
 			t.Error("act payload bypassed the durable workflow")
@@ -69,6 +80,48 @@ func TestConfiguredActWireMatchesProviderExample(t *testing.T) {
 	})
 	if _, err := client.CreateTask(context.Background(), terms); err != nil {
 		t.Fatal(err)
+	}
+	if terms.Variables.Table[0].Cost != "7500.00" || terms.Validate() != nil {
+		t.Fatal("wire conversion mutated the approved act")
+	}
+}
+
+func TestManualActSnapshot(t *testing.T) {
+	client, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, 200, map[string]any{"task": map[string]any{
+			"id": 7, "type": "OneTime", "status": "inwork", "amount_gross": "500.0", "commission": "12.5",
+			"signature_form": "manual", "document_number": "CH-example", "document_date": "2026-12-14T03:00:00+03:00",
+			"period_from": "2026-12-12", "period_to": "2026-12-13", "autosignable": false, "autopayable": false,
+		}})
+	})
+	task, err := client.GetTask(context.Background(), 7)
+	if err != nil || task.SignatureForm != "manual" || task.DocumentNumber != "CH-example" || task.DocumentDate != "2026-12-14" ||
+		task.PeriodFrom != "2026-12-12" || task.PeriodTo != "2026-12-13" || task.HasSettlementActivity ||
+		task.Autosignable == nil || *task.Autosignable || task.Autopayable == nil || *task.Autopayable ||
+		task.CommissionKopecks == nil || *task.CommissionKopecks != 1250 {
+		t.Fatal("unexpected manual task", err)
+	}
+}
+
+func TestOtherActTemplatesKeepCost(t *testing.T) {
+	for _, name := range []string{"Акт ИП", "Акт ИП на НПД", "Другой шаблон"} {
+		terms := configuredActTerms()
+		terms.DocumentName = name
+		if name != "Другой шаблон" {
+			terms.EmploymentKind = "entrepreneur"
+		}
+		wire, err := terms.CreateWire()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var body struct {
+			Metadata struct {
+				Variables rocketwork.ActVariables `json:"task_variables"`
+			} `json:"metadata"`
+		}
+		if err := json.Unmarshal(wire, &body); err != nil || len(body.Metadata.Variables.Table) != 3 || body.Metadata.Variables.Table[0].Cost != "7500.00" {
+			t.Fatalf("changed table for %s: %v", name, err)
+		}
 	}
 }
 

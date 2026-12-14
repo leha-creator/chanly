@@ -26,8 +26,17 @@ type accountDTO struct {
 }
 
 type taskDTO struct {
-	PaidAt *string `json:"paid_at"`
-	Taxes  *struct {
+	DocumentNumber     string  `json:"document_number"`
+	DocumentDate       string  `json:"document_date"`
+	PeriodFrom         string  `json:"period_from"`
+	PeriodTo           string  `json:"period_to"`
+	Autosignable       *bool   `json:"autosignable"`
+	Autopayable        *bool   `json:"autopayable"`
+	Autocomplete       *bool   `json:"autocomplete"`
+	AcceptanceSignedAt *string `json:"acceptance_signed_at"`
+	CompletedAt        *string `json:"completed_at"`
+	PaidAt             *string `json:"paid_at"`
+	Taxes              *struct {
 		Requested *json.Number `json:"requested_amount"`
 		Retained  *json.Number `json:"retained_amount"`
 	} `json:"taxes"`

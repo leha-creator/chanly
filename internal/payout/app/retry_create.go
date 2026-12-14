@@ -25,19 +25,11 @@ func (s *Service) RetryRejectedCreate(ctx context.Context, id, admin uuid.UUID, 
 	if admin == uuid.Nil || strings.TrimSpace(reason) == "" || amount <= 0 || fee < 0 {
 		return next, domain.ErrInvalidPayout
 	}
-	w, err := store.Workflow(ctx, id, false)
+	w, err := s.rejectedWorkflow(ctx, store, id)
 	if err != nil {
 		return next, err
 	}
-	if w.Scope != *s.Config.ProviderScope || w.ExternalID != id.String() || w.Phase != "prepared" ||
-		w.TaskID != nil || w.Terms.Amount != amount {
-		return next, domain.ErrPayoutNotRetryable
-	}
-	op, err := store.Operation(ctx, id, "create")
-	if err != nil {
-		return next, err
-	}
-	if op.State != domain.OperationRejected || op.Evidence != "provider_rejection" || op.PayloadHash != w.TermsHash {
+	if w.Terms.Amount != amount {
 		return next, domain.ErrPayoutNotRetryable
 	}
 	if _, found, err := provider.FindTask(ctx, w.ExternalID); err != nil {
@@ -46,32 +38,9 @@ func (s *Service) RetryRejectedCreate(ctx context.Context, id, admin uuid.UUID, 
 		return next, domain.ErrPayoutNotRetryable
 	}
 	err = s.Tx.InTx(ctx, func(ctx context.Context) error {
-		p, err := s.Store.PayoutByID(ctx, id, true)
+		p, current, err := s.lockRejectedAttempt(ctx, store, w)
 		if err != nil {
 			return err
-		}
-		current, err := store.Workflow(ctx, id, true)
-		if err != nil {
-			return err
-		}
-		if current.Phase != "prepared" || current.TaskID != nil || current.TermsHash != w.TermsHash ||
-			current.ObservedStatus != "" || p.Status != domain.StatusCreated || p.Amount != amount ||
-			p.ExternalID != "" || p.SentAt != nil || p.CompletedAt != nil || !p.ReconciliationRequired {
-			return domain.ErrPayoutNotRetryable
-		}
-		latest, err := s.Store.LatestPayout(ctx, p.PlacementID, true)
-		if err != nil {
-			return err
-		}
-		if latest.ID != id {
-			return domain.ErrPayoutNotRetryable
-		}
-		info, err := s.Placements.Info(ctx, p.PlacementID)
-		if err != nil {
-			return err
-		}
-		if info.Status != domain.PlacementStatusAccepted || info.BloggerOrgID != p.BloggerOrganizationID || info.PayoutAmount != amount {
-			return domain.ErrPlacementState
 		}
 		now := s.Clock.Now()
 		// Retire the local workflow. There was no provider task to cancel.
@@ -121,4 +90,57 @@ func (s *Service) RetryRejectedCreate(ctx context.Context, id, admin uuid.UUID, 
 		return domain.Payout{}, err
 	}
 	return next, nil
+}
+
+func (s *Service) rejectedWorkflow(ctx context.Context, store domain.WorkflowStore, id uuid.UUID) (domain.Workflow, error) {
+	w, err := store.Workflow(ctx, id, false)
+	if err != nil {
+		return domain.Workflow{}, err
+	}
+	if w.Scope != *s.Config.ProviderScope || w.ExternalID != id.String() || w.Phase != "prepared" ||
+		w.TaskID != nil {
+		return domain.Workflow{}, domain.ErrPayoutNotRetryable
+	}
+	op, err := store.Operation(ctx, id, "create")
+	if err != nil {
+		return domain.Workflow{}, err
+	}
+	if op.State != domain.OperationRejected || op.Evidence != "provider_rejection" || op.PayloadHash != w.TermsHash {
+		return domain.Workflow{}, domain.ErrPayoutNotRetryable
+	}
+
+	return w, nil
+}
+
+func (s *Service) lockRejectedAttempt(ctx context.Context, store domain.WorkflowStore, w domain.Workflow) (domain.Payout, domain.Workflow, error) {
+	id, amount := w.PayoutID, w.Terms.Amount
+	p, err := s.Store.PayoutByID(ctx, id, true)
+	if err != nil {
+		return domain.Payout{}, domain.Workflow{}, err
+	}
+	current, err := store.Workflow(ctx, id, true)
+	if err != nil {
+		return domain.Payout{}, domain.Workflow{}, err
+	}
+	if current.Phase != "prepared" || current.TaskID != nil || current.TermsHash != w.TermsHash ||
+		current.ObservedStatus != "" || p.Status != domain.StatusCreated || p.Amount != amount ||
+		p.ExternalID != "" || p.SentAt != nil || p.CompletedAt != nil || !p.ReconciliationRequired {
+		return domain.Payout{}, domain.Workflow{}, domain.ErrPayoutNotRetryable
+	}
+	latest, err := s.Store.LatestPayout(ctx, p.PlacementID, true)
+	if err != nil {
+		return domain.Payout{}, domain.Workflow{}, err
+	}
+	if latest.ID != id {
+		return domain.Payout{}, domain.Workflow{}, domain.ErrPayoutNotRetryable
+	}
+	info, err := s.Placements.Info(ctx, p.PlacementID)
+	if err != nil {
+		return domain.Payout{}, domain.Workflow{}, err
+	}
+	if info.Status != domain.PlacementStatusAccepted || info.BloggerOrgID != p.BloggerOrganizationID || info.PayoutAmount != amount {
+		return domain.Payout{}, domain.Workflow{}, domain.ErrPlacementState
+	}
+
+	return p, current, nil
 }

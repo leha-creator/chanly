@@ -18,11 +18,27 @@ type ActRow struct {
 	Publication string `json:"kanal_max_ssylka_na_pub"`
 	Format      string `json:"format"`
 	Period      string `json:"data_i_srok_razmeshcheniya"`
-	Cost        string `json:"stoimost_uslug"`
+	Cost        string `json:"stoimost_uslug,omitempty"`
 }
 
 type actMetadata struct {
 	TaskVariables *ActVariables `json:"task_variables"`
+}
+
+// The configured СМЗ template accepts four custom columns. Keep costs for
+// validation and services, but omit them from this template's metadata only.
+func (t TaskTerms) actMetadata() *actMetadata {
+	if t.Variables == nil {
+		return nil
+	}
+	vars := *t.Variables
+	if t.EmploymentKind == "selfemployed" && t.DocumentName == "Акт СМЗ" {
+		vars.Table = append([]ActRow(nil), vars.Table...)
+		for i := range vars.Table {
+			vars.Table[i].Cost = ""
+		}
+	}
+	return &actMetadata{TaskVariables: &vars}
 }
 
 func (a ActVariables) validate(amount int64) error {

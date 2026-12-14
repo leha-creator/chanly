@@ -215,17 +215,20 @@ type ExecutorReader interface {
 }
 
 type ProviderTask struct {
-	RetainedTax                              *money.Kopecks
-	Documents                                PayoutDocuments
-	ID                                       int64
-	ExternalID, Type, Status, EmploymentKind string
-	ExecutorID                               int64
-	ExecutorINN                              string
-	Amount                                   money.Kopecks
-	ExecutorAmount, Commission               *money.Kopecks
-	TaxRetention, ActRequired                *bool
-	ReceiptURL, SignatureForm                string
-	CustomerSigned, ExecutorSigned           *bool
+	DocumentNumber, DocumentDate, PeriodFrom, PeriodTo string
+	Autosignable, Autopayable, Autocomplete            *bool
+	HasSettlementActivity                              bool
+	RetainedTax                                        *money.Kopecks
+	Documents                                          PayoutDocuments
+	ID                                                 int64
+	ExternalID, Type, Status, EmploymentKind           string
+	ExecutorID                                         int64
+	ExecutorINN                                        string
+	Amount                                             money.Kopecks
+	ExecutorAmount, Commission                         *money.Kopecks
+	TaxRetention, ActRequired                          *bool
+	ReceiptURL, SignatureForm                          string
+	CustomerSigned, ExecutorSigned                     *bool
 }
 
 type ReceiptDocument struct {

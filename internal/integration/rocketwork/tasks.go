@@ -90,29 +90,29 @@ type taskServiceDTO struct {
 }
 
 func (t TaskTerms) wire() taskCreateDTO {
-	var metadata *actMetadata
-	if t.Variables != nil {
-		metadata = &actMetadata{TaskVariables: t.Variables}
-	}
+	metadata := t.actMetadata()
 	return taskCreateDTO{Category: t.Category, Metadata: metadata, Type: "OneTime", ExternalID: t.ExternalID, ExecutorINN: t.ExecutorINN, EmploymentKind: t.EmploymentKind, AmountGross: kopecksJSON(t.AmountKopecks), Title: t.Title, Description: t.Description, DocumentName: t.DocumentName, DocumentNumber: t.DocumentNumber, DocumentDate: t.DocumentDate, PeriodFrom: t.PeriodFrom, PeriodTo: t.PeriodTo, ActRequired: t.ActRequired, TaxRetention: t.TaxRetention, Autosignable: t.Autosignable, Autocomplete: t.Autocomplete, Autopayable: t.Autopayable, Services: []taskServiceDTO{{Description: t.Description, Quantity: 1, UnitPrice: t.AmountKopecks, TotalPrice: t.AmountKopecks}}}
 }
 
 // TaskSnapshot separates agreement/payment/document states from the legacy
 // Payment port. Amounts are exact; optional financial data stays optional.
 type TaskSnapshot struct {
-	PaidAt                                   *time.Time
-	RetainedTaxKopecks                       *int64
-	Documents                                TaskDocuments
-	ID                                       int64
-	ExternalID, Type, Status, EmploymentKind string
-	ExecutorID                               int64
-	ExecutorINN                              string
-	AmountKopecks                            int64
-	ExecutorAmountKopecks, CommissionKopecks *int64
-	TaxRetention, ActRequired                *bool
-	ReceiptURL                               string
-	SignatureForm                            string
-	CustomerSigned, ExecutorSigned           *bool
+	DocumentNumber, DocumentDate, PeriodFrom, PeriodTo string
+	Autosignable, Autopayable, Autocomplete            *bool
+	HasSettlementActivity                              bool
+	PaidAt                                             *time.Time
+	RetainedTaxKopecks                                 *int64
+	Documents                                          TaskDocuments
+	ID                                                 int64
+	ExternalID, Type, Status, EmploymentKind           string
+	ExecutorID                                         int64
+	ExecutorINN                                        string
+	AmountKopecks                                      int64
+	ExecutorAmountKopecks, CommissionKopecks           *int64
+	TaxRetention, ActRequired                          *bool
+	ReceiptURL                                         string
+	SignatureForm                                      string
+	CustomerSigned, ExecutorSigned                     *bool
 }
 
 type ReceiptDocument struct {
@@ -141,6 +141,13 @@ func (d taskDTO) snapshot() (TaskSnapshot, error) {
 		return TaskSnapshot{}, err
 	}
 	s := TaskSnapshot{ID: d.ID, ExternalID: d.ExternalID, Type: d.Type, Status: d.Status, EmploymentKind: d.EmploymentKind, AmountKopecks: amount, TaxRetention: d.TaxRetention, ActRequired: d.ActRequired, ReceiptURL: d.ReceiptURI, SignatureForm: d.SignatureForm}
+	s.DocumentNumber, s.DocumentDate = d.DocumentNumber, d.DocumentDate
+	if at, err := time.Parse(time.RFC3339, d.DocumentDate); err == nil {
+		s.DocumentDate = at.Format(time.DateOnly)
+	}
+	s.PeriodFrom, s.PeriodTo = d.PeriodFrom, d.PeriodTo
+	s.Autosignable, s.Autopayable, s.Autocomplete = d.Autosignable, d.Autopayable, d.Autocomplete
+	s.HasSettlementActivity = d.AcceptanceSignedAt != nil || d.CompletedAt != nil || d.PaidAt != nil
 	if d.PaidAt != nil {
 		at, err := time.Parse(time.RFC3339Nano, *d.PaidAt)
 		if err != nil || at.IsZero() {
