@@ -183,6 +183,7 @@ func (h *Handlers) GetAdminPayoutSummary(ctx context.Context, _ apigen.GetAdminP
 		return nil, adminError(err)
 	}
 	out := apigen.GetAdminPayoutSummary200JSONResponse{ByStatus: []apigen.AdminPayoutStatusTotal{},
+		RocketworkPendingAmount: &s.PendingAmount, DepositCurrentShortage: s.DepositCurrentShortage,
 		DepositApiAmount: s.DepositAPI, DepositCheckedAt: s.DepositCheckedAt, DepositApiShortage: s.DepositAPIShortage,
 		DepositLedgerAmount: int64(s.DepositLedger), PayableAmount: int64(max(s.Payable, 0)),
 		InProgressAmount: int64(s.InProgress), ShortageAmount: int64(s.Shortage)}

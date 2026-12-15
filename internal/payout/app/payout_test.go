@@ -14,6 +14,7 @@ import (
 	"github.com/leha-creator/chanly/internal/payout/app"
 	"github.com/leha-creator/chanly/internal/payout/domain"
 	"github.com/leha-creator/chanly/internal/platform/job"
+	"github.com/leha-creator/chanly/internal/platform/money"
 )
 
 func TestInviteAndActivate(t *testing.T) {
@@ -371,22 +372,32 @@ func TestCreateWarnsNearNPDLimit(t *testing.T) {
 	}
 }
 
+type pendingSummaryStore struct{ domain.Store }
+
+func (pendingSummaryStore) RocketworkInFlight(context.Context) (money.Kopecks, error) {
+	return 4_345_000, nil
+}
+
 func TestAdminSummaryDeposit(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	e.accepted(e.blogger(accountdomain.SelfEmployed), 500_000)
-	for _, amount := range []int64{0, 250_000, 600_000} {
+	e.accepted(e.blogger(accountdomain.SelfEmployed), 2_010_000)
+	e.svc.Store = pendingSummaryStore{e.svc.Store}
+	for _, amount := range []int64{0, 250_000, 2_010_000, 3_000_000, 7_000_000} {
 		if err := e.rw.SetDeposit(amount); err != nil {
 			t.Fatal(err)
 		}
 		r, err := e.svc.AdminSummary(ctx)
-		if err != nil || r.DepositAPI == nil || *r.DepositAPI != amount || r.DepositCheckedAt == nil || r.DepositAPIShortage == nil || *r.DepositAPIShortage != max(500_000-amount, 0) || r.DepositLedger != 0 {
+		if err != nil || r.DepositAPI == nil || *r.DepositAPI != amount || r.DepositCheckedAt == nil || r.DepositLedger != 0 || r.PendingAmount != 4_345_000 {
+			t.Fatalf("summary %+v: %v", r, err)
+		}
+		if r.DepositCurrentShortage == nil || *r.DepositCurrentShortage != max(2_010_000-amount, 0) || r.DepositAPIShortage == nil || *r.DepositAPIShortage != max(6_355_000-amount, 0) {
 			t.Fatalf("summary %+v: %v", r, err)
 		}
 	}
 	e.rw.FailNext("GetDepositBalance", rocketwork.ErrDisabled)
 	r, err := e.svc.AdminSummary(ctx)
-	if err != nil || r.DepositAPI != nil || r.DepositCheckedAt != nil || r.DepositAPIShortage != nil || r.Payable != 500_000 {
+	if err != nil || r.DepositAPI != nil || r.DepositCheckedAt != nil || r.DepositAPIShortage != nil || r.DepositCurrentShortage != nil || r.PendingAmount != 4_345_000 || r.Payable != 2_010_000 {
 		t.Fatalf("unavailable %+v: %v", r, err)
 	}
 }

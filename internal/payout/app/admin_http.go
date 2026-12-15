@@ -108,14 +108,16 @@ func (s *Service) withBriefs(ctx context.Context, rows []domain.Payout) ([]Payou
 
 // AdminSummary — сводка adm/payouts: по состояниям и депозит по журналу и данным провайдера.
 type AdminSummary struct {
-	ByStatus           []domain.StatusTotal
-	DepositLedger      money.Kopecks
-	DepositAPI         *int64
-	DepositCheckedAt   *time.Time
-	DepositAPIShortage *int64
-	Payable            money.Kopecks
-	InProgress         money.Kopecks
-	Shortage           money.Kopecks
+	ByStatus               []domain.StatusTotal
+	DepositLedger          money.Kopecks
+	DepositAPI             *int64
+	DepositCheckedAt       *time.Time
+	DepositAPIShortage     *int64
+	DepositCurrentShortage *int64
+	PendingAmount          int64
+	Payable                money.Kopecks
+	InProgress             money.Kopecks
+	Shortage               money.Kopecks
 }
 
 // AdminSummary собирает сводку реестра выплат.
@@ -144,12 +146,15 @@ func (s *Service) AdminSummary(ctx context.Context) (AdminSummary, error) {
 	if err != nil {
 		return AdminSummary{}, err
 	}
+	out.PendingAmount = int64(inFlight)
 	need := domain.DepositNeed(rwPayable, inFlight)
 	out.Shortage = max(need-out.DepositLedger, 0)
 	if s.Config.ProviderEnabled {
 		readCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		defer cancel()
 		if balance, readErr := s.Provider.GetDepositBalance(readCtx); readErr == nil {
+			current := int64(max(rwPayable-balance, 0))
+			out.DepositCurrentShortage = &current
 			checked := s.Clock.Now()
 			amount, shortage := int64(balance), int64(max(need-balance, 0))
 			out.DepositAPI, out.DepositCheckedAt, out.DepositAPIShortage = &amount, &checked, &shortage

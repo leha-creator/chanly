@@ -7618,11 +7618,21 @@ components:
           type: string
           format: date-time
           description: Время получения остатка из API
+        rocketwork_pending_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Ожидаемые начисления в копейках за размещения published и removed с выплатой через Рокет Ворк
+        deposit_current_shortage:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Дефицит в копейках только по уже начисленным выплатам через Рокет Ворк
         deposit_api_shortage:
           type: integer
           format: int64
           minimum: 0
-          description: Дефицит в копейках по обязательствам Рокет Ворк с учётом фактического остатка
+          description: Общий дефицит в копейках по текущим и ожидаемым выплатам через Рокет Ворк с учётом фактического остатка
         deposit_ledger_amount:
           allOf: [{ $ref: '#/components/schemas/SignedMoney' }]
           description: Остаток депозита Рокет Ворк по журналу проводок
