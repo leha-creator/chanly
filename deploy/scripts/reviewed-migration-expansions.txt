@@ -40,3 +40,17 @@ e1fb2edde419e7932c0a4d8e4bc0c2283254145f84a9f22efe3f116b070afe7f  migrations/001
 # writers name their columns and omit created_at; readers select named
 # columns. TestChannelMessageHistoryLegacyTimestamp covers both directions.
 9d8820bb10e29f92e2cfbbd5fe6c07e62d3ca49d30cd12c43ec15458091c8d86  migrations/00116_channel_message_history.sql
+
+# 117 requires the ORD compatibility release 4a396d19 before migration.
+# All three unique constraints retain their names, so ON CONFLICT ON
+# CONSTRAINT works on both schemas. Existing registrations and old writes
+# default to yandex_ord. Keep VK routing off until all old slots are retired.
+07871bce4e056f9f528f9a5a80fc80cd177cf6d6886f400dd4733a9d9e0156aa  migrations/00117_ord_providers.sql
+
+# 120 relaxes the channel CHECK and submission trigger in one transaction.
+# Every formerly valid permission set still satisfies the write requirement.
+7cf309b7807333f744bdb7fa74541cf71f79b4a2f34fc97a1ec8997b2da2a7c9  migrations/00120_optional_bot_delete.sql
+
+# 121 adds resume_sign_act to two CHECK lists without changing existing
+# values. Do not confirm legacy preflight failures until old workers retire.
+a9cc6017cdfa0aa7806bfcdce2a97d6ccbfc7b79ac9f6f49edaec37ed8d87a1c  migrations/00121_payout_act_recovery.sql
