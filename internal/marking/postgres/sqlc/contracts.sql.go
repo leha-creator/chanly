@@ -89,7 +89,7 @@ INSERT INTO ord_contract (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11, $12, $13, $14, $15,
     $16, $17
-) ON CONFLICT (kind, client_organization_id, contractor_organization_id) DO NOTHING
+) ON CONFLICT ON CONSTRAINT ord_contract_parties_key DO NOTHING
 `
 
 type InsertOrdContractParams struct {

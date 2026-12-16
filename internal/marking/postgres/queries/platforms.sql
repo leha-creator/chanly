@@ -7,7 +7,7 @@ INSERT INTO ord_platform (
 ) VALUES (
     @id, @channel_id, @organization_id, @name, @url, @ord_external_id, @sync_status, @sync_request_id, @sync_error,
     @sync_attempts, @synced_at, @payload_hash, @ord_status, @sent_at, @created_at, @updated_at
-) ON CONFLICT (channel_id) DO NOTHING;
+) ON CONFLICT ON CONSTRAINT ord_platform_channel_id_key DO NOTHING;
 
 -- name: GetOrdPlatformByChannel :one
 SELECT * FROM ord_platform WHERE channel_id = @channel_id;

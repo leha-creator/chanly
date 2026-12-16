@@ -8,7 +8,7 @@ INSERT INTO ord_organization (
 ) VALUES (
     @id, @organization_id, @is_rr, @ord_external_id, @sync_status, @sync_request_id, @sync_error, @sync_attempts,
     @synced_at, @payload_hash, @ord_status, @sent_at, @created_at, @updated_at
-) ON CONFLICT (organization_id) DO NOTHING;
+) ON CONFLICT ON CONSTRAINT ord_organization_organization_id_key DO NOTHING;
 
 -- name: GetOrdOrganizationByOrganization :one
 SELECT * FROM ord_organization WHERE organization_id = @organization_id;
