@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -408,8 +409,8 @@ func (o *Organization) validate() error {
 			return apperr.Validation("address", ReasonRequired)
 		}
 	case SelfEmployed:
-		if o.Address != nil {
-			return apperr.Validation("address", ReasonNotAllowed)
+		if o.Address != nil && utf8.RuneCountInString(*o.Address) > 500 {
+			return apperr.Validation("address", ReasonInvalidLength)
 		}
 	}
 	if o.Blogger == nil {

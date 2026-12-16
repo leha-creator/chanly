@@ -68,6 +68,7 @@ func (r *Organizations) RenamePlatform(ctx context.Context, id uuid.UUID, name s
 
 // MarkingDetails — реквизиты организации для ОРД (модуль marking); без блокировки.
 type MarkingDetails struct {
+	Address    string
 	VATRate    string
 	ID         uuid.UUID
 	LegalType  string
@@ -90,6 +91,9 @@ func (r *Organizations) ForMarking(ctx context.Context, id uuid.UUID) (MarkingDe
 	}
 	if row.Kpp != nil {
 		d.KPP = *row.Kpp
+	}
+	if row.Address != nil {
+		d.Address = *row.Address
 	}
 	return d, nil
 }

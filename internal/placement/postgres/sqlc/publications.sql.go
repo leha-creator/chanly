@@ -166,7 +166,7 @@ func (q *Queries) InsertPublication(ctx context.Context, arg InsertPublicationPa
 }
 
 const listLivePublications = `-- name: ListLivePublications :many
-SELECT id, placement_id, channel_id, max_message_id, url, published_at, removed_at, removal_reason, removal_overdue, views, views_checked_at, content_hash, created_at, updated_at FROM publication WHERE removed_at IS NULL AND id > $1 ORDER BY id LIMIT $2
+SELECT id, placement_id, channel_id, max_message_id, url, published_at, removed_at, removal_reason, removal_overdue, views, views_checked_at, content_hash, created_at, updated_at FROM publication WHERE removed_at IS NULL AND EXISTS (SELECT 1 FROM placement p WHERE p.id = publication.placement_id AND p.status IN ('published', 'disputed')) AND publication.id > $1 ORDER BY publication.id LIMIT $2
 `
 
 type ListLivePublicationsParams struct {

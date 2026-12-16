@@ -10,7 +10,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/leha-creator/chanly/internal/bootstrap/bridge"
 	"github.com/leha-creator/chanly/internal/integration/ord"
+	"github.com/leha-creator/chanly/internal/integration/ord/ordfake"
 	"github.com/leha-creator/chanly/internal/marking/domain"
 	placementapp "github.com/leha-creator/chanly/internal/placement/app"
 	placementdomain "github.com/leha-creator/chanly/internal/placement/domain"
@@ -22,6 +24,68 @@ import (
 
 func placementStatus(o placementapp.OrderView) placementdomain.Status {
 	return o.Placements[0].Placement.Status
+}
+
+func TestNewCreativeProviderRequiresAddresses(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	publisher, channel := e.blogger("Кулинария")
+	e.svc.Config.PreferVKForNewCreatives = true
+	e.svc.Publishers = e.pstore.OrdReport()
+	setAddress := func(id uuid.UUID, address *string) {
+		t.Helper()
+		if _, err := e.d.Pool.Exec(ctx, "UPDATE organization SET address = $2 WHERE id = $1", id, address); err != nil {
+			t.Fatal(err)
+		}
+	}
+	address := "г. Москва, ул. Охотный Ряд, д. 1"
+	setAddress(e.platform, &address)
+	setAddress(e.adv, &address)
+	setAddress(publisher, nil)
+
+	first := e.order(channel)
+	e.approve(first.Version.ID)
+	ref := e.creative(first.Version.ID).Ref()
+	assertProvider := func(ref domain.ObjectRef, want domain.Provider) {
+		t.Helper()
+		got, err := e.store.ProviderFor(ctx, ref)
+		if err != nil || got != want {
+			t.Fatalf("provider for %s = %q, %v; want %q", ref, got, err, want)
+		}
+	}
+	assertProvider(ref, domain.ProviderYandex)
+
+	setAddress(publisher, &address)
+	if err := e.svc.VersionChanged(ctx, first.Version.ID, domain.VersionStatusApproved); err != nil {
+		t.Fatal(err)
+	}
+	assertProvider(ref, domain.ProviderYandex)
+	second := e.order(channel)
+	e.approve(second.Version.ID)
+	assertProvider(e.creative(second.Version.ID).Ref(), domain.ProviderVK)
+}
+
+func TestWorkerRoutesCreativeSyncAndPollByPersistedProvider(t *testing.T) {
+	e := newEnv(t)
+	_, ch := e.blogger("Кулинария")
+	o := e.order(ch)
+	e.approve(o.Version.ID)
+	c := e.creative(o.Version.ID)
+	ctx := context.Background()
+	if _, err := e.d.Pool.Exec(ctx, "UPDATE creative SET provider = 'vk_ord' WHERE id = $1", c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.Sync(ctx, c.Ref(), 1); err == nil || !strings.Contains(err.Error(), "vk_ord") {
+		t.Fatalf("missing VK adapter: %v", err)
+	}
+	vk := ordfake.New()
+	e.svc.ProviderAdapters = map[domain.Provider]domain.OrdAPI{domain.ProviderVK: bridge.MarkingOrd{Client: vk}}
+	e.settle(8)
+	c = e.creative(o.Version.ID)
+	if vk.Calls(ord.OpCreative) != 1 || vk.Calls(ord.OpStatus) == 0 || e.ord.Calls(ord.OpCreative) != 0 ||
+		c.ErirStatus != domain.ErirSuccess {
+		t.Fatalf("creative was not synced and polled by its provider: %+v", c)
+	}
 }
 
 func TestApprovedVersionGetsErid(t *testing.T) {

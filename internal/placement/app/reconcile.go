@@ -104,6 +104,9 @@ func (s *Service) CheckPublication(ctx context.Context, publicationID uuid.UUID,
 		return err
 	}
 	ctx = logx.With(ctx, KeyPlacementID, p.ID.String())
+	if p.RemoveAt != nil && !s.Clock.Now().Before(*p.RemoveAt) {
+		return nil
+	}
 	lp := domain.LivePlacement{Placement: p, Publication: pub}
 	offers, err := s.Channels.Offers(ctx, []uuid.UUID{p.ChannelID})
 	if err != nil {

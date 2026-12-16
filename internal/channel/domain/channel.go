@@ -83,7 +83,7 @@ const (
 )
 
 // RequiredPermissions — права, без которых канал не принимает размещения (A-01).
-var RequiredPermissions = []string{PermissionWrite, PermissionDelete}
+var RequiredPermissions = []string{PermissionWrite}
 
 // Channel — канал MAX (04 §3). Пустая строка в текстовых полях — значения нет.
 type Channel struct {

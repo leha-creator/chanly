@@ -80,7 +80,7 @@ func (e *env) linkedChannel(chatID int64, m domain.Membership) (*domain.Channel,
 func TestUpdateProfile(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
-	c, _ := e.linkedChannel(-100, domain.Membership{IsAdmin: true, Permissions: []string{"write"}})
+	c, _ := e.linkedChannel(-100, domain.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 	if c.Status != domain.StatusPendingRights {
 		t.Fatalf("status %s", c.Status)
 	}
@@ -88,7 +88,7 @@ func TestUpdateProfile(t *testing.T) {
 	desc, num := "Рецепты на каждый день", "4930000001"
 	cat := channeltest.CategoryFood
 
-	// Без права delete канал остаётся pending_rights.
+	// Без права write канал остаётся pending_rights.
 	got, err := e.svc.Update(e.ctx(), org, c.ID, domain.ProfileUpdate{Description: &desc, CategoryID: &cat})
 	if err != nil || got.Status != domain.StatusPendingRights || got.Description != desc {
 		t.Fatalf("update: %+v %v", got, err)

@@ -4,14 +4,14 @@
 -- name: InsertOrdOrganization :execrows
 INSERT INTO ord_organization (
     id, organization_id, is_rr, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts,
-    synced_at, payload_hash, ord_status, sent_at, created_at, updated_at
+    synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider
 ) VALUES (
     @id, @organization_id, @is_rr, @ord_external_id, @sync_status, @sync_request_id, @sync_error, @sync_attempts,
-    @synced_at, @payload_hash, @ord_status, @sent_at, @created_at, @updated_at
-) ON CONFLICT (organization_id) DO NOTHING;
+    @synced_at, @payload_hash, @ord_status, @sent_at, @created_at, @updated_at, @provider
+) ON CONFLICT (organization_id, provider) DO NOTHING;
 
 -- name: GetOrdOrganizationByOrganization :one
-SELECT * FROM ord_organization WHERE organization_id = @organization_id;
+SELECT * FROM ord_organization WHERE organization_id = @organization_id AND provider = @provider;
 
 -- name: GetOrdOrganizationForUpdate :one
 SELECT * FROM ord_organization WHERE id = @id FOR UPDATE;

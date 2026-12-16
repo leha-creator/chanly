@@ -10,6 +10,33 @@ import (
 	"github.com/leha-creator/chanly/internal/integration/rocketwork"
 )
 
+func TestCheckedTaskActionPreflight(t *testing.T) {
+	state := "inwork"
+	writes, claims := 0, 0
+	c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "PATCH" {
+			writes++
+		}
+		writeJSON(w, 200, map[string]any{"task": map[string]any{"id": 7, "type": "OneTime", "external_id": "same", "amount_gross": "10.01", "status": state, "act_required": true, "updated_at": "2026-12-16T06:27:48Z", "acceptance_signed_at": "2026-12-16T06:22:00Z"}})
+	})
+	denied := errors.New("changed")
+	check := func(s rocketwork.TaskSnapshot) error {
+		claims++
+		if s.UpdatedAt.IsZero() || !s.ActAwaitingCustomer {
+			t.Fatal("missing snapshot fields")
+		}
+		return denied
+	}
+	got, err := c.CheckedTaskAction(context.Background(), 7, "sign_act", check)
+	if !errors.Is(err, rocketwork.ErrFormat) || got.Status != "inwork" || claims != 0 || writes != 0 {
+		t.Fatal(err, claims, writes)
+	}
+	state = "accepting"
+	if _, err = c.CheckedTaskAction(context.Background(), 7, "sign_act", check); !errors.Is(err, denied) || claims != 1 || writes != 0 {
+		t.Fatal(err, claims, writes)
+	}
+}
+
 func TestTaskActionsUseSeparatePatchWithoutReplay(t *testing.T) {
 	for _, action := range []string{"complete", "sign_act", "pay", "cancel"} {
 		t.Run(action, func(t *testing.T) {

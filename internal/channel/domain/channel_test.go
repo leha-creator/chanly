@@ -45,7 +45,7 @@ func channelIn(s Status) *Channel {
 }
 
 func TestRightsRefreshedResolvesStatus(t *testing.T) {
-	noDelete := Membership{IsAdmin: true, Permissions: []string{"write"}}
+	noWrite := Membership{IsAdmin: true, Permissions: []string{"delete"}}
 	closed := pub
 	closed.IsPublic = false
 	cases := []struct {
@@ -56,22 +56,22 @@ func TestRightsRefreshedResolvesStatus(t *testing.T) {
 		wantReason string
 	}{
 		{StatusUnclaimed, pub, allOK, StatusUnclaimed, ""},
-		{StatusUnclaimed, pub, noDelete, StatusUnclaimed, ""},
+		{StatusUnclaimed, pub, noWrite, StatusUnclaimed, ""},
 		{StatusPendingRights, pub, allOK, StatusDraft, ""},
-		{StatusPendingRights, pub, noDelete, StatusPendingRights, ReasonMissingRights},
+		{StatusPendingRights, pub, noWrite, StatusPendingRights, ReasonMissingRights},
 		{StatusPendingRights, closed, allOK, StatusDraft, ""},
 		{StatusModeration, pub, allOK, StatusModeration, ""},
-		{StatusModeration, pub, noDelete, StatusPendingRights, ReasonMissingRights},
+		{StatusModeration, pub, noWrite, StatusPendingRights, ReasonMissingRights},
 		{StatusActive, pub, allOK, StatusActive, ""},
-		{StatusActive, pub, noDelete, StatusSuspended, ReasonMissingRights},
+		{StatusActive, pub, noWrite, StatusSuspended, ReasonMissingRights},
 		{StatusActive, closed, allOK, StatusActive, ""},
 		{StatusActive, pub, Membership{}, StatusSuspended, ReasonMissingRights},
 		{StatusSuspended, pub, allOK, StatusActive, ""},
-		{StatusSuspended, pub, noDelete, StatusSuspended, ReasonMissingRights},
+		{StatusSuspended, pub, noWrite, StatusSuspended, ReasonMissingRights},
 		{StatusRejected, pub, allOK, StatusRejected, ""},
-		{StatusRejected, pub, noDelete, StatusRejected, ""},
+		{StatusRejected, pub, noWrite, StatusRejected, ""},
 		{StatusBlocked, pub, allOK, StatusBlocked, ""},
-		{StatusBlocked, pub, noDelete, StatusBlocked, ""},
+		{StatusBlocked, pub, noWrite, StatusBlocked, ""},
 		{StatusDisconnected, pub, allOK, StatusDisconnected, ""},
 	}
 	for _, tc := range cases {
@@ -104,7 +104,7 @@ func TestSuspendedForOtherReasonStays(t *testing.T) {
 
 func TestAvailabilityFlags(t *testing.T) {
 	c := channelIn(StatusActive)
-	lost := c.RightsRefreshed(pub, Membership{IsAdmin: true, Permissions: []string{"write"}}, 10000, t0)
+	lost := c.RightsRefreshed(pub, Membership{IsAdmin: true, Permissions: []string{"delete"}}, 10000, t0)
 	if !lost.AvailabilityLost() || lost.AvailabilityRestored() {
 		t.Fatalf("lost = %+v", lost)
 	}
@@ -121,11 +121,11 @@ func TestAvailabilityFlags(t *testing.T) {
 func TestMissingPermissions(t *testing.T) {
 	c := channelIn(StatusModeration)
 	c.BotPermissions = []string{"write", "edit"}
-	if got := c.MissingPermissions(); !slices.Equal(got, []string{"delete"}) {
+	if got := c.MissingPermissions(); len(got) != 0 {
 		t.Fatalf("missing = %v", got)
 	}
 	c.BotIsAdmin = false
-	if got := c.MissingPermissions(); !slices.Equal(got, []string{"write", "delete"}) {
+	if got := c.MissingPermissions(); !slices.Equal(got, []string{"write"}) {
 		t.Fatalf("missing when not admin = %v", got)
 	}
 }
@@ -217,9 +217,9 @@ func TestLinkTo(t *testing.T) {
 	}
 
 	noRights := NewChannel(uuid.New(), -101, 7, t0)
-	noRights.RightsRefreshed(pub, Membership{IsAdmin: true, Permissions: []string{"write"}}, 10000, t0)
+	noRights.RightsRefreshed(pub, Membership{IsAdmin: true, Permissions: []string{"delete"}}, 10000, t0)
 	if _, err := noRights.LinkTo(orgA, 10000, t0); err != nil || noRights.Status != StatusPendingRights {
-		t.Fatalf("without delete: %v, %s", err, noRights.Status)
+		t.Fatalf("without write: %v, %s", err, noRights.Status)
 	}
 
 	released := NewChannel(uuid.New(), -102, 7, t0)
@@ -264,7 +264,7 @@ func TestUpdateProfile(t *testing.T) {
 	}
 
 	pending := channelIn(StatusPendingRights)
-	pending.BotPermissions = []string{"write"}
+	pending.BotPermissions = []string{"delete"}
 	pending.StatusReason = ReasonMissingRights
 	if _, err := pending.UpdateProfile(ProfileUpdate{Description: &desc}, 10000, t0); err != nil || pending.Status != StatusPendingRights {
 		t.Fatalf("pending without rights → %s (%v)", pending.Status, err)

@@ -208,6 +208,10 @@ func TestContractWorkflowCrashRecoveryConcurrentPaymentAndLateReceipt(t *testing
 		t.Fatal("task not recovered")
 	}
 	id := *w.TaskID
+	if emulator.WriteCount("PATCH", fmt.Sprintf("/api/tasks/%d/complete", id)) != 0 {
+		t.Fatal("completed before executor signed")
+	}
+	emulator.SetTask(id, map[string]any{"status": "accepting"})
 	payPath := fmt.Sprintf("/api/tasks/%d/pay", id)
 	emulator.LoseNext("PATCH", payPath)
 	for tick := 0; tick < 4; tick++ {

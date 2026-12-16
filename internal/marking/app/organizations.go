@@ -37,6 +37,9 @@ func (s *Service) organizationRequest(ctx context.Context, o domain.Organization
 	if err != nil {
 		return domain.OrganizationRequest{}, "", err
 	}
+	if domain.ContextProvider(ctx) == domain.ProviderVK {
+		req.Address = details.Address
+	}
 	hash, err := domain.PayloadHash(req)
 	return req, hash, err
 }

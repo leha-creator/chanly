@@ -53,12 +53,15 @@ func (s *Service) workflowView(ctx context.Context, p domain.Payout) (*WorkflowV
 		}
 	case w.ObservedStatus == "draft" && w.Documents.AgreementSigningURL != "":
 		v.NextAction = "sign_agreement"
-	case w.ObservedStatus == "accepting" && w.Documents.AcceptanceSigningURL != "":
+	case w.ObservedStatus == "inwork" && w.Terms.ActRequired && w.Documents.AcceptanceSigningURL != "":
 		v.NextAction = "sign_act"
 	case w.ObservedStatus == "paid":
 		v.NextAction = "wait_financial_details"
 	case w.ObservedStatus == "completed" || w.ObservedStatus == "paying":
 		v.NextAction = "wait_payment"
+	}
+	if v.NextAction != "sign_act" {
+		v.Documents.AcceptanceSigningURL = ""
 	}
 	return v, nil
 }

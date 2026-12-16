@@ -99,12 +99,31 @@ func TestWorkflowLinkCreatedTask(t *testing.T) {
 	if provider.creates != 2 || len(provider.actions) != 0 {
 		t.Fatal("unexpected provider write")
 	}
+	// A linked production task can already have an approved but rejected complete.
+	if _, err = e.d.Pool.Exec(ctx, "INSERT INTO payout_step_approval(payout_id,action,task_id,provider_status,commission,admin_id,approved_at) VALUES ($1,'complete',77,'inwork',$2,$3,now())", next.ID, fee, e.admin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = e.d.Pool.Exec(ctx, "INSERT INTO rocketwork_operation(payout_id,action,state,payload_hash,correlation_id,evidence,updated_at,diagnostic) VALUES ($1,'complete','rejected',repeat('a',64),gen_random_uuid(),'provider_rejection',now(),'HTTP 400 inwork')", next.ID); err != nil {
+		t.Fatal(err)
+	}
 	provider.task = task
+	provider.task.Documents.AcceptanceSigningURL = "https://example.test/act"
+	if err = e.svc.PollPayout(ctx, next.ID); !isPostponed(err) || len(provider.actions) != 0 {
+		t.Fatal("retried complete", err)
+	}
 	review, err := e.svc.ReviewPayout(ctx, next.ID)
-	if err != nil || !review.Manual || review.NextAction != "complete" {
+	if err != nil || review.NextAction != "" || !review.Manual || review.ExecutorActURL == "" {
+		t.Fatal("linked task must wait for executor", err)
+	}
+	provider.task.Status = "accepting"
+	if err = e.svc.ApplyPayout(ctx, "77"); err != nil || len(provider.actions) != 0 {
+		t.Fatal("old approval authorized a new step", err)
+	}
+	review, err = e.svc.ReviewPayout(ctx, next.ID)
+	if err != nil || !review.Manual || review.NextAction != "sign_act" || review.ExecutorActURL != "" {
 		t.Fatal("linked task was not available for review", err, review.NextAction)
 	}
-	if err = e.svc.ApproveStep(ctx, next.ID, e.admin, "complete", review.Token, "accept work"); err != nil {
+	if err = e.svc.ApproveStep(ctx, next.ID, e.admin, "sign_act", review.Token, "accept work"); err != nil {
 		t.Fatal(err)
 	}
 	if err = e.svc.PollPayout(ctx, next.ID); !isPostponed(err) {
@@ -113,7 +132,7 @@ func TestWorkflowLinkCreatedTask(t *testing.T) {
 	if err = e.svc.ApplyPayout(ctx, "77"); err != nil {
 		t.Fatal(err)
 	}
-	if provider.actions["complete"] != 1 || len(provider.actions) != 1 {
+	if provider.actions["sign_act"] != 1 || len(provider.actions) != 1 {
 		t.Fatal("linked task advanced without approval")
 	}
 }

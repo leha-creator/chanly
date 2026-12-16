@@ -17,3 +17,8 @@ ORDER BY pub.published_at, pl.id;
 SELECT id, views, views_checked_at FROM publication
 WHERE removed_at IS NULL AND published_at < @at::timestamptz
 ORDER BY id;
+-- name: ListOrdVersionPublishers :many
+SELECT DISTINCT p.blogger_organization_id
+FROM "order" o
+JOIN placement p ON p.order_id = o.id
+WHERE o.current_post_version_id = @version_id;

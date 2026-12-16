@@ -18,7 +18,7 @@ SELECT
     (SELECT count(*) FROM dispute WHERE resolution IS NULL)::int AS disputes_open,
     (SELECT count(*) FROM dispute WHERE resolution IS NULL AND deadline_at <= $1::timestamptz)::int AS disputes_overdue,
     (SELECT count(*) FROM publication pub JOIN placement p ON p.id = pub.placement_id
-     WHERE pub.removal_overdue OR (pub.removed_at IS NULL AND p.remove_at < $1::timestamptz))::int AS removals_overdue
+     WHERE pub.removal_overdue OR (pub.removed_at IS NULL AND p.status = 'published' AND p.remove_at < $1::timestamptz))::int AS removals_overdue
 `
 
 type CountAdminQueuesRow struct {
@@ -237,7 +237,7 @@ func (q *Queries) ListAdminOrders(ctx context.Context, arg ListAdminOrdersParams
 
 const listAdminPlacements = `-- name: ListAdminPlacements :many
 SELECT p.id, p.order_id, p.channel_id, p.blogger_organization_id, p.format_id, p.top_hours, p.duration_hours, p.window_start, p.window_end, p.time_from, p.time_to, p.post_version_id, p.status, p.status_changed_at, p.status_reason, p.sent_to_blogger_at, p.fee_rate_bp, p.blogger_amount, p.fee_amount, p.total_amount, p.accept_deadline_at, p.schedule_deadline_at, p.publish_at, p.remove_at, p.published_at, p.removed_at, p.claim_deadline_at, p.performance_share, p.payout_amount, p.fee_charged, p.refund_amount, p.final_views, p.lock_version, p.created_at, p.updated_at, o.number AS order_number, o.organization_id AS advertiser_id,
-    (pub.id IS NOT NULL AND (pub.removal_overdue OR (pub.removed_at IS NULL AND p.remove_at < $1::timestamptz)))::boolean AS removal_overdue,
+    (pub.id IS NOT NULL AND (pub.removal_overdue OR (pub.removed_at IS NULL AND p.status = 'published' AND p.remove_at < $1::timestamptz)))::boolean AS removal_overdue,
     count(*) OVER ()::int AS total
 FROM placement p
 JOIN "order" o ON o.id = p.order_id
@@ -248,7 +248,7 @@ WHERE ($2::text IS NULL OR p.status = $2::text)
   AND ($5::timestamptz IS NULL OR p.created_at >= $5::timestamptz)
   AND ($6::timestamptz IS NULL OR p.created_at < $6::timestamptz)
   AND (NOT $7::boolean OR (pub.id IS NOT NULL
-       AND (pub.removal_overdue OR (pub.removed_at IS NULL AND p.remove_at < $1::timestamptz))))
+       AND (pub.removal_overdue OR (pub.removed_at IS NULL AND p.status = 'published' AND p.remove_at < $1::timestamptz))))
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT $9 OFFSET $8
 `

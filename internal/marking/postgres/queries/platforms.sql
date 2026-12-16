@@ -3,14 +3,14 @@
 -- name: InsertOrdPlatform :execrows
 INSERT INTO ord_platform (
     id, channel_id, organization_id, name, url, ord_external_id, sync_status, sync_request_id, sync_error,
-    sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at
+    sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider
 ) VALUES (
     @id, @channel_id, @organization_id, @name, @url, @ord_external_id, @sync_status, @sync_request_id, @sync_error,
-    @sync_attempts, @synced_at, @payload_hash, @ord_status, @sent_at, @created_at, @updated_at
-) ON CONFLICT (channel_id) DO NOTHING;
+    @sync_attempts, @synced_at, @payload_hash, @ord_status, @sent_at, @created_at, @updated_at, @provider
+) ON CONFLICT (channel_id, provider) DO NOTHING;
 
 -- name: GetOrdPlatformByChannel :one
-SELECT * FROM ord_platform WHERE channel_id = @channel_id;
+SELECT * FROM ord_platform WHERE channel_id = @channel_id AND provider = @provider;
 
 -- name: GetOrdPlatformForUpdate :one
 SELECT * FROM ord_platform WHERE id = @id FOR UPDATE;

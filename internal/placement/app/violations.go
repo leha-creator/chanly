@@ -40,6 +40,20 @@ func (s *Service) reportViolation(ctx context.Context, op string, v domain.Viola
 			s.log.DebugContext(ctx, "repeated event ignored", logx.KeyOp, op, "kind", v.Kind, "reason", "already_removed")
 			return nil
 		}
+		if p.RemoveAt != nil && !v.OccurredAt.Before(*p.RemoveAt) {
+			if v.Kind == domain.ViolationRemovedEarly && pub.Live() {
+				pub.MarkRemovedExternally(v.OccurredAt, now)
+				if err := s.Publications.Update(ctx, pub); err != nil {
+					return err
+				}
+				if p.RemovedAt == nil {
+					lv := p.LockVersion
+					p.RemovedAt, p.UpdatedAt, p.LockVersion = &v.OccurredAt, now, lv+1
+					return s.Placements.UpdateIfStatus(ctx, p, p.Status, lv)
+				}
+			}
+			return nil
+		}
 		v.ID, v.CreatedAt = ids.New(), now
 		if err := s.Violations.Insert(ctx, v); err != nil {
 			if errors.Is(err, domain.ErrDuplicateViolation) {

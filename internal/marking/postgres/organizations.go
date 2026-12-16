@@ -25,7 +25,9 @@ func organizationFromRow(r sqlc.OrdOrganization) domain.Organization {
 
 // ByOrganization — контрагент организации без блокировки.
 func (r *Organizations) ByOrganization(ctx context.Context, orgID uuid.UUID) (domain.Organization, error) {
-	row, err := r.q(ctx).GetOrdOrganizationByOrganization(ctx, orgID)
+	row, err := r.q(ctx).GetOrdOrganizationByOrganization(ctx, sqlc.GetOrdOrganizationByOrganizationParams{
+		OrganizationID: orgID, Provider: string(domain.ContextProvider(ctx)),
+	})
 	if err != nil {
 		return domain.Organization{}, r.fail(ctx, "OrdOrganizations.ByOrganization", err)
 	}
@@ -45,7 +47,8 @@ func (r *Organizations) GetForUpdate(ctx context.Context, id uuid.UUID) (domain.
 func (r *Organizations) Insert(ctx context.Context, o domain.Organization) (domain.Organization, bool, error) {
 	c := toCols(o.Sync)
 	n, err := r.q(ctx).InsertOrdOrganization(ctx, sqlc.InsertOrdOrganizationParams{
-		ID: o.ID, OrganizationID: o.OrganizationID, IsRr: o.IsRr, OrdExternalID: c.ExternalID, SyncStatus: c.Status,
+		Provider: string(domain.ContextProvider(ctx)),
+		ID:       o.ID, OrganizationID: o.OrganizationID, IsRr: o.IsRr, OrdExternalID: c.ExternalID, SyncStatus: c.Status,
 		SyncRequestID: c.RequestID, SyncError: c.Error, SyncAttempts: c.Attempts, SyncedAt: c.SyncedAt,
 		PayloadHash: c.PayloadHash, OrdStatus: c.OrdStatus, SentAt: c.SentAt, CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt,
 	})

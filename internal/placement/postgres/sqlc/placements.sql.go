@@ -599,7 +599,7 @@ func (q *Queries) ListBloggerPlacements(ctx context.Context, arg ListBloggerPlac
 
 const listPlacementRefs = `-- name: ListPlacementRefs :many
 SELECT p.id, p.order_id, o.number AS order_number, p.channel_id, coalesce(c.title, '')::text AS channel_title,
-    pub.published_at, pub.removed_at
+    pub.published_at, pub.removed_at, p.remove_at, p.status
 FROM placement p
 JOIN "order" o ON o.id = p.order_id
 JOIN channel c ON c.id = p.channel_id
@@ -615,6 +615,8 @@ type ListPlacementRefsRow struct {
 	ChannelTitle string
 	PublishedAt  *time.Time
 	RemovedAt    *time.Time
+	RemoveAt     *time.Time
+	Status       string
 }
 
 // Заказ, канал и публикация размещений для операций баланса и отчёта агента (модули ledger, billing).
@@ -635,6 +637,8 @@ func (q *Queries) ListPlacementRefs(ctx context.Context, ids []uuid.UUID) ([]Lis
 			&i.ChannelTitle,
 			&i.PublishedAt,
 			&i.RemovedAt,
+			&i.RemoveAt,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}

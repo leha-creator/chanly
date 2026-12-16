@@ -96,6 +96,10 @@ func (s *Service) withBriefs(ctx context.Context, rows []domain.Payout) ([]Payou
 		if err != nil {
 			return nil, err
 		}
+		if view != nil {
+			// Executor signing links must not be included in the bulk registry.
+			view.Documents.AcceptanceSigningURL = ""
+		}
 		item := PayoutItem{Payout: p, Brief: briefs[p.PlacementID], Workflow: view}
 		if p.Method == domain.MethodRocketwork {
 			v := manual[p.ID]

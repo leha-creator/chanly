@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/leha-creator/chanly/internal/placement/domain"
 	"github.com/leha-creator/chanly/internal/placement/postgres/sqlc"
 )
@@ -13,6 +14,10 @@ type OrdReport struct{ s *Store }
 
 // OrdReport возвращает выборки отчётности.
 func (s *Store) OrdReport() *OrdReport { return &OrdReport{s} }
+
+func (r *OrdReport) PublisherIDs(ctx context.Context, versionID uuid.UUID) ([]uuid.UUID, error) {
+	return r.s.q(ctx).ListOrdVersionPublishers(ctx, versionID)
+}
 
 // Placements — размещения с публикацией, пересекающей [from, to).
 func (r *OrdReport) Placements(ctx context.Context, from, to time.Time) ([]domain.OrdReportRow, error) {

@@ -14,19 +14,25 @@ import (
 )
 
 const getOrdContractByParties = `-- name: GetOrdContractByParties :one
-SELECT id, kind, client_organization_id, contractor_organization_id, number, signed_date, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at FROM ord_contract
+SELECT id, kind, client_organization_id, contractor_organization_id, number, signed_date, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM ord_contract
 WHERE kind = $1 AND client_organization_id = $2
-  AND contractor_organization_id = $3
+  AND contractor_organization_id = $3 AND provider = $4
 `
 
 type GetOrdContractByPartiesParams struct {
 	Kind                     string
 	ClientOrganizationID     uuid.UUID
 	ContractorOrganizationID uuid.UUID
+	Provider                 string
 }
 
 func (q *Queries) GetOrdContractByParties(ctx context.Context, arg GetOrdContractByPartiesParams) (OrdContract, error) {
-	row := q.db.QueryRow(ctx, getOrdContractByParties, arg.Kind, arg.ClientOrganizationID, arg.ContractorOrganizationID)
+	row := q.db.QueryRow(ctx, getOrdContractByParties,
+		arg.Kind,
+		arg.ClientOrganizationID,
+		arg.ContractorOrganizationID,
+		arg.Provider,
+	)
 	var i OrdContract
 	err := row.Scan(
 		&i.ID,
@@ -46,12 +52,13 @@ func (q *Queries) GetOrdContractByParties(ctx context.Context, arg GetOrdContrac
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
 	)
 	return i, err
 }
 
 const getOrdContractForUpdate = `-- name: GetOrdContractForUpdate :one
-SELECT id, kind, client_organization_id, contractor_organization_id, number, signed_date, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at FROM ord_contract WHERE id = $1 FOR UPDATE
+SELECT id, kind, client_organization_id, contractor_organization_id, number, signed_date, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM ord_contract WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetOrdContractForUpdate(ctx context.Context, id uuid.UUID) (OrdContract, error) {
@@ -75,6 +82,7 @@ func (q *Queries) GetOrdContractForUpdate(ctx context.Context, id uuid.UUID) (Or
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
 	)
 	return i, err
 }
@@ -84,12 +92,12 @@ const insertOrdContract = `-- name: InsertOrdContract :execrows
 INSERT INTO ord_contract (
     id, kind, client_organization_id, contractor_organization_id, number, signed_date, ord_external_id,
     sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at,
-    created_at, updated_at
+    created_at, updated_at, provider
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7,
     $8, $9, $10, $11, $12, $13, $14, $15,
-    $16, $17
-) ON CONFLICT (kind, client_organization_id, contractor_organization_id) DO NOTHING
+    $16, $17, $18
+) ON CONFLICT (kind, client_organization_id, contractor_organization_id, provider) DO NOTHING
 `
 
 type InsertOrdContractParams struct {
@@ -110,6 +118,7 @@ type InsertOrdContractParams struct {
 	SentAt                   *time.Time
 	CreatedAt                time.Time
 	UpdatedAt                time.Time
+	Provider                 string
 }
 
 // Договоры в ОРД (04 §6): изначальный и с блогером.
@@ -132,6 +141,7 @@ func (q *Queries) InsertOrdContract(ctx context.Context, arg InsertOrdContractPa
 		arg.SentAt,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Provider,
 	)
 	if err != nil {
 		return 0, err

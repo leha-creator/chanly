@@ -17,6 +17,7 @@ type outgoing struct {
 	ref        domain.ObjectRef
 	externalID string
 	hash       string
+	api        domain.OrdAPI
 	call       func(ctx context.Context, api domain.OrdAPI) (domain.Receipt, error)
 }
 
@@ -45,10 +46,7 @@ func (s *Service) Sync(ctx context.Context, ref domain.ObjectRef, attempt int) e
 	if out == nil {
 		return nil
 	}
-	if s.Ord == nil {
-		return errors.New("marking: ORD adapter is not configured")
-	}
-	rec, callErr := out.call(ctx, s.Ord)
+	rec, callErr := out.call(ctx, out.api)
 	var result error
 	if err := s.Tx.InTx(ctx, func(ctx context.Context) error {
 		var err error
@@ -86,7 +84,11 @@ func (s *Service) prepare(ctx context.Context, ref domain.ObjectRef) (*outgoing,
 		s.log.DebugContext(ctx, "ord object in error, not sent", logx.KeyOp, op, KeyObjectType, ref.Type, KeyObjectID, ref.ID)
 		return nil, nil, nil
 	}
-	out, wait, err := s.build(ctx, r)
+	provider, api, err := s.providerAdapter(ctx, ref)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, wait, err := s.build(domain.WithProvider(ctx, provider), r)
 	if err != nil {
 		reason, ok := domain.BuildFailureReason(err)
 		if !ok {
@@ -107,6 +109,7 @@ func (s *Service) prepare(ctx context.Context, ref domain.ObjectRef) (*outgoing,
 			"sync_status", st.Status)
 		return nil, nil, nil
 	}
+	out.api = api
 	// build мог дополнить запись (дата договора, изначальный договор креатива).
 	if isReportWrite(ref.Type) {
 		st.SubmissionUncertain = true

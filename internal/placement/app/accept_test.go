@@ -73,10 +73,11 @@ func TestAcceptPublishedRejected(t *testing.T) {
 	}
 }
 
-func TestAcceptLivePublicationRejected(t *testing.T) {
+func TestAcceptLivePublicationBeforeDeadlineRejected(t *testing.T) {
 	e := newEnv(t)
 	pid := e.removed()
-	// I-02: размещение в removed, а публикация жива (рассогласование) — отказ publication_live.
+	// Даже при ошибочном статусе нельзя принять живой пост до окончания срока.
+	e.clk.Set(e.placement(pid).RemoveAt.Add(-time.Minute))
 	if _, err := e.d.Pool.Exec(context.Background(), `UPDATE publication SET removed_at = NULL, removal_reason = NULL
 		WHERE placement_id = $1`, pid); err != nil {
 		t.Fatal(err)

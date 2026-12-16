@@ -174,14 +174,14 @@ func TestAcceptWorkAndSettleable(t *testing.T) {
 	}
 	live := Publication{PublishedAt: now.Add(-time.Hour)}
 	var te *TransitionError
-	if err := p.CheckSettleable(P15ResolveDispute, &live); !errors.As(err, &te) || te.Reason != ReasonPublicationLive {
+	if err := p.CheckSettleable(P15ResolveDispute, &live, time.Time{}); !errors.As(err, &te) || te.Reason != ReasonPublicationLive {
 		t.Errorf("live publication: %v", err)
 	}
-	if err := p.CheckSettleable(P12AcceptByAdvertiser, nil); err == nil {
+	if err := p.CheckSettleable(P12AcceptByAdvertiser, nil, time.Time{}); err == nil {
 		t.Error("no publication")
 	}
 	live.RemovedAt = ptrTime(now)
-	if err := p.CheckSettleable(P12AcceptByAdvertiser, &live); err != nil {
+	if err := p.CheckSettleable(P12AcceptByAdvertiser, &live, time.Time{}); err != nil {
 		t.Errorf("removed publication: %v", err)
 	}
 }

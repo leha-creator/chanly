@@ -15,6 +15,7 @@ import (
 type pollTarget struct {
 	requestID string
 	sentAt    time.Time
+	api       domain.OrdAPI
 }
 
 // Poll — обработчик poll_ord_status (05 §3.5, R-10). Шаг 1 — объект ещё в sent; шаг 2 —
@@ -37,15 +38,16 @@ func (s *Service) Poll(ctx context.Context, ref domain.ObjectRef) error {
 				KeyObjectID, ref.ID, "sync_status", st.Status)
 			return nil
 		}
-		target = &pollTarget{requestID: st.RequestID, sentAt: st.SentAt}
+		_, api, err := s.providerAdapter(ctx, ref)
+		if err != nil {
+			return err
+		}
+		target = &pollTarget{requestID: st.RequestID, sentAt: st.SentAt, api: api}
 		return nil
 	}); err != nil || target == nil {
 		return err
 	}
-	if s.Ord == nil {
-		return errors.New("marking: ORD adapter is not configured")
-	}
-	rec, callErr := s.Ord.GetStatus(ctx, target.requestID)
+	rec, callErr := target.api.GetStatus(ctx, target.requestID)
 	var next time.Duration
 	if err := s.Tx.InTx(ctx, func(ctx context.Context) error {
 		var err error

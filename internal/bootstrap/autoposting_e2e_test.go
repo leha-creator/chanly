@@ -248,10 +248,10 @@ func TestAutopostingFailures(t *testing.T) {
 		a.clk.Set(removeAt.Add(time.Duration(h) * time.Hour))
 		a.settle()
 	}
-	if a.count(`SELECT count(*) FROM publication WHERE placement_id = $1 AND removal_overdue`, pids[2]) != 1 {
-		t.Fatal("removal_overdue not set")
+	if a.count(`SELECT count(*) FROM publication WHERE placement_id = $1 AND removal_overdue`, pids[2]) != 0 {
+		t.Fatal("unexpected overdue removal without permissions")
 	}
-	if a.count(`SELECT count(*) FROM alert WHERE reason = 'publication_removal_overdue'`) != 1 {
+	if a.count(`SELECT count(*) FROM alert WHERE reason = 'publication_removal_overdue'`) != 0 {
 		t.Fatal("removal overdue alert")
 	}
 }

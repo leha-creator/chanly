@@ -118,11 +118,11 @@ func (s *Service) autoAccept(ctx context.Context, op string, p0 domain.Placement
 	})
 }
 
-// checkSettleable — I-02: публикация размещения снята. Нарушение — ERROR и отказ 409
+// checkSettleable — I-02: срок истёк либо публикация снята. Нарушение — ERROR и отказ 409
 // invalid_transition с причиной publication_live.
 func (s *Service) checkSettleable(ctx context.Context, op string, p domain.Placement, code domain.TransitionCode,
 	pub *domain.Publication) error {
-	if err := p.CheckSettleable(code, pub); err != nil {
+	if err := p.CheckSettleable(code, pub, s.Clock.Now()); err != nil {
 		if code == domain.P15ResolveDispute {
 			// В споре пост может быть ещё в канале: это ожидаемый отказ администратору (R-9), не
 			// нарушение инварианта — только WARN отклонённого перехода.

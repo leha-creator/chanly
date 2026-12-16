@@ -1,4 +1,4 @@
-{{define "title"}}Пост снят из {{channel .}}{{end}}
-{{define "text"}}Размещение по заказу {{order .}} завершено: пост снят из {{channel .}}.{{if has . "views"}}
+{{define "title"}}Завершено размещение в {{channel .}}{{end}}
+{{define "text"}}Размещение по заказу {{order .}} завершено в {{channel .}}.{{if has . "views"}}
 Просмотров: {{num .views}}.{{end}}{{if has . "claim_deadline_at"}}
 Претензию можно открыть до {{msk .claim_deadline_at}} МСК, после этого размещение будет принято автоматически.{{end}}{{end}}

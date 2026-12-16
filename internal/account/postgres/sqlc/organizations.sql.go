@@ -187,7 +187,7 @@ func (q *Queries) GetOrganizationByUser(ctx context.Context, userID uuid.UUID) (
 }
 
 const getOrganizationForMarking = `-- name: GetOrganizationForMarking :one
-SELECT id, legal_type, inn, name, kpp, is_platform, vat_rate FROM organization WHERE id = $1
+SELECT id, legal_type, inn, name, kpp, is_platform, vat_rate, address FROM organization WHERE id = $1
 `
 
 type GetOrganizationForMarkingRow struct {
@@ -198,6 +198,7 @@ type GetOrganizationForMarkingRow struct {
 	Kpp        *string
 	IsPlatform bool
 	VatRate    *string
+	Address    *string
 }
 
 // Реквизиты для ОРД (модуль marking); без блокировки.
@@ -212,6 +213,7 @@ func (q *Queries) GetOrganizationForMarking(ctx context.Context, id uuid.UUID) (
 		&i.Kpp,
 		&i.IsPlatform,
 		&i.VatRate,
+		&i.Address,
 	)
 	return i, err
 }

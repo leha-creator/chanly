@@ -75,7 +75,7 @@ func (s *Service) DrivePayout(ctx context.Context, id uuid.UUID) error {
 	if w.Terms.CreateOnlyUntil != 0 && w.TaskID != nil {
 		// Linked tasks stay dormant until a senior explicitly approves a step.
 		active := false
-		for _, action := range []string{"complete", "sign_act", "pay"} {
+		for _, action := range []string{"complete", "sign_act", resumeAct, "pay"} {
 			if _, e := store.StepApproval(ctx, id, action); e == nil {
 				active = true
 				break
@@ -94,21 +94,15 @@ func (s *Service) DrivePayout(ctx context.Context, id uuid.UUID) error {
 	if w.TaskID == nil {
 		return s.createWorkflowTask(ctx, store, provider, p, w, b)
 	}
-	t, err := provider.ReadTask(ctx, *w.TaskID)
+	t, err := s.readCurrentTask(ctx, provider, store, w, b)
 	if err != nil {
 		return err
 	}
-	if err = w.ValidateTask(t, b); err != nil {
-		s.log.WarnContext(ctx, "rocketwork task reconciliation mismatch", "payout_id", id)
+	if err = s.saveWorkflowDocuments(ctx, store, p.ID, t); err != nil {
 		return err
 	}
 	if err = s.reconcileOperations(ctx, store, w, t); err != nil {
 		return err
-	}
-	{
-		if err := s.saveWorkflowDocuments(ctx, store, p.ID, t.Documents, t.Status); err != nil {
-			return err
-		}
 	}
 	switch t.Status {
 	case "paid":
@@ -139,7 +133,10 @@ func (s *Service) DrivePayout(ctx context.Context, id uuid.UUID) error {
 	if p.Status.Final() {
 		return s.workflowWait("final payout requires reconciliation")
 	}
-	action := domain.NextTaskAction(t)
+	action, err := nextWorkflowAction(ctx, store, w, t)
+	if err != nil {
+		return err
+	}
 	if w.Phase == "cancel_requested" {
 		if (t.Status != "draft" && t.Status != "inwork") || t.CustomerSigned == nil || *t.CustomerSigned || t.ExecutorSigned == nil || *t.ExecutorSigned {
 			return s.workflowWait("cancellation requires unsigned task")
@@ -158,7 +155,7 @@ func (s *Service) DrivePayout(ctx context.Context, id uuid.UUID) error {
 	return s.performTaskAction(ctx, store, p, w, t, action)
 }
 
-func (s *Service) saveWorkflowDocuments(ctx context.Context, store domain.WorkflowStore, id uuid.UUID, documents domain.PayoutDocuments, status string) error {
+func (s *Service) saveWorkflowDocuments(ctx context.Context, store domain.WorkflowStore, id uuid.UUID, t domain.ProviderTask) error {
 	return s.Tx.InTx(ctx, func(ctx context.Context) error {
 		if _, err := s.Store.PayoutByID(ctx, id, true); err != nil {
 			return err
@@ -167,13 +164,18 @@ func (s *Service) saveWorkflowDocuments(ctx context.Context, store domain.Workfl
 		if err != nil {
 			return err
 		}
-		merged, err := w.Documents.Merge(documents)
+		if staleTask(w, t) {
+			return s.workflowWait("newer snapshot already stored")
+		}
+		// Signing links can expire or disappear after the executor signs.
+		w.Documents.AcceptanceSigningURL = ""
+		merged, err := w.Documents.Merge(t.Documents)
 		if err != nil {
 			s.log.WarnContext(ctx, "rocketwork document response rejected", "payout_id", id)
 			return nil
 		}
 		w.Documents, w.UpdatedAt = merged, s.Clock.Now()
-		w.ObservedStatus = knownTaskStatus(status)
+		rememberTask(&w, t)
 		return store.UpdateWorkflow(ctx, w)
 	})
 }
@@ -285,7 +287,7 @@ func (s *Service) attachWorkflowTask(ctx context.Context, store domain.WorkflowS
 			return nil
 		}
 		w.TaskID = &t.ID
-		w.ObservedStatus = knownTaskStatus(t.Status)
+		rememberTask(&w, t)
 		w.Phase = "agreement"
 		if w.Terms.CreateOnlyUntil != 0 {
 			w.Phase = "reconcile"
@@ -324,7 +326,7 @@ func (s *Service) attachWorkflowTask(ctx context.Context, store domain.WorkflowS
 
 func (s *Service) saveUnknownOperation(ctx context.Context, store domain.WorkflowStore, o domain.WorkflowOperation, cause error) error {
 	next := domain.OperationUncertain
-	o.Evidence = "unconfirmed"
+	o.Evidence = "dispatch_unconfirmed"
 	var diagnostic interface{ ProviderDiagnostic() string }
 	if errors.As(cause, &diagnostic) {
 		o.Diagnostic = diagnostic.ProviderDiagnostic()
@@ -345,7 +347,7 @@ func (s *Service) saveUnknownOperation(ctx context.Context, store domain.Workflo
 }
 
 func (s *Service) reconcileOperations(ctx context.Context, store domain.WorkflowStore, w domain.Workflow, t domain.ProviderTask) error {
-	for _, action := range []string{"create", "complete", "sign_act", "pay", "cancel"} {
+	for _, action := range reviewActions {
 		o, err := store.Operation(ctx, w.PayoutID, action)
 		if errors.Is(err, domain.ErrNotFound) {
 			continue
@@ -377,15 +379,50 @@ func (s *Service) performTaskAction(ctx context.Context, store domain.WorkflowSt
 	if o.State != domain.OperationPrepared {
 		return s.workflowWait("action already attempted; read reconciliation required")
 	}
-	claimed, err := s.claimWorkflowOperation(ctx, store, p, o, t)
-	if err != nil {
-		return err
+	var claimed bool
+	var callErr error
+	wireAction := action
+	if action == resumeAct {
+		wireAction = "sign_act"
+	}
+	for i := 0; i < taskReadAttempts; i++ {
+		var claimErr error
+		var blocked domain.ProviderTask
+		retryRead := false
+		blocked, callErr = api.ActOnTask(ctx, *w.TaskID, wireAction, func(fresh domain.ProviderTask) error {
+			if !sameTaskForWrite(t, fresh) {
+				retryRead = fresh.UpdatedAt.Before(t.UpdatedAt)
+				if !retryRead {
+					claimErr = s.workflowWait("task changed during preflight")
+					return claimErr
+				}
+				return domain.ErrInvalidPayoutState
+			}
+			claimed, claimErr = s.claimWorkflowOperation(ctx, store, p, o, fresh)
+			if claimErr != nil {
+				return claimErr
+			}
+			if !claimed {
+				claimErr = s.workflowWait("action claimed elsewhere")
+				return claimErr
+			}
+			return nil
+		})
+		if claimErr != nil {
+			return claimErr
+		}
+		if claimed || (!retryRead && (blocked.ID != t.ID || !blocked.UpdatedAt.Before(t.UpdatedAt))) {
+			break
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 	}
 	if !claimed {
-		return s.workflowWait("action claimed elsewhere")
+		s.log.WarnContext(ctx, "rocketwork task action not sent", "payout_id", p.ID, "action", action, "correlation_id", o.CorrelationID)
+		return s.workflowWait("preflight failed; no write sent")
 	}
 	o.State = domain.OperationInFlight
-	_, callErr := api.ActOnTask(ctx, *w.TaskID, action)
 	// Even a 200 is reconciled by GET, because examples have inconsistent states.
 	if callErr == nil {
 		callErr = errors.New("awaiting authoritative read")
@@ -490,6 +527,9 @@ func (s *Service) claimWorkflowOperation(ctx context.Context, store domain.Workf
 		if until := w.Terms.CreateOnlyUntil; until != 0 && o.Action == "create" && (w.TaskID != nil || s.Clock.Now().Unix() >= until) {
 			return domain.ErrInvalidPayoutState
 		}
+		if o.Action != "create" && staleTask(w, t) {
+			return s.workflowWait("newer task seen before dispatch")
+		}
 		allowed, err := stepAllowed(ctx, store, w, t, o.Action)
 		if err != nil {
 			return err
@@ -512,10 +552,13 @@ func (s *Service) claimWorkflowOperation(ctx context.Context, store domain.Workf
 			return err
 		}
 		switch o.Action {
-		case "complete", "sign_act":
+		case "complete", "sign_act", resumeAct:
 			w.Phase = "acceptance"
 		case "pay":
 			w.Phase = "payment"
+		}
+		if o.Action != "create" {
+			rememberTask(&w, t)
 		}
 		w.UpdatedAt = s.Clock.Now()
 		return store.UpdateWorkflow(ctx, w)

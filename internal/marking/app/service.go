@@ -96,15 +96,18 @@ type Deps struct {
 	// Listener — модуль размещений при отклонении креатива ЕРИР (R-12); nil — без него.
 	Listener domain.CreativeListener
 	// Ord — Яндекс ОРД; нужен только в режиме worker.
-	Ord     domain.OrdAPI
-	Alerts  Alerter
-	Metrics Observer
-	Tx      tx.Runner
-	Jobs    job.Enqueuer
-	Audit   audit.Recorder
-	Clock   clock.Clock
-	Log     *slog.Logger
-	Config  domain.Config
+	Ord              domain.OrdAPI
+	Providers        domain.ProviderSource
+	Publishers       domain.VersionPublishers
+	ProviderAdapters map[domain.Provider]domain.OrdAPI
+	Alerts           Alerter
+	Metrics          Observer
+	Tx               tx.Runner
+	Jobs             job.Enqueuer
+	Audit            audit.Recorder
+	Clock            clock.Clock
+	Log              *slog.Logger
+	Config           domain.Config
 }
 
 // Service — сценарии модуля маркировки.

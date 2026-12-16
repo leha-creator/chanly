@@ -13,11 +13,16 @@ import (
 )
 
 const getOrdPlatformByChannel = `-- name: GetOrdPlatformByChannel :one
-SELECT id, channel_id, organization_id, name, url, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at FROM ord_platform WHERE channel_id = $1
+SELECT id, channel_id, organization_id, name, url, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM ord_platform WHERE channel_id = $1 AND provider = $2
 `
 
-func (q *Queries) GetOrdPlatformByChannel(ctx context.Context, channelID uuid.UUID) (OrdPlatform, error) {
-	row := q.db.QueryRow(ctx, getOrdPlatformByChannel, channelID)
+type GetOrdPlatformByChannelParams struct {
+	ChannelID uuid.UUID
+	Provider  string
+}
+
+func (q *Queries) GetOrdPlatformByChannel(ctx context.Context, arg GetOrdPlatformByChannelParams) (OrdPlatform, error) {
+	row := q.db.QueryRow(ctx, getOrdPlatformByChannel, arg.ChannelID, arg.Provider)
 	var i OrdPlatform
 	err := row.Scan(
 		&i.ID,
@@ -36,12 +41,13 @@ func (q *Queries) GetOrdPlatformByChannel(ctx context.Context, channelID uuid.UU
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
 	)
 	return i, err
 }
 
 const getOrdPlatformForUpdate = `-- name: GetOrdPlatformForUpdate :one
-SELECT id, channel_id, organization_id, name, url, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at FROM ord_platform WHERE id = $1 FOR UPDATE
+SELECT id, channel_id, organization_id, name, url, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM ord_platform WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetOrdPlatformForUpdate(ctx context.Context, id uuid.UUID) (OrdPlatform, error) {
@@ -64,6 +70,7 @@ func (q *Queries) GetOrdPlatformForUpdate(ctx context.Context, id uuid.UUID) (Or
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
 	)
 	return i, err
 }
@@ -72,11 +79,11 @@ const insertOrdPlatform = `-- name: InsertOrdPlatform :execrows
 
 INSERT INTO ord_platform (
     id, channel_id, organization_id, name, url, ord_external_id, sync_status, sync_request_id, sync_error,
-    sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at
+    sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8, $9,
-    $10, $11, $12, $13, $14, $15, $16
-) ON CONFLICT (channel_id) DO NOTHING
+    $10, $11, $12, $13, $14, $15, $16, $17
+) ON CONFLICT (channel_id, provider) DO NOTHING
 `
 
 type InsertOrdPlatformParams struct {
@@ -96,6 +103,7 @@ type InsertOrdPlatformParams struct {
 	SentAt         *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Provider       string
 }
 
 // Площадки каналов в ОРД (04 §6, A-32).
@@ -117,6 +125,7 @@ func (q *Queries) InsertOrdPlatform(ctx context.Context, arg InsertOrdPlatformPa
 		arg.SentAt,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Provider,
 	)
 	if err != nil {
 		return 0, err

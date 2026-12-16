@@ -88,10 +88,9 @@ func (p *Placement) SetDistribution(d Distribution) {
 	p.PerformanceShare, p.PayoutAmount, p.FeeCharged, p.RefundAmount = &share, &payout, &fee, &refund
 }
 
-// CheckSettleable — I-02: в accepted размещение попадает только при снятой публикации
-// (publication.removed_at заполнено). Публикации нет — тоже отказ: принимать нечего.
-func (p *Placement) CheckSettleable(code TransitionCode, pub *Publication) error {
-	if pub == nil || pub.Live() {
+// CheckSettleable — срок размещения истёк либо пост снят.
+func (p *Placement) CheckSettleable(code TransitionCode, pub *Publication, now time.Time) error {
+	if pub == nil || (pub.Live() && (p.RemoveAt == nil || now.Before(*p.RemoveAt))) {
 		return &TransitionError{Code: code, Status: p.Status, Reason: ReasonPublicationLive}
 	}
 	return nil

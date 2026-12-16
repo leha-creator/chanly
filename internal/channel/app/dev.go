@@ -56,7 +56,7 @@ func (s *Service) DevSeedChannel(ctx context.Context, orgID uuid.UUID, in DevCha
 		c.RightsRefreshed(domain.ChatInfo{
 			Title: in.Title, Description: in.Description, Link: in.Link,
 			IsPublic: true, IsChannel: true, SubscribersCount: in.Subscribers,
-		}, domain.Membership{IsAdmin: true, Permissions: domain.RequiredPermissions}, s.Config.RknThreshold, now)
+		}, domain.Membership{IsAdmin: true, Permissions: []string{domain.PermissionWrite, domain.PermissionDelete}}, s.Config.RknThreshold, now)
 		if c.Status != domain.StatusDraft {
 			return apperr.Validation("subscribers", c.StatusReason)
 		}

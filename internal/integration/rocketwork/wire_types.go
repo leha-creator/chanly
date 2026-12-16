@@ -26,6 +26,7 @@ type accountDTO struct {
 }
 
 type taskDTO struct {
+	UpdatedAt          string  `json:"updated_at"`
 	DocumentNumber     string  `json:"document_number"`
 	DocumentDate       string  `json:"document_date"`
 	PeriodFrom         string  `json:"period_from"`

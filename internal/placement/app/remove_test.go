@@ -34,7 +34,7 @@ func TestRemoveOnSchedule(t *testing.T) {
 	if p.Status != domain.StatusRemoved || p.FinalViews == nil || *p.FinalViews != 1200 || !p.RemovedAt.Equal(e.clk.Now()) {
 		t.Fatalf("removed: %s views %v at %v", p.Status, p.FinalViews, p.RemovedAt)
 	}
-	claim := p.RemovedAt.Add(24 * time.Hour)
+	claim := removeAt.Add(24 * time.Hour)
 	if !p.ClaimDeadlineAt.Equal(claim) || !e.jobRunAt(domain.TimerKey(pid, domain.TimerClaim)).Equal(claim) {
 		t.Fatalf("claim deadline %v", p.ClaimDeadlineAt)
 	}
@@ -66,6 +66,47 @@ func TestRemoveOnSchedule(t *testing.T) {
 	}
 }
 
+func TestAcceptanceWithoutDeletePermission(t *testing.T) {
+	for _, manual := range []bool{false, true} {
+		t.Run(map[bool]string{true: "manual", false: "automatic"}[manual], func(t *testing.T) {
+			e := newEnv(t)
+			pid, chatID, msgID := e.published()
+			p := e.placement(pid)
+			if _, err := e.d.Pool.Exec(e.ctx(), `UPDATE channel SET bot_permissions=ARRAY['write'] WHERE id=$1`, p.ChannelID); err != nil {
+				t.Fatal(err)
+			}
+			e.max.SetViews(msgID, 321)
+			e.clk.Set(p.RemoveAt.Add(time.Minute))
+			e.runJobs()
+			p = e.placement(pid)
+			pub := e.publication(pid)
+			if p.Status != domain.StatusRemoved || p.RemovedAt != nil || !pub.Live() || pub.RemovalOverdue || slices.Contains(e.max.Deleted(), msgID) || p.FinalViews == nil || *p.FinalViews != 321 || !p.ClaimDeadlineAt.Equal(p.RemoveAt.Add(24*time.Hour)) {
+				t.Fatalf("unexpected placement %+v publication %+v", p, pub)
+			}
+			if manual {
+				if _, err := e.svc.AcceptPlacement(e.ctx(), e.adv, e.advUser, pid, ""); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				e.clk.Set(p.ClaimDeadlineAt.Add(time.Second))
+				e.runJobs()
+			}
+			if e.placement(pid).Status != domain.StatusAccepted {
+				t.Fatal("not accepted")
+			}
+			act, err := e.store.Placements().ForPayoutAct(e.ctx(), pid)
+			if err != nil || act.RemovedAt == nil || !act.RemovedAt.Equal(*p.RemoveAt) {
+				t.Fatalf("act period end %v, error %v", act.RemovedAt, err)
+			}
+			e.event(removedEvent(chatID, msgID, e.clk.Now()))
+			e.runJobs()
+			if e.count(`SELECT count(*) FROM violation`) != 0 {
+				t.Fatal("late removal classified as violation")
+			}
+		})
+	}
+}
+
 func TestRemoveInDisputeKeepsState(t *testing.T) {
 	e := newEnv(t)
 	pid, chatID, msgID := e.published()
@@ -88,7 +129,7 @@ func TestRemoveFailureOverdue(t *testing.T) {
 	e.clk.Set(removeAt)
 	e.runJobs()
 	pub := e.publication(pid)
-	if !pub.Live() || !pub.RemovalOverdue || e.placement(pid).Status != domain.StatusPublished {
+	if !pub.Live() || !pub.RemovalOverdue || e.placement(pid).Status != domain.StatusRemoved {
 		t.Fatalf("after failure: %+v", pub)
 	}
 	first := e.jobRunAt(domain.RemoveKey(pid))
@@ -130,10 +171,10 @@ func TestRemoveFindsPostGone(t *testing.T) {
 	e.clk.Set(e.placement(pid).RemoveAt.Add(time.Second))
 	e.runJobs()
 	p := e.placement(pid)
-	if p.Status != domain.StatusDisputed || p.StatusReason != string(domain.ViolationRemovedEarly) {
+	if p.Status != domain.StatusRemoved || p.ClaimDeadlineAt == nil {
 		t.Fatalf("post gone at removal: %s %s", p.Status, p.StatusReason)
 	}
-	if pub := e.publication(pid); pub.RemovalReason != domain.RemovalExternal {
+	if pub := e.publication(pid); pub.RemovedAt == nil {
 		t.Fatalf("publication %+v", pub)
 	}
 }

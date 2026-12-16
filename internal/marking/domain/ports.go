@@ -58,6 +58,21 @@ type OrdAPI interface {
 	GetStatus(ctx context.Context, requestID string) (Receipt, error)
 }
 
+type Provider string
+
+const (
+	ProviderYandex Provider = "yandex_ord"
+	ProviderVK     Provider = "vk_ord"
+)
+
+type ProviderSource interface {
+	ProviderFor(context.Context, ObjectRef) (Provider, error)
+}
+
+type VersionPublishers interface {
+	PublisherIDs(context.Context, uuid.UUID) ([]uuid.UUID, error)
+}
+
 // Organizations — реквизиты организаций для ОРД. Реализация: переходник над account/postgres.
 type Organizations interface {
 	// Details — реквизиты организации; ErrNotFound — нет.
@@ -191,6 +206,9 @@ type Overview interface {
 
 // Config — параметры модуля (07 §8).
 type Config struct {
+	// Enable only when the VK worker and operator-specific monthly reporting
+	// are available. Bootstrap keeps this off until the VK rollout is ready.
+	PreferVKForNewCreatives bool
 	// KKTUCode — код ККТУ всех креативов (ORD_KKTU_CODE, A-42, Q-39).
 	KKTUCode string
 	// PlatformType — тип площадки канала (ORD_PLATFORM_TYPE, A-32, Q-13).

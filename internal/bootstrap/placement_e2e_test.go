@@ -208,7 +208,7 @@ func TestOrderPlacementsEndToEnd(t *testing.T) {
 	if r := blg1.do(http.MethodPost, "/blogger/placements/"+p1+"/accept", nil); r.status != http.StatusOK {
 		t.Fatalf("accept again: %d %s", r.status, r.body)
 	}
-	a.maxFake().SetMembership(chat1, max.Membership{IsAdmin: true, Permissions: []string{"write"}})
+	a.maxFake().SetMembership(chat1, max.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 	a.maxEvent(rightsEvent(chat1))
 	a.settle()
 	final := adv.order(t, order.ID)

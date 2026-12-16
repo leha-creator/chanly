@@ -160,7 +160,6 @@ func TestNewOrganizationRejects(t *testing.T) {
 		{"advertiser with kpp", func() NewOrganizationInput { in := advertiserLE(); in.Fields.KPP = s("770701001"); return in }, "kpp", ReasonNotAllowed},
 		{"legal entity without address", func() NewOrganizationInput { in := advertiserLE(); in.Fields.Address = nil; return in }, "address", ReasonRequired},
 		{"blank address", func() NewOrganizationInput { in := advertiserLE(); in.Fields.Address = s("  "); return in }, "address", ReasonRequired},
-		{"self-employed with address", func() NewOrganizationInput { in := bloggerSE(); in.Fields.Address = s("Москва"); return in }, "address", ReasonNotAllowed},
 		{"bad phone", func() NewOrganizationInput { in := advertiserLE(); in.Fields.Phone = s("89990000001"); return in }, "phone", ReasonInvalidFormat},
 		{"missing name", func() NewOrganizationInput { in := advertiserLE(); in.Fields.Name = nil; return in }, "name", ReasonRequired},
 		{"blogger without regime", func() NewOrganizationInput { in := bloggerLE(); in.Fields.TaxRegime = nil; return in }, "tax_regime", ReasonRequired},
@@ -273,6 +272,22 @@ func TestUpdate(t *testing.T) {
 	}
 	if _, err := b.Update(Fields{TaxRegime: ptr(TaxAUSN), VatRate: ptr(VatNone)}, now); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSelfEmployedOptionalAddress(t *testing.T) {
+	in := bloggerSE()
+	in.Fields.Address = s("  г. Москва, ул. Примерная, д. 1  ")
+	o, err := NewOrganization(uuid.New(), in, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Address == nil || *o.Address != "г. Москва, ул. Примерная, д. 1" {
+		t.Fatalf("address = %v", o.Address)
+	}
+	if changed, err := o.Update(Fields{Address: s("  ")}, now.Add(time.Minute)); err != nil ||
+		o.Address != nil || !slices.Equal(changed, []string{"address"}) {
+		t.Fatalf("clear address: changed %v, address %v, err %v", changed, o.Address, err)
 	}
 }
 

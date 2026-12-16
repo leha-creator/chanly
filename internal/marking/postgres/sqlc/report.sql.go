@@ -50,7 +50,7 @@ func (q *Queries) DeleteOrdStatistics(ctx context.Context, id uuid.UUID) error {
 }
 
 const getOrdInvoiceForUpdate = `-- name: GetOrdInvoiceForUpdate :one
-SELECT id, ord_contract_id, period, type, number, invoice_date, amount, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, report_finance, submission_uncertain FROM ord_invoice WHERE id = $1 FOR UPDATE
+SELECT id, ord_contract_id, period, type, number, invoice_date, amount, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, report_finance, submission_uncertain, provider FROM ord_invoice WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetOrdInvoiceForUpdate(ctx context.Context, id uuid.UUID) (OrdInvoice, error) {
@@ -77,6 +77,7 @@ func (q *Queries) GetOrdInvoiceForUpdate(ctx context.Context, id uuid.UUID) (Ord
 		&i.UpdatedAt,
 		&i.ReportFinance,
 		&i.SubmissionUncertain,
+		&i.Provider,
 	)
 	return i, err
 }
@@ -125,7 +126,7 @@ func (q *Queries) GetOrdReport(ctx context.Context, period pgtype.Date) (OrdRepo
 }
 
 const getOrdStatisticsForUpdate = `-- name: GetOrdStatisticsForUpdate :one
-SELECT id, creative_id, ord_platform_id, placement_id, period, impressions, shown_from, shown_to, amount, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, report_finance, submission_uncertain FROM ord_statistics WHERE id = $1 FOR UPDATE
+SELECT id, creative_id, ord_platform_id, placement_id, period, impressions, shown_from, shown_to, amount, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, report_finance, submission_uncertain, provider FROM ord_statistics WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetOrdStatisticsForUpdate(ctx context.Context, id uuid.UUID) (OrdStatistic, error) {
@@ -154,6 +155,7 @@ func (q *Queries) GetOrdStatisticsForUpdate(ctx context.Context, id uuid.UUID) (
 		&i.UpdatedAt,
 		&i.ReportFinance,
 		&i.SubmissionUncertain,
+		&i.Provider,
 	)
 	return i, err
 }
@@ -398,7 +400,7 @@ func (q *Queries) ListOrdInvoiceItemsOf(ctx context.Context, ordInvoiceID uuid.U
 }
 
 const listOrdInvoices = `-- name: ListOrdInvoices :many
-SELECT id, ord_contract_id, period, type, number, invoice_date, amount, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, report_finance, submission_uncertain FROM ord_invoice WHERE period = $1 ORDER BY number
+SELECT id, ord_contract_id, period, type, number, invoice_date, amount, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, report_finance, submission_uncertain, provider FROM ord_invoice WHERE period = $1 ORDER BY number
 `
 
 func (q *Queries) ListOrdInvoices(ctx context.Context, period pgtype.Date) ([]OrdInvoice, error) {
@@ -431,6 +433,7 @@ func (q *Queries) ListOrdInvoices(ctx context.Context, period pgtype.Date) ([]Or
 			&i.UpdatedAt,
 			&i.ReportFinance,
 			&i.SubmissionUncertain,
+			&i.Provider,
 		); err != nil {
 			return nil, err
 		}
@@ -474,7 +477,7 @@ func (q *Queries) ListOrdReports(ctx context.Context) ([]OrdReport, error) {
 }
 
 const listOrdStatistics = `-- name: ListOrdStatistics :many
-SELECT id, creative_id, ord_platform_id, placement_id, period, impressions, shown_from, shown_to, amount, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, report_finance, submission_uncertain FROM ord_statistics WHERE period = $1 ORDER BY created_at, id
+SELECT id, creative_id, ord_platform_id, placement_id, period, impressions, shown_from, shown_to, amount, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, report_finance, submission_uncertain, provider FROM ord_statistics WHERE period = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListOrdStatistics(ctx context.Context, period pgtype.Date) ([]OrdStatistic, error) {
@@ -509,6 +512,7 @@ func (q *Queries) ListOrdStatistics(ctx context.Context, period pgtype.Date) ([]
 			&i.UpdatedAt,
 			&i.ReportFinance,
 			&i.SubmissionUncertain,
+			&i.Provider,
 		); err != nil {
 			return nil, err
 		}

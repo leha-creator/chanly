@@ -1514,7 +1514,7 @@ paths:
       description: |
         Допустимо из `removed`. Удержание распределяется с полной долей, создаётся выплата блогеру —
         в одной транзакции. Повтор с тем же `Idempotency-Key` возвращает размещение без нового перехода.
-        `409 invalid_transition`: не из `removed`; `details.reason = publication_live` — пост ещё в канале.
+        `409 invalid_transition`: не из `removed`; `details.reason = publication_live` — срок ещё не истёк и пост в канале.
       parameters:
         - $ref: '#/components/parameters/Id'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1772,9 +1772,8 @@ paths:
       description: |
         Устаревший сценарий для прежних клиентов. Новые клиенты используют
         `/blogger/channels/connections`: подключение через личный диалог без поста в канале.
-        Блогер добавляет бота платформы в канал администратором с правами на публикацию
-        и удаление сообщений, затем отправляет этот код сообщением в канал; бот связывает
-        канал с организацией и удаляет сообщение (A-41). Код из 8 символов действует 60 минут,
+        Блогер добавляет бота платформы в канал администратором с правом публикации сообщений, затем отправляет этот код сообщением в канал; бот связывает
+        канал с организацией и при наличии права delete удаляет сообщение (A-41). Код из 8 символов действует 60 минут,
         регистр и пробелы по краям не важны. Новый код гасит прежний код организации.
         Не больше `CHANNEL_LINK_CODES_PER_HOUR` (10) кодов организации в час — `429` с
         `details.scope = channel_link_code` и `Retry-After: 3600`.
@@ -1795,7 +1794,7 @@ paths:
       summary: Подключить канал по имени
       description: |
         Основной сценарий: передайте channel_name (название, @тег, ссылку MAX или ID).
-        Сначала добавьте бота администратором канала с write/delete. Worker ищет среди
+        Сначала добавьте бота администратором канала с write. Право delete необязательно и включает автоматическое снятие постов. Worker ищет среди
         известных боту каналов и проверяет только доступ и права бота, без проверки
         личности или прав пользователя MAX, затем привязывает канал к организации.
         Название сопоставляется целиком без учёта регистра, без нечёткого поиска.
@@ -1842,9 +1841,9 @@ paths:
       description: |
         Доступно только пользователю, создавшему сессию, в той же организации.
         Для подключения по имени checking переходит в connected или failed; кандидаты
-        и подтверждение claim не нужны. Проверяются права бота write/delete.
+        и подтверждение claim не нужны. Проверяются права бота write.
         В старом сценарии без channel_name кандидаты возвращаются только в ready:
-        пользователь — владелец или администратор с write; бот имеет write/delete.
+        пользователь — владелец или администратор с write; бот имеет write.
         checking и connecting — опрашивать до смены статуса.
         Пустой ready: добавьте бота, проверьте права и повторите refresh.
         failed/max_unavailable означает сбой MAX, а не отсутствие каналов.
@@ -1933,7 +1932,7 @@ paths:
         Ошибка любой части откатывает профиль, цены и эффекты. Старый PUT /prices сохраняется.
         Черновик, отклонённую заявку и канал в ожидании прав можно сохранять по частям.
         Явная подача (`submit_for_moderation: true`) переводит `draft` или `rejected` в `moderation`
-        после проверки итоговых полей. Нужны действующая категория и права администратора бота write/delete.
+        после проверки итоговых полей. Нужны действующая категория и права администратора бота write.
         Хотя бы один активный формат должен быть включён. Цена каждого включённого активного формата должна
         быть в допустимом диапазоне, включая ранее сохранённые цены (`prices/out_of_range`).
         Описание необязательно (до 2000 символов).
@@ -3094,8 +3093,8 @@ paths:
       description: |
         Роль: moderator, senior. Решение окончательное: повтор — `409 conflict` с
         `details.reason = dispute_resolved`. `full_payout` или `proportional` (размещение станет
-        `accepted`) при живой публикации — `409 invalid_transition` с `details.transition = P-15`
-        и `details.reason = publication_live` (удалите пост или дождитесь снятия по сроку).
+        `accepted`) при живой публикации до конца срока — `409 invalid_transition` с `details.transition = P-15`
+        и `details.reason = publication_live` (удалите пост или дождитесь окончания срока).
         `full_refund` при живой публикации удаляет пост сейчас. Правила `share` и поле
         `performance_share` в отказах — как у предпросмотра. Комментарий из одних пробелов — `422`
         с `details.field = comment`, `details.reason = length`.
@@ -5201,7 +5200,7 @@ paths:
       description: |
         Заменяет планировщик и внешние системы:
         `P-08` — публикация (`scheduled → published`, часы сдвигаются на `publish_at`, если он в будущем);
-        `P-10` — снятие (`published → removed`, часы сдвигаются на `remove_at`);
+        `P-10` — окончание размещения (`published → removed`, часы сдвигаются на `remove_at`);
         `P-16` — выплата прошла (`accepted → paid`).
       security: []
       parameters:
@@ -5815,7 +5814,7 @@ components:
         address:
           type: string
           maxLength: 500
-          description: Обязателен у `legal_entity` и `sole_proprietor`; у `self_employed` — `422 not_allowed`
+          description: Юридический адрес для `legal_entity`, адрес регистрации для `sole_proprietor` и `self_employed`. У `self_employed` необязателен.
         tax_regime:
           allOf: [{ $ref: '#/components/schemas/TaxRegime' }]
           description: У `self_employed` без значения — `npd`
@@ -6553,7 +6552,7 @@ components:
           items: { type: string }
         missing_permissions:
           type: array
-          description: Обязательные права бота (`write`, `delete`), которых нет (A-01)
+          description: Обязательные права бота (`write`), которых нет (A-01)
           items: { type: string }
         rkn_number: { type: string }
         rkn_status: { $ref: '#/components/schemas/RknStatus' }
@@ -7384,7 +7383,7 @@ components:
             status_changed_at: { type: string, format: date-time }
             total_amount: { $ref: '#/components/schemas/Money' }
             refund_amount: { $ref: '#/components/schemas/Money' }
-            removal_overdue: { type: boolean, description: Пост жив после `remove_at` или снятие по сроку не удалось }
+            removal_overdue: { type: boolean, description: Задержка завершения размещения или ошибка автоматического снятия }
             created_at: { type: string, format: date-time }
     PlacementViolation:
       type: object

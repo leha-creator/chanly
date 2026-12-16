@@ -131,7 +131,7 @@ func TestChannelConnection(t *testing.T) {
 	const chatID = -70000000001
 	fake.SetChat(max.Chat{ChatID: chatID, Type: max.ChatTypeChannel, Title: "Рецепты", IsPublic: true,
 		Link: "https://max.ru/recipes", ParticipantsCount: 12000})
-	fake.SetMembership(chatID, max.Membership{IsAdmin: true, Permissions: []string{"write"}})
+	fake.SetMembership(chatID, max.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 
 	blg := a.bloggerClient("blogger.s12@example.ru")
 	var secrets []string
@@ -157,11 +157,11 @@ func TestChannelConnection(t *testing.T) {
 		t.Fatalf("unclaimed channel visible in cabinet: %+v", list)
 	}
 
-	// Шаг 3–4: код в канале. Без права delete — pending_rights с перечнем.
+	// Шаг 3–4: код в канале. Без права write — pending_rights с перечнем.
 	a.maxEvent(codeEvent(chatID, "mid.code.1", issued.Code))
 	a.settle()
 	list := blg.channels(t)
-	if len(list) != 1 || list[0].Status != "pending_rights" || !slices.Equal(list[0].MissingPermissions, []string{"delete"}) {
+	if len(list) != 1 || list[0].Status != "pending_rights" || !slices.Equal(list[0].MissingPermissions, []string{"write"}) {
 		t.Fatalf("after code: %+v", list)
 	}
 	if !slices.Contains(fake.Deleted(), "mid.code.1") {
@@ -182,7 +182,7 @@ func TestChannelConnection(t *testing.T) {
 	}
 
 	// Блогер может оформить канал после выдачи прав.
-	fake.SetMembership(chatID, max.Membership{IsAdmin: true, Permissions: []string{"write", "delete", "edit"}})
+	fake.SetMembership(chatID, max.Membership{IsAdmin: true, Permissions: []string{"write"}})
 	a.maxEvent(rightsEvent(chatID))
 	a.settle()
 	if s := blg.channels(t)[0].Status; s != "draft" {

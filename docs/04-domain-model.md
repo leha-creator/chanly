@@ -84,7 +84,7 @@ erDiagram
 | `contact_name` | `text` | да | |
 | `phone` | `text` | да | |
 | `kpp` | `text` | нет | 9 цифр. Только для `legal_entity` |
-| `address` | `text` | нет | Юридический адрес для `legal_entity`, адрес регистрации для `sole_proprietor`. У `self_employed` не запрашивается |
+| `address` | `text` | нет | Юридический адрес для `legal_entity`, адрес регистрации для `sole_proprietor` и `self_employed`. У `self_employed` необязателен |
 | `tax_regime` | `text` | нет | Режим налогообложения (§9). Допустимые значения зависят от `legal_type` — таблица ниже |
 | `vat_rate` | `text` | нет | Ставка НДС (§9). Допустимые значения зависят от `tax_regime` — таблица ниже |
 | `tax_document_storage_key`, `tax_document_sha256` | `text` | нет | Необязательный файл документа о режиме; регистрация, в том числе НПД, разрешена без файла |
@@ -186,7 +186,7 @@ erDiagram
 | `moderated_at`, `moderated_by` | `timestamptz`, `uuid` | нет | |
 | `ord_platform_ready_at` | `timestamptz` | нет | Площадка канала зарегистрирована в ОРД (принята или подтверждена). Каталог и корзина показывают канал только при непустом значении. Ставит модуль каналов по сигналу маркировки; при `ORD_ENABLED=false` — при одобрении |
 
-Ограничение: канал может быть `active` только при `organization_id is not null`, правах `write` и `delete`, заполненной категории, хотя бы одной включённой цене и (`subscribers_count <= 10000` или `rkn_status = 'confirmed'`). В базе ограничение закреплено проверкой `channel_active_requirements` и отложенным триггером-ограничением `channel_active_requires_price` на `channel` и `channel_price`: при фиксации транзакции у канала в `active` есть включённая цена активного формата. Порог РКН — параметр конфигурации `RKN_SUBSCRIBERS_THRESHOLD`, его проверяет модуль каналов.
+Ограничение: канал может быть `active` только при `organization_id is not null`, статусе администратора бота и праве `write`, заполненной категории, хотя бы одной включённой цене и (`subscribers_count <= 10000` или `rkn_status = 'confirmed'`). В базе ограничение закреплено проверкой `channel_active_requirements` и отложенным триггером-ограничением `channel_active_requires_price` на `channel` и `channel_price`: при фиксации транзакции у канала в `active` есть включённая цена активного формата. Порог РКН — параметр конфигурации `RKN_SUBSCRIBERS_THRESHOLD`, его проверяет модуль каналов.
 
 ### channel_connection
 

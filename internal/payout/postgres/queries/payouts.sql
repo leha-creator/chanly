@@ -65,26 +65,39 @@ ORDER BY created_at DESC, id DESC
 LIMIT @lim;
 
 -- name: AdminPagePayouts :many
--- Реестр выплат администратора (adm/payouts): страница со смещением; общее число — AdminCountPayouts.
+-- В реестре и сводке учитываем только последнюю попытку размещения. CSV сохраняет всю историю.
 SELECT * FROM payout
-WHERE (@status::text = '' OR status = @status)
-  AND (NOT @has_org::bool OR blogger_organization_id = @organization_id)
-  AND (NOT @has_from::bool OR created_at >= @from_at)
-  AND (NOT @has_to::bool OR created_at < @to_at)
-ORDER BY created_at DESC, id DESC
+WHERE NOT EXISTS (
+    SELECT 1 FROM payout newer
+    WHERE newer.placement_id = payout.placement_id AND newer.attempt > payout.attempt
+  )
+  AND (@status::text = '' OR payout.status = @status)
+  AND (NOT @has_org::bool OR payout.blogger_organization_id = @organization_id)
+  AND (NOT @has_from::bool OR payout.created_at >= @from_at)
+  AND (NOT @has_to::bool OR payout.created_at < @to_at)
+ORDER BY payout.created_at DESC, payout.id DESC
 LIMIT @lim OFFSET @off;
 
 -- name: AdminCountPayouts :one
 SELECT count(*)::int FROM payout
-WHERE (@status::text = '' OR status = @status)
-  AND (NOT @has_org::bool OR blogger_organization_id = @organization_id)
-  AND (NOT @has_from::bool OR created_at >= @from_at)
-  AND (NOT @has_to::bool OR created_at < @to_at);
+WHERE NOT EXISTS (
+    SELECT 1 FROM payout newer
+    WHERE newer.placement_id = payout.placement_id AND newer.attempt > payout.attempt
+  )
+  AND (@status::text = '' OR payout.status = @status)
+  AND (NOT @has_org::bool OR payout.blogger_organization_id = @organization_id)
+  AND (NOT @has_from::bool OR payout.created_at >= @from_at)
+  AND (NOT @has_to::bool OR payout.created_at < @to_at);
 
 -- name: AdminPayoutTotals :many
 -- Сводка реестра: число и сумма по состояниям.
 SELECT status, count(*)::int AS n, coalesce(sum(amount), 0)::bigint AS amount
-FROM payout GROUP BY status ORDER BY status;
+FROM payout
+WHERE NOT EXISTS (
+    SELECT 1 FROM payout newer
+    WHERE newer.placement_id = payout.placement_id AND newer.attempt > payout.attempt
+  )
+GROUP BY status ORDER BY status;
 
 -- name: ListPlacementPayouts :many
 -- Попытки выплаты размещения для карточки администратора, новые сверху.

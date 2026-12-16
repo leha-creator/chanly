@@ -388,6 +388,7 @@ type Creative struct {
 	SentAt         *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Provider       string
 }
 
 type Dispute struct {
@@ -643,6 +644,7 @@ type OrdContract struct {
 	SentAt                   *time.Time
 	CreatedAt                time.Time
 	UpdatedAt                time.Time
+	Provider                 string
 }
 
 type OrdInvoice struct {
@@ -666,6 +668,7 @@ type OrdInvoice struct {
 	UpdatedAt           time.Time
 	ReportFinance       []byte
 	SubmissionUncertain bool
+	Provider            string
 }
 
 type OrdInvoiceCreative struct {
@@ -707,6 +710,7 @@ type OrdOrganization struct {
 	SentAt         *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Provider       string
 }
 
 type OrdPlatform struct {
@@ -726,6 +730,7 @@ type OrdPlatform struct {
 	SentAt         *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Provider       string
 }
 
 type OrdReport struct {
@@ -760,6 +765,7 @@ type OrdStatistic struct {
 	UpdatedAt           time.Time
 	ReportFinance       []byte
 	SubmissionUncertain bool
+	Provider            string
 }
 
 type Order struct {

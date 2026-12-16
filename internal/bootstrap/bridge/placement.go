@@ -6,6 +6,7 @@ package bridge
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -88,6 +89,7 @@ func offer(pc channelapp.PlacementChannel) domain.ChannelOffer {
 	}
 	return domain.ChannelOffer{
 		Ref:       domain.ChannelRef{ID: c.ID, Title: c.Title, IconURL: c.IconURL, Link: c.Link},
+		CanDelete: c.BotIsAdmin && slices.Contains(c.BotPermissions, channeldomain.PermissionDelete),
 		MaxChatID: c.MaxChatID, OwnerOrgID: c.OrganizationID, Active: c.Status == channeldomain.StatusActive, Visible: pc.Visible,
 		Prices: prices,
 	}

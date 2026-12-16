@@ -52,9 +52,9 @@ func (h *Handlers) GetPayoutReview(ctx context.Context, req apigen.GetPayoutRevi
 		if r.SignatureForm != "" && r.Workflow.Phase != "legacy" && view.ProviderStatus != "unknown" {
 			view.Documents = r.Workflow.Documents
 		}
-		// Admin cards expose downloads only, never executor signing links.
+		// Only the freshly verified executor act link is available to a senior.
 		view.Documents.AgreementSigningURL = ""
-		view.Documents.AcceptanceSigningURL = ""
+		view.Documents.AcceptanceSigningURL = r.ExecutorActURL
 		view.Documents.ManualFormURL = ""
 	}
 	out, err := h.adminPayouts(ctx, items)

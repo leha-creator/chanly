@@ -53,7 +53,7 @@ func (a *testApp) discoverConnectionChannel(chatID, userID int64) uuid.UUID {
 	a.t.Helper()
 	fake := a.maxFake()
 	fake.SetChat(max.Chat{ChatID: chatID, Type: max.ChatTypeChannel, Title: "Канал без технического поста", IsPublic: true, Link: "https://max.ru/test"})
-	fake.SetMembership(chatID, max.Membership{IsAdmin: true, Permissions: []string{"write", "delete"}})
+	fake.SetMembership(chatID, max.Membership{IsAdmin: true, Permissions: []string{"write"}})
 	fake.SetUserMembership(chatID, userID, max.Membership{IsAdmin: true, Permissions: []string{"write"}})
 	// Actorless discovery is sufficient: it is not used as proof of ownership.
 	a.maxEvent(fmt.Sprintf(`{"update_type":"bot_admin_permissions_changed","chat_id":%d,"is_channel":true}`, chatID))
@@ -168,7 +168,7 @@ func TestChannelConnectionRechecksRights(t *testing.T) {
 	}{
 		{"user", "user_rights_required", func(a *testApp) { a.maxFake().SetUserMembership(-911, 5001, max.Membership{}) }},
 		{"bot", "bot_rights_required", func(a *testApp) {
-			a.maxFake().SetMembership(-911, max.Membership{IsAdmin: true, Permissions: []string{"write"}})
+			a.maxFake().SetMembership(-911, max.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 		}},
 		{"removed", "channel_unavailable", func(a *testApp) { a.maxEvent(`{"update_type":"bot_removed","chat_id":-911}`); a.settle() }},
 	} {

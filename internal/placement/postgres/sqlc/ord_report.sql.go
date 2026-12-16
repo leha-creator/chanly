@@ -12,6 +12,33 @@ import (
 	"github.com/google/uuid"
 )
 
+const listOrdVersionPublishers = `-- name: ListOrdVersionPublishers :many
+SELECT DISTINCT p.blogger_organization_id
+FROM "order" o
+JOIN placement p ON p.order_id = o.id
+WHERE o.current_post_version_id = $1
+`
+
+func (q *Queries) ListOrdVersionPublishers(ctx context.Context, versionID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listOrdVersionPublishers, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var blogger_organization_id uuid.UUID
+		if err := rows.Scan(&blogger_organization_id); err != nil {
+			return nil, err
+		}
+		items = append(items, blogger_organization_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const livePublicationViews = `-- name: LivePublicationViews :many
 SELECT id, views, views_checked_at FROM publication
 WHERE removed_at IS NULL AND published_at < $1::timestamptz

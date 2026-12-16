@@ -161,11 +161,11 @@ func TestRemoveStartsClaimWindow(t *testing.T) {
 	}
 	removedAt := p.RemoveAt.Add(4 * time.Second)
 	views := 1200
-	c, err := p.Remove(&views, removedAt, DefaultControlRules)
+	c, err := p.FinishPeriod(&views, &removedAt, removedAt, DefaultControlRules)
 	if err != nil {
 		t.Fatal(err)
 	}
-	claim := removedAt.Add(24 * time.Hour)
+	claim := p.RemoveAt.Add(24 * time.Hour)
 	if p.Status != StatusRemoved || *p.FinalViews != 1200 || !p.ClaimDeadlineAt.Equal(claim) || !p.RemovedAt.Equal(removedAt) {
 		t.Fatalf("P-10: %+v", p)
 	}

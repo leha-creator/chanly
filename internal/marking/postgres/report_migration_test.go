@@ -48,13 +48,12 @@ func TestLegacyInvoiceReceiptMigration(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	ct := domain.Contract{ID: ids.New(), Kind: domain.ContractInitial, ClientOrganizationID: f.org(), ContractorOrganizationID: f.org(), Sync: domain.NewSyncState(), CreatedAt: t0, UpdatedAt: t0}
-	if _, _, err := f.s.Contracts().Insert(ctx, ct); err != nil {
-		t.Fatal(err)
-	}
+	contractID := ids.New()
+	f.exec(`INSERT INTO ord_contract (id,kind,client_organization_id,contractor_organization_id,sync_status,created_at,updated_at)
+ VALUES ($1,'initial',$2,$3,'pending',now(),now())`, contractID, f.org(), f.org())
 	id := ids.New()
 	f.exec(`INSERT INTO ord_invoice (id,ord_contract_id,period,type,number,invoice_date,amount,sync_status,sync_request_id,sync_attempts,sent_at,created_at,updated_at)
- VALUES ($1,$2,'2026-10-01','act','legacy-test','2026-10-31',100,'sent','old-links-receipt',1,now(),now(),now())`, id, ct.ID)
+ VALUES ($1,$2,'2026-10-01','act','legacy-test','2026-10-31',100,'sent','old-links-receipt',1,now(),now(),now())`, id, contractID)
 	if err := migrate(db.MigrateUp); err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +70,12 @@ func TestLegacyInvoiceReceiptMigration(t *testing.T) {
 	}
 	if receipt == nil || *receipt != "old-links-receipt" {
 		t.Fatal("legacy links receipt lost")
+	}
+	for _, kind := range []domain.ObjectType{domain.TypeInvoice, domain.TypeInvoiceCreatives} {
+		provider, err := f.s.ProviderFor(ctx, domain.ObjectRef{Type: kind, ID: id})
+		if err != nil || provider != domain.ProviderYandex {
+			t.Fatalf("legacy %s provider = %q, %v", kind, provider, err)
+		}
 	}
 	downLater()
 	if err := migrate(db.MigrateDown); err == nil {

@@ -29,7 +29,7 @@ func OperationObserved(action, status string) bool {
 		return status != ""
 	case "complete":
 		return status == "accepting" || status == "completed" || status == "paying" || status == "paid"
-	case "sign_act":
+	case "sign_act", "resume_sign_act":
 		return status == "completed" || status == "paying" || status == "paid"
 	case "pay":
 		return status == "paying" || status == "paid"
@@ -41,13 +41,18 @@ func OperationObserved(action, status string) bool {
 
 func NextTaskAction(t ProviderTask) string {
 	switch t.Status {
-	case "inwork":
-		return "complete"
-	case "accepting":
-		if t.ActRequired != nil && *t.ActRequired {
+	case "inwork", "accepting":
+		if t.ActRequired == nil {
+			return ""
+		}
+		if !*t.ActRequired {
+			return "complete"
+		}
+		// Only the executor can move a required act from inwork to accepting.
+		if t.Status == "accepting" {
 			return "sign_act"
 		}
-		return "complete"
+		return ""
 	case "completed":
 		return "pay"
 	}

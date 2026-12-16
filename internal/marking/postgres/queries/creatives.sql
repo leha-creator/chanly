@@ -4,11 +4,11 @@
 INSERT INTO creative (
     id, post_version_id, ord_contract_id, erid, erid_received_at, erir_status, erir_error, ord_external_id,
     sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at,
-    created_at, updated_at
+    created_at, updated_at, provider
 ) VALUES (
     @id, @post_version_id, @ord_contract_id, @erid, @erid_received_at, @erir_status, @erir_error, @ord_external_id,
     @sync_status, @sync_request_id, @sync_error, @sync_attempts, @synced_at, @payload_hash, @ord_status, @sent_at,
-    @created_at, @updated_at
+    @created_at, @updated_at, @provider
 ) ON CONFLICT (post_version_id) DO NOTHING;
 
 -- name: GetCreativeByVersion :one

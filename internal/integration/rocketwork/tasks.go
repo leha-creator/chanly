@@ -97,9 +97,11 @@ func (t TaskTerms) wire() taskCreateDTO {
 // TaskSnapshot separates agreement/payment/document states from the legacy
 // Payment port. Amounts are exact; optional financial data stays optional.
 type TaskSnapshot struct {
+	UpdatedAt                                          time.Time
 	DocumentNumber, DocumentDate, PeriodFrom, PeriodTo string
 	Autosignable, Autopayable, Autocomplete            *bool
 	HasSettlementActivity                              bool
+	ActAwaitingCustomer                                bool
 	PaidAt                                             *time.Time
 	RetainedTaxKopecks                                 *int64
 	Documents                                          TaskDocuments
@@ -141,12 +143,19 @@ func (d taskDTO) snapshot() (TaskSnapshot, error) {
 		return TaskSnapshot{}, err
 	}
 	s := TaskSnapshot{ID: d.ID, ExternalID: d.ExternalID, Type: d.Type, Status: d.Status, EmploymentKind: d.EmploymentKind, AmountKopecks: amount, TaxRetention: d.TaxRetention, ActRequired: d.ActRequired, ReceiptURL: d.ReceiptURI, SignatureForm: d.SignatureForm}
+	if d.UpdatedAt != "" {
+		s.UpdatedAt, err = time.Parse(time.RFC3339Nano, d.UpdatedAt)
+		if err != nil || s.UpdatedAt.IsZero() {
+			return TaskSnapshot{}, ErrFormat
+		}
+	}
 	s.DocumentNumber, s.DocumentDate = d.DocumentNumber, d.DocumentDate
 	if at, err := time.Parse(time.RFC3339, d.DocumentDate); err == nil {
 		s.DocumentDate = at.Format(time.DateOnly)
 	}
 	s.PeriodFrom, s.PeriodTo = d.PeriodFrom, d.PeriodTo
 	s.Autosignable, s.Autopayable, s.Autocomplete = d.Autosignable, d.Autopayable, d.Autocomplete
+	s.ActAwaitingCustomer = d.AcceptanceSignedAt != nil && *d.AcceptanceSignedAt != "" && d.CompletedAt == nil && d.PaidAt == nil && s.Status == "accepting"
 	s.HasSettlementActivity = d.AcceptanceSignedAt != nil || d.CompletedAt != nil || d.PaidAt != nil
 	if d.PaidAt != nil {
 		at, err := time.Parse(time.RFC3339Nano, *d.PaidAt)

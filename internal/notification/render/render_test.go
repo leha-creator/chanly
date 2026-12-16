@@ -67,7 +67,7 @@ func TestFormatting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if title != "Пост снят из «Кухня_у_Маши»" {
+	if title != "Завершено размещение в «Кухня_у_Маши»" {
 		t.Fatalf("title %q", title)
 	}
 	if !strings.Contains(text, "Просмотров: 12 345.") || !strings.Contains(text, "26.10.2026 15:00 МСК") {

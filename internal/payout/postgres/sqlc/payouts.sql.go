@@ -14,10 +14,14 @@ import (
 
 const adminCountPayouts = `-- name: AdminCountPayouts :one
 SELECT count(*)::int FROM payout
-WHERE ($1::text = '' OR status = $1)
-  AND (NOT $2::bool OR blogger_organization_id = $3)
-  AND (NOT $4::bool OR created_at >= $5)
-  AND (NOT $6::bool OR created_at < $7)
+WHERE NOT EXISTS (
+    SELECT 1 FROM payout newer
+    WHERE newer.placement_id = payout.placement_id AND newer.attempt > payout.attempt
+  )
+  AND ($1::text = '' OR payout.status = $1)
+  AND (NOT $2::bool OR payout.blogger_organization_id = $3)
+  AND (NOT $4::bool OR payout.created_at >= $5)
+  AND (NOT $6::bool OR payout.created_at < $7)
 `
 
 type AdminCountPayoutsParams struct {
@@ -120,11 +124,15 @@ func (q *Queries) AdminListPayouts(ctx context.Context, arg AdminListPayoutsPara
 
 const adminPagePayouts = `-- name: AdminPagePayouts :many
 SELECT id, placement_id, blogger_organization_id, method, rocketwork_contractor_id, amount, attempt, status, external_id, provider_fee, receipt_url, bank_reference, failure_code, failure_message, sent_at, completed_at, idempotency_key, lock_version, created_by, created_at, updated_at, reconciliation_required FROM payout
-WHERE ($1::text = '' OR status = $1)
-  AND (NOT $2::bool OR blogger_organization_id = $3)
-  AND (NOT $4::bool OR created_at >= $5)
-  AND (NOT $6::bool OR created_at < $7)
-ORDER BY created_at DESC, id DESC
+WHERE NOT EXISTS (
+    SELECT 1 FROM payout newer
+    WHERE newer.placement_id = payout.placement_id AND newer.attempt > payout.attempt
+  )
+  AND ($1::text = '' OR payout.status = $1)
+  AND (NOT $2::bool OR payout.blogger_organization_id = $3)
+  AND (NOT $4::bool OR payout.created_at >= $5)
+  AND (NOT $6::bool OR payout.created_at < $7)
+ORDER BY payout.created_at DESC, payout.id DESC
 LIMIT $9 OFFSET $8
 `
 
@@ -140,7 +148,7 @@ type AdminPagePayoutsParams struct {
 	Lim            int32
 }
 
-// Реестр выплат администратора (adm/payouts): страница со смещением; общее число — AdminCountPayouts.
+// В реестре и сводке учитываем только последнюю попытку размещения. CSV сохраняет всю историю.
 func (q *Queries) AdminPagePayouts(ctx context.Context, arg AdminPagePayoutsParams) ([]Payout, error) {
 	rows, err := q.db.Query(ctx, adminPagePayouts,
 		arg.Status,
@@ -196,7 +204,12 @@ func (q *Queries) AdminPagePayouts(ctx context.Context, arg AdminPagePayoutsPara
 
 const adminPayoutTotals = `-- name: AdminPayoutTotals :many
 SELECT status, count(*)::int AS n, coalesce(sum(amount), 0)::bigint AS amount
-FROM payout GROUP BY status ORDER BY status
+FROM payout
+WHERE NOT EXISTS (
+    SELECT 1 FROM payout newer
+    WHERE newer.placement_id = payout.placement_id AND newer.attempt > payout.attempt
+  )
+GROUP BY status ORDER BY status
 `
 
 type AdminPayoutTotalsRow struct {

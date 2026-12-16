@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -44,6 +45,8 @@ func runAdminPayout(ctx context.Context, cfg Config, log *slog.Logger, args []st
 	}
 	fs := flag.NewFlagSet("admin payout "+cmd, flag.ContinueOnError)
 	fs.SetOutput(out)
+	correlation := fs.String("correlation-id", "", "original operation correlation id")
+	blockedLog := fs.String("preflight-log", "", "verified worker JSON record for the blocked sign_act")
 	taskID := fs.Int64("task-id", 0, "existing Rocket Work task")
 	amount := fs.Int64("amount-kopecks", 0, "expected payout amount")
 	fee := fs.Int64("max-commission-kopecks", -1, "commission ceiling")
@@ -74,6 +77,8 @@ func runAdminPayout(ctx context.Context, cfg Config, log *slog.Logger, args []st
 		ok = *f.limit > 0
 	case "retry":
 		ok = need(f.payout, f.reason, f.email)
+	case "confirm-unsent-act":
+		ok = need(f.payout, f.reason, f.email, correlation, blockedLog) && *taskID > 0
 	case "link-created":
 		ok = need(f.payout, f.reason, f.email) && *taskID > 0
 	case "retry-create-only":
@@ -155,6 +160,25 @@ func runAdminPayout(ctx context.Context, cfg Config, log *slog.Logger, args []st
 		return errUsage
 	}
 	switch cmd {
+	case "confirm-unsent-act":
+		opID, err := uuid.Parse(*correlation)
+		var event struct {
+			Time               time.Time
+			TaskID             *int64     `json:"task_id"`
+			CorrelationID      *uuid.UUID `json:"correlation_id"`
+			PayoutID           *uuid.UUID `json:"payout_id"`
+			Msg, Action, Level string
+		}
+		if err != nil || json.Unmarshal([]byte(*blockedLog), &event) != nil || event.Msg != "rocketwork task action not allowed" || event.Action != "sign_act" || event.Level != "WARN" || event.Time.IsZero() {
+			return errUsage
+		}
+		if (event.TaskID != nil && *event.TaskID != *taskID) || (event.CorrelationID != nil && *event.CorrelationID != opID) || (event.PayoutID != nil && *event.PayoutID != id) {
+			return errUsage
+		}
+		if err = m.payout.ConfirmUnsentAct(ctx, id, admin, opID, *taskID, event.Time, *f.reason); err != nil {
+			return err
+		}
+		fmt.Fprintf(out, "payout %s: preflight block recorded; fresh manual approval required\n", id)
 	case "retry-create-only":
 		next, err := m.payout.RetryRejectedCreate(ctx, id, admin, *f.reason, money.Kopecks(*amount), money.Kopecks(*fee))
 		if err != nil {

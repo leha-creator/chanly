@@ -26,7 +26,7 @@ func (q *Queries) DeleteUnsentCreative(ctx context.Context, id uuid.UUID) (int64
 }
 
 const getCreativeByVersion = `-- name: GetCreativeByVersion :one
-SELECT id, post_version_id, ord_contract_id, erid, erid_received_at, erir_status, erir_error, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at FROM creative WHERE post_version_id = $1
+SELECT id, post_version_id, ord_contract_id, erid, erid_received_at, erir_status, erir_error, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM creative WHERE post_version_id = $1
 `
 
 func (q *Queries) GetCreativeByVersion(ctx context.Context, postVersionID uuid.UUID) (Creative, error) {
@@ -51,12 +51,13 @@ func (q *Queries) GetCreativeByVersion(ctx context.Context, postVersionID uuid.U
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
 	)
 	return i, err
 }
 
 const getCreativeForUpdate = `-- name: GetCreativeForUpdate :one
-SELECT id, post_version_id, ord_contract_id, erid, erid_received_at, erir_status, erir_error, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at FROM creative WHERE id = $1 FOR UPDATE
+SELECT id, post_version_id, ord_contract_id, erid, erid_received_at, erir_status, erir_error, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM creative WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetCreativeForUpdate(ctx context.Context, id uuid.UUID) (Creative, error) {
@@ -81,6 +82,7 @@ func (q *Queries) GetCreativeForUpdate(ctx context.Context, id uuid.UUID) (Creat
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
 	)
 	return i, err
 }
@@ -90,11 +92,11 @@ const insertCreative = `-- name: InsertCreative :execrows
 INSERT INTO creative (
     id, post_version_id, ord_contract_id, erid, erid_received_at, erir_status, erir_error, ord_external_id,
     sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at,
-    created_at, updated_at
+    created_at, updated_at, provider
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12, $13, $14, $15, $16,
-    $17, $18
+    $17, $18, $19
 ) ON CONFLICT (post_version_id) DO NOTHING
 `
 
@@ -117,6 +119,7 @@ type InsertCreativeParams struct {
 	SentAt         *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Provider       string
 }
 
 // Креативы версий поста (04 §6, D-07).
@@ -140,6 +143,7 @@ func (q *Queries) InsertCreative(ctx context.Context, arg InsertCreativeParams) 
 		arg.SentAt,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Provider,
 	)
 	if err != nil {
 		return 0, err

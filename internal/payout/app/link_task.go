@@ -57,7 +57,8 @@ func (s *Service) LinkCreatedTask(ctx context.Context, id uuid.UUID, taskID int6
 			return err
 		}
 		now := s.Clock.Now()
-		current.TaskID, current.ObservedStatus, current.Phase, current.UpdatedAt = &taskID, t.Status, "reconcile", now
+		current.TaskID, current.Phase, current.UpdatedAt = &taskID, "reconcile", now
+		rememberTask(&current, t)
 		if err = store.UpdateWorkflow(ctx, current); err != nil {
 			return err
 		}

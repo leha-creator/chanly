@@ -31,11 +31,16 @@ func newMarkingService(cfg Config, in *infra, txRunner tx.Runner, queue job.Enqu
 	deps := markingapp.Deps{
 		Organizations: store.Organizations(), Contracts: store.Contracts(), Platforms: store.Platforms(),
 		Creatives: store.Creatives(), Overview: store.Overview(),
-		Reports: store.Reports(), Source: bridge.MarkingReportSource{Store: placementReports},
-		Accounts: bridge.MarkingOrganizations{Orgs: accountStore.Organizations()}, Posts: postPorts, Versions: postPorts,
+		Providers: store,
+		Reports:   store.Reports(), Source: bridge.MarkingReportSource{Store: placementReports},
+		Accounts: bridge.MarkingOrganizations{Orgs: accountStore.Organizations(), PlatformAddress: cfg.Billing.PlatformAddress},
+		Posts:    postPorts, Versions: postPorts,
 		Channels: channels,
 		Tx:       txRunner, Jobs: queue, Audit: auditLog, Clock: in.clock, Log: in.log,
 		Config: cfg.MarkingConfig(),
+	}
+	if placementReports != nil {
+		deps.Publishers = placementReports
 	}
 	if in.ord != nil {
 		deps.Ord = bridge.MarkingOrd{Client: in.ord}

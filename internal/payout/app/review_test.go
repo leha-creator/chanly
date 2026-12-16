@@ -25,9 +25,22 @@ func TestWorkflowManualReview(t *testing.T) {
 	if err := e.svc.Send(ctx, id, 1); err != nil || provider.creates != 0 {
 		t.Fatal("unapproved create", err)
 	}
-	for _, action := range []string{"create", "complete", "sign_act", "pay"} {
+	for _, action := range []string{"create", "sign_act", "pay"} {
+		if action == "sign_act" {
+			provider.task.Documents.AcceptanceSigningURL = "https://example.test/act"
+			waiting, err := e.svc.ReviewPayout(ctx, id)
+			if err != nil || waiting.NextAction != "" || waiting.Token != "" || waiting.ExecutorActURL != provider.task.Documents.AcceptanceSigningURL || len(provider.actions) != 0 {
+				t.Fatal("expected executor signature", err)
+			}
+			provider.task.Documents.AcceptanceSigningURL = ""
+			waiting, err = e.svc.ReviewPayout(ctx, id)
+			if err != nil || waiting.ExecutorActURL != "" || waiting.NextAction != "" {
+				t.Fatal("stale link or unexpected action")
+			}
+			provider.task.Status = "accepting"
+		}
 		r, err := e.svc.ReviewPayout(ctx, id)
-		if err != nil || r.NextAction != action || !r.Manual {
+		if err != nil || r.NextAction != action || !r.Manual || r.ExecutorActURL != "" {
 			t.Fatalf("expected %s got %s (%s) %v", action, r.NextAction, r.Note, err)
 		}
 		if err = e.svc.ApproveStep(ctx, id, e.admin, action, "stale", "approved"); !errors.Is(err, domain.ErrInvalidPayoutState) {
@@ -66,10 +79,10 @@ func TestWorkflowManualReview(t *testing.T) {
 			t.Fatal("early payment")
 		}
 	}
-	if provider.creates != 1 || provider.actions["complete"] != 1 || provider.actions["sign_act"] != 1 || provider.actions["pay"] != 1 {
+	if provider.creates != 1 || provider.actions["complete"] != 0 || provider.actions["sign_act"] != 1 || provider.actions["pay"] != 1 {
 		t.Fatal(provider.actions)
 	}
-	if n := e.count("SELECT count(*) FROM payout_step_approval WHERE payout_id=$1", id); n != 4 {
+	if n := e.count("SELECT count(*) FROM payout_step_approval WHERE payout_id=$1", id); n != 3 {
 		t.Fatal(n)
 	}
 }

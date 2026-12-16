@@ -186,7 +186,7 @@ func TestApprove(t *testing.T) {
 	}
 
 	breakers := map[string]func(c *Channel){
-		MissingRights:   func(c *Channel) { c.BotPermissions = []string{"write"} },
+		MissingRights:   func(c *Channel) { c.BotPermissions = []string{"delete"} },
 		MissingCategory: func(c *Channel) { c.CategoryID = nil },
 		MissingPrice:    func(c *Channel) { c.Prices[0].IsEnabled = false },
 		MissingRkn:      func(c *Channel) { c.SubscribersCount, c.RknStatus = 12000, RknPending },
@@ -243,7 +243,7 @@ func TestPrivateChannelPreservesFactsAndRights(t *testing.T) {
 	if c.Status != StatusActive || c.IsPublic {
 		t.Fatalf("metrics lost private eligibility/fact: %s public=%v", c.Status, c.IsPublic)
 	}
-	c.RightsRefreshed(private, Membership{IsAdmin: true, Permissions: []string{"write"}}, rkn, t0)
+	c.RightsRefreshed(private, Membership{IsAdmin: true, Permissions: []string{"delete"}}, rkn, t0)
 	if c.Status != StatusSuspended || c.StatusReason != ReasonMissingRights {
 		t.Fatal("private policy bypassed delete permission")
 	}
@@ -334,7 +334,7 @@ func TestRknRule(t *testing.T) {
 	// Права пропали у канала с rkn_required: причина — права; подтверждение номера её не снимает.
 	rights := priced(StatusActive)
 	rights.RknNumber = "4930000000"
-	rights.RightsRefreshed(info(12000), Membership{IsAdmin: true, Permissions: []string{"write"}}, rkn, t0)
+	rights.RightsRefreshed(info(12000), Membership{IsAdmin: true, Permissions: []string{"delete"}}, rkn, t0)
 	if rights.Status != StatusSuspended || rights.StatusReason != ReasonMissingRights {
 		t.Fatalf("rights lost: %s/%s", rights.Status, rights.StatusReason)
 	}

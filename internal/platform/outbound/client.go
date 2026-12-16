@@ -34,6 +34,7 @@ import (
 const (
 	SystemMAX        = "max"
 	SystemYandexORD  = "yandex_ord"
+	SystemVKORD      = "vk_ord"
 	SystemRocketWork = "rocketwork"
 )
 

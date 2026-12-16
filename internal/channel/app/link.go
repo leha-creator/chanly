@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -77,7 +78,7 @@ func (s *Service) ChannelPostCreated(ctx context.Context, ev EventRef, p Channel
 				return err
 			}
 			s.log.InfoContext(ctx, "channel already linked, code consumed", logx.KeyOp, op, KeyChannelID, c.ID)
-			return s.Jobs.Enqueue(ctx, deleteJob(p.MaxChatID, p.MessageID))
+			return s.cleanupCode(ctx, c, p)
 		case errors.Is(err, domain.ErrLinkedToOther):
 			return s.linkConflict(ctx, c, lc, p)
 		case errors.Is(err, domain.ErrNotLinkable):
@@ -106,7 +107,7 @@ func (s *Service) ChannelPostCreated(ctx context.Context, ev EventRef, p Channel
 		}
 		s.log.InfoContext(ctx, "channel linked", logx.KeyOp, op, KeyChannelID, c.ID,
 			logx.KeyOrganizationID, lc.OrganizationID, "status", c.Status)
-		return s.Jobs.Enqueue(ctx, deleteJob(p.MaxChatID, p.MessageID))
+		return s.cleanupCode(ctx, c, p)
 	})
 	if err != nil || !notCode {
 		return err
@@ -160,11 +161,18 @@ func (s *Service) linkConflict(ctx context.Context, c *domain.Channel, lc *domai
 			return err
 		}
 	}
+	return s.cleanupCode(ctx, c, p)
+}
+
+func (s *Service) cleanupCode(ctx context.Context, c *domain.Channel, p ChannelPost) error {
+	if !c.BotIsAdmin || !slices.Contains(c.BotPermissions, domain.PermissionDelete) {
+		return nil
+	}
 	return s.Jobs.Enqueue(ctx, deleteJob(p.MaxChatID, p.MessageID))
 }
 
 // DeleteMessage — задание delete_max_message: удалить сообщение с кодом (05 §2.4 шаг 3).
-// Без права delete удалить нельзя: это не повод повторять (канал уже pending_rights).
+// Без права delete удалить нельзя: это не повод повторять.
 func (s *Service) DeleteMessage(ctx context.Context, p DeletePayload) error {
 	ctx = logx.With(ctx, "max_chat_id", p.MaxChatID)
 	return s.Bot.DeleteMessage(ctx, p.MaxChatID, p.MessageID)

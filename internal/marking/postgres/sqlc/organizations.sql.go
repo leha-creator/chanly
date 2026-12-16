@@ -13,11 +13,16 @@ import (
 )
 
 const getOrdOrganizationByOrganization = `-- name: GetOrdOrganizationByOrganization :one
-SELECT id, organization_id, is_rr, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at FROM ord_organization WHERE organization_id = $1
+SELECT id, organization_id, is_rr, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM ord_organization WHERE organization_id = $1 AND provider = $2
 `
 
-func (q *Queries) GetOrdOrganizationByOrganization(ctx context.Context, organizationID uuid.UUID) (OrdOrganization, error) {
-	row := q.db.QueryRow(ctx, getOrdOrganizationByOrganization, organizationID)
+type GetOrdOrganizationByOrganizationParams struct {
+	OrganizationID uuid.UUID
+	Provider       string
+}
+
+func (q *Queries) GetOrdOrganizationByOrganization(ctx context.Context, arg GetOrdOrganizationByOrganizationParams) (OrdOrganization, error) {
+	row := q.db.QueryRow(ctx, getOrdOrganizationByOrganization, arg.OrganizationID, arg.Provider)
 	var i OrdOrganization
 	err := row.Scan(
 		&i.ID,
@@ -34,12 +39,13 @@ func (q *Queries) GetOrdOrganizationByOrganization(ctx context.Context, organiza
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
 	)
 	return i, err
 }
 
 const getOrdOrganizationForUpdate = `-- name: GetOrdOrganizationForUpdate :one
-SELECT id, organization_id, is_rr, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at FROM ord_organization WHERE id = $1 FOR UPDATE
+SELECT id, organization_id, is_rr, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM ord_organization WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetOrdOrganizationForUpdate(ctx context.Context, id uuid.UUID) (OrdOrganization, error) {
@@ -60,6 +66,7 @@ func (q *Queries) GetOrdOrganizationForUpdate(ctx context.Context, id uuid.UUID)
 		&i.SentAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Provider,
 	)
 	return i, err
 }
@@ -68,11 +75,11 @@ const insertOrdOrganization = `-- name: InsertOrdOrganization :execrows
 
 INSERT INTO ord_organization (
     id, organization_id, is_rr, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts,
-    synced_at, payload_hash, ord_status, sent_at, created_at, updated_at
+    synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
-    $9, $10, $11, $12, $13, $14
-) ON CONFLICT (organization_id) DO NOTHING
+    $9, $10, $11, $12, $13, $14, $15
+) ON CONFLICT (organization_id, provider) DO NOTHING
 `
 
 type InsertOrdOrganizationParams struct {
@@ -90,6 +97,7 @@ type InsertOrdOrganizationParams struct {
 	SentAt         *time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	Provider       string
 }
 
 // Контрагенты в ОРД (04 §6). Вставка при гонке двух заданий не падает: ON CONFLICT
@@ -110,6 +118,7 @@ func (q *Queries) InsertOrdOrganization(ctx context.Context, arg InsertOrdOrgani
 		arg.SentAt,
 		arg.CreatedAt,
 		arg.UpdatedAt,
+		arg.Provider,
 	)
 	if err != nil {
 		return 0, err

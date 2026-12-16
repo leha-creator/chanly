@@ -46,12 +46,21 @@ func (s *Store) Creatives() *Creatives { return &Creatives{s} }
 // Overview возвращает выборки по всем видам объектов.
 func (s *Store) Overview() *Overview { return &Overview{s} }
 
+func (s *Store) ProviderFor(ctx context.Context, ref domain.ObjectRef) (domain.Provider, error) {
+	provider, err := s.q(ctx).GetOrdProvider(ctx, sqlc.GetOrdProviderParams{
+		ObjectType: string(ref.Type),
+		ID:         ref.ID,
+	})
+	return domain.Provider(provider), err
+}
+
 var (
 	_ domain.OrdOrganizations = (*Organizations)(nil)
 	_ domain.OrdContracts     = (*Contracts)(nil)
 	_ domain.OrdPlatforms     = (*Platforms)(nil)
 	_ domain.Creatives        = (*Creatives)(nil)
 	_ domain.Overview         = (*Overview)(nil)
+	_ domain.ProviderSource   = (*Store)(nil)
 )
 
 func (s *Store) q(ctx context.Context) *sqlc.Queries {

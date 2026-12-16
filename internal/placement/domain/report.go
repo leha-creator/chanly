@@ -154,7 +154,7 @@ func BuildReport(o Order, campaignName string, links []string, source, medium st
 var statusLabels = map[Status]string{
 	StatusCreated: "Ожидает отправки", StatusAwaitingBlogger: "Ждёт ответа блогера",
 	StatusAwaitingSchedule: "Блогер выбирает время", StatusScheduled: "Запланировано", StatusPublished: "Опубликовано",
-	StatusRemoved: "Снято, ждёт приёмки", StatusDisputed: "Спор", StatusAccepted: "Принято", StatusPaid: "Выплачено",
+	StatusRemoved: "Ждёт приёмки", StatusDisputed: "Спор", StatusAccepted: "Принято", StatusPaid: "Выплачено",
 	StatusDeclined: "Отказ блогера", StatusExpired: "Истекло", StatusCancelled: "Отменено", StatusFailed: "Не опубликовано",
 	StatusRefunded: "Возвращено",
 }

@@ -23,7 +23,10 @@ import (
 
 // MarkingOrganizations — marking/domain.Organizations поверх хранилища модуля аккаунтов
 // (чтение без блокировки).
-type MarkingOrganizations struct{ Orgs *accountpg.Organizations }
+type MarkingOrganizations struct {
+	Orgs            *accountpg.Organizations
+	PlatformAddress string
+}
 
 var _ domain.Organizations = MarkingOrganizations{}
 
@@ -35,7 +38,11 @@ func (b MarkingOrganizations) Details(ctx context.Context, orgID uuid.UUID) (dom
 	if err != nil {
 		return domain.OrgDetails{}, err
 	}
-	return domain.OrgDetails{ID: d.ID, LegalType: d.LegalType, INN: d.INN, Name: d.Name, KPP: d.KPP, IsPlatform: d.IsPlatform, VATRate: d.VATRate}, nil
+	if d.IsPlatform && d.Address == "" {
+		d.Address = b.PlatformAddress
+	}
+	return domain.OrgDetails{ID: d.ID, LegalType: d.LegalType, INN: d.INN, Name: d.Name, KPP: d.KPP,
+		IsPlatform: d.IsPlatform, VATRate: d.VATRate, Address: d.Address}, nil
 }
 
 func (b MarkingOrganizations) Platform(ctx context.Context) (domain.OrgDetails, error) {

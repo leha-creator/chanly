@@ -229,7 +229,7 @@ func (s *Service) AdminPlacement(ctx context.Context, id uuid.UUID) (AdminPlacem
 		return AdminPlacementView{}, err
 	}
 	if pub := v.Publication; pub != nil {
-		v.RemovalOverdue = pub.RemovalOverdue || (pub.Live() && p.RemoveAt != nil && p.RemoveAt.Before(s.Clock.Now()))
+		v.RemovalOverdue = pub.RemovalOverdue || (p.Status == domain.StatusPublished && pub.Live() && p.RemoveAt != nil && p.RemoveAt.Before(s.Clock.Now()))
 	}
 	return v, nil
 }

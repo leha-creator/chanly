@@ -25,6 +25,8 @@ type taskProvider struct {
 	loseCreate, visible bool
 	rejectCreate        bool
 	lowDeposit          bool
+	preflights, reads   []domain.ProviderTask
+	loseAction          bool
 }
 
 func (p *taskProvider) check(ctx context.Context) {
@@ -63,6 +65,11 @@ func (p *taskProvider) ReadTask(ctx context.Context, id int64) (domain.ProviderT
 	p.check(ctx)
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if len(p.reads) > 0 {
+		v := p.reads[0]
+		p.reads = p.reads[1:]
+		return v, nil
+	}
 	return p.task, nil
 }
 func (p *taskProvider) FindTask(ctx context.Context, external string) (domain.ProviderTask, bool, error) {
@@ -71,11 +78,22 @@ func (p *taskProvider) FindTask(ctx context.Context, external string) (domain.Pr
 	defer p.mu.Unlock()
 	return p.task, p.visible && p.task.ExternalID == external, nil
 }
-func (p *taskProvider) ActOnTask(ctx context.Context, id int64, action string) (domain.ProviderTask, error) {
+func (p *taskProvider) ActOnTask(ctx context.Context, id int64, action string, claim func(domain.ProviderTask) error) (domain.ProviderTask, error) {
 	p.check(ctx)
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	v := p.task
+	if len(p.preflights) > 0 {
+		v = p.preflights[0]
+		p.preflights = p.preflights[1:]
+	}
+	if err := claim(v); err != nil {
+		return domain.ProviderTask{}, err
+	}
 	p.actions[action]++
+	if p.loseAction {
+		return domain.ProviderTask{}, errors.New("response lost")
+	}
 	p.task.Status = map[string]string{"complete": "accepting", "sign_act": "completed", "pay": "paying", "cancel": "canceled"}[action]
 	return p.task, nil
 }
@@ -176,6 +194,12 @@ func TestWorkflowConcurrentWorkersPayOnlyOnce(t *testing.T) {
 	e, provider, p := workflowEnv(t)
 	ctx := context.Background()
 	for tick := 0; tick < 5; tick++ {
+		if tick == 2 {
+			if len(provider.actions) != 0 {
+				t.Fatal("write before executor signed")
+			}
+			provider.task.Status = "accepting"
+		}
 		var wg sync.WaitGroup
 		for i := 0; i < 2; i++ {
 			wg.Add(1)
@@ -188,7 +212,7 @@ func TestWorkflowConcurrentWorkersPayOnlyOnce(t *testing.T) {
 		}
 		wg.Wait()
 	}
-	if provider.creates != 1 || provider.actions["complete"] != 1 || provider.actions["sign_act"] != 1 || provider.actions["pay"] != 1 {
+	if provider.creates != 1 || provider.actions["complete"] != 0 || provider.actions["sign_act"] != 1 || provider.actions["pay"] != 1 {
 		t.Fatalf("writes: create=%d actions=%v", provider.creates, provider.actions)
 	}
 	fee := money.Kopecks(10)

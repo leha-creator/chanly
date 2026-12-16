@@ -386,6 +386,7 @@ type Creative struct {
 	SentAt         pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	Provider       string
 }
 
 type Dispute struct {
@@ -641,6 +642,7 @@ type OrdContract struct {
 	SentAt                   pgtype.Timestamptz
 	CreatedAt                pgtype.Timestamptz
 	UpdatedAt                pgtype.Timestamptz
+	Provider                 string
 }
 
 type OrdInvoice struct {
@@ -664,6 +666,7 @@ type OrdInvoice struct {
 	UpdatedAt           pgtype.Timestamptz
 	ReportFinance       []byte
 	SubmissionUncertain bool
+	Provider            string
 }
 
 type OrdInvoiceCreative struct {
@@ -705,6 +708,7 @@ type OrdOrganization struct {
 	SentAt         pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	Provider       string
 }
 
 type OrdPlatform struct {
@@ -724,6 +728,7 @@ type OrdPlatform struct {
 	SentAt         pgtype.Timestamptz
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	Provider       string
 }
 
 type OrdReport struct {
@@ -758,6 +763,7 @@ type OrdStatistic struct {
 	UpdatedAt           pgtype.Timestamptz
 	ReportFinance       []byte
 	SubmissionUncertain bool
+	Provider            string
 }
 
 type Order struct {

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -29,7 +30,7 @@ func removalReason(j JobRef) domain.RemovalReason {
 	return j.Reason
 }
 
-// Remove — задание remove_placement (S-22, R-7): просмотры, намерение, удаление, P-10. Вызовы MAX —
+// Remove — задание remove_placement (S-22, R-7): просмотры, P-10, опциональное удаление. Вызовы MAX —
 // вне транзакций (I-13). Своё удаление записано заранее, поэтому message_removed не считается
 // нарушением (05 §2.2). Повтор после успеха ничего не меняет (03 §11).
 func (s *Service) Remove(ctx context.Context, placementID uuid.UUID, j JobRef) error {
@@ -46,6 +47,9 @@ func (s *Service) Remove(ctx context.Context, placementID uuid.UUID, j JobRef) e
 	}
 	pub, err := s.Publications.GetByPlacement(ctx, placementID)
 	reason := removalReason(j)
+	if err == nil && reason == domain.RemovalSchedule && p.Status == domain.StatusPublished && !pub.Live() && pub.RemovalReason == domain.RemovalExternal && !s.Clock.Now().Before(*p.RemoveAt) {
+		return s.recordRemoved(ctx, op, placementID, pub.Views, j)
+	}
 	if errors.Is(err, domain.ErrNotFound) || (err == nil && !removalPending(p, pub, reason)) {
 		s.log.DebugContext(ctx, "remove job outdated", logx.KeyOp, op, "status", p.Status)
 		return nil
@@ -57,28 +61,35 @@ func (s *Service) Remove(ctx context.Context, placementID uuid.UUID, j JobRef) e
 	if err != nil {
 		return err
 	}
-	chatID := offers[p.ChannelID].MaxChatID
+	offer := offers[p.ChannelID]
+	chatID := offer.MaxChatID
 	now := s.Clock.Now()
+	if reason == domain.RemovalSchedule && now.Before(*p.RemoveAt) {
+		return job.Retry(errors.New("placement still running"), p.RemoveAt.Sub(now))
+	}
 	s.log.InfoContext(ctx, "placement removal started", logx.KeyOp, op, KeyChannelID, p.ChannelID, "max_message_id", pub.MaxMessageID,
 		"attempt", j.Attempts+1, "delay", now.Sub(*p.RemoveAt).String(), "removal_reason", reason)
 
 	// Шаг 1: итоговые просмотры.
 	msg, err := s.Publisher.GetMessage(ctx, pub.MaxMessageID)
 	switch {
-	case errors.Is(err, domain.ErrMessageNotFound) && pub.Live() && reason != domain.RemovalSchedule:
-		// ПРЕДПОЛОЖЕНИЕ (Q-03): снятие при возврате или по решению администратора, а поста уже нет —
-		// снятие подтверждается без нарушения: спор уже открыт или решён.
-		s.log.InfoContext(ctx, "publication already gone", logx.KeyOp, op, "removal_reason", reason)
-		return s.recordRemoved(ctx, op, placementID, nil, j)
-	case errors.Is(err, domain.ErrMessageNotFound) && pub.Live():
-		// Поста нет, а мы его не удаляли — досрочное удаление (S-26).
-		return s.reportViolation(ctx, op, domain.Violation{PlacementID: p.ID, Kind: domain.ViolationRemovedEarly,
-			OccurredAt: now, Source: domain.SourceReconciliation}, source{JobID: &j.ID})
 	case errors.Is(err, domain.ErrMessageNotFound):
-		// Намерение уже записано прошлой попыткой, пост удалён: подтверждаем снятие.
+		// Отсутствие поста в конце срока само по себе не доказывает досрочное снятие.
 		return s.recordRemoved(ctx, op, placementID, nil, j)
-	case err != nil:
+	case err != nil && reason != domain.RemovalSchedule:
 		return s.removeFailed(ctx, op, placementID, err, j, false)
+	}
+	if reason == domain.RemovalSchedule {
+		// Зафиксировать приёмку до попытки удаления, включая сбои чтения MAX.
+		if finishErr := s.finishPlacement(ctx, op, placementID, msg.Views, j, false, offer.CanDelete); finishErr != nil {
+			return finishErr
+		}
+		if !offer.CanDelete {
+			return nil
+		}
+		if err != nil {
+			return s.removeFailed(ctx, op, placementID, err, j, false)
+		}
 	}
 
 	// Шаг 2: намерение до вызова удаления.
@@ -99,13 +110,16 @@ func (s *Service) Remove(ctx context.Context, placementID uuid.UUID, j JobRef) e
 	if err := s.Publisher.DeleteMessage(ctx, chatID, pub.MaxMessageID); err != nil {
 		return s.removeFailed(ctx, op, placementID, err, j, true)
 	}
-	// Шаг 4: P-10 или, в споре, только снятие публикации.
+	// Шаг 4: записать фактическое снятие без повторного запуска приёмки.
 	return s.recordRemoved(ctx, op, placementID, msg.Views, j)
 }
 
 // removalPending — снятие ещё нужно: публикация в канале или намерение с той же причиной записано,
 // а снятие не подтверждено (removed_at размещения пуст); состояние — removable.
 func removalPending(p domain.Placement, pub domain.Publication, reason domain.RemovalReason) bool {
+	if reason == domain.RemovalSchedule && (p.Status == domain.StatusRemoved || p.Status == domain.StatusAccepted || p.Status == domain.StatusPaid) {
+		return pub.RemovalOverdue
+	}
 	if !removable(p.Status, reason) {
 		return false
 	}
@@ -170,6 +184,10 @@ func (s *Service) removeFailed(ctx context.Context, op string, placementID uuid.
 // recordRemoved — снятие подтверждено (S-22 шаг 3): published → P-10 с итоговыми просмотрами
 // и окном претензий; disputed — состояние не меняется.
 func (s *Service) recordRemoved(ctx context.Context, op string, placementID uuid.UUID, views *int, j JobRef) error {
+	return s.finishPlacement(ctx, op, placementID, views, j, true, false)
+}
+
+func (s *Service) finishPlacement(ctx context.Context, op string, placementID uuid.UUID, views *int, j JobRef, confirmed, pending bool) error {
 	p0, err := s.Placements.Get(ctx, placementID)
 	if err != nil {
 		return err
@@ -189,11 +207,16 @@ func (s *Service) recordRemoved(ctx context.Context, op string, placementID uuid
 			return err
 		}
 		now := s.Clock.Now()
-		if pub.RemovedAt == nil {
-			pub.MarkRemovingFor(removalReason(j), now)
+		removedAt := *p.RemoveAt
+		if confirmed {
+			if pub.RemovedAt == nil {
+				pub.MarkRemovingFor(removalReason(j), now)
+			}
+			removedAt = *pub.RemovedAt
+			pub.MarkRemoved(now)
+		} else if pub.Live() {
+			pub.RemovalOverdue = pending
 		}
-		removedAt := *pub.RemovedAt
-		pub.MarkRemoved(now)
 		if views != nil {
 			pub.UpdateViews(views, now)
 		}
@@ -202,10 +225,10 @@ func (s *Service) recordRemoved(ctx context.Context, op string, placementID uuid
 		}
 		if p.Status != domain.StatusPublished {
 			// I-4: в disputed и refunded — время снятия и просмотры без перехода.
-			if p.RemovedAt == nil {
+			if confirmed && p.RemovedAt == nil {
 				lv := p.LockVersion
 				p.RemovedAt, p.UpdatedAt, p.LockVersion = &removedAt, now, lv+1
-				if views != nil {
+				if views != nil && p.FinalViews == nil {
 					v := *views
 					p.FinalViews = &v
 				}
@@ -213,11 +236,15 @@ func (s *Service) recordRemoved(ctx context.Context, op string, placementID uuid
 					return err
 				}
 			}
-			s.log.InfoContext(ctx, "publication removed, placement state kept", logx.KeyOp, op, "status", p.Status,
+			s.log.InfoContext(ctx, "publication updated, placement state kept", logx.KeyOp, op, "status", p.Status,
 				"publication_id", pub.ID, "removal_reason", pub.RemovalReason, "final_views", views)
 			return nil
 		}
-		change, err := p.Remove(views, removedAt, s.Config.Control)
+		var actual *time.Time
+		if confirmed {
+			actual = &removedAt
+		}
+		change, err := p.FinishPeriod(views, actual, now, s.Config.Control)
 		if err != nil {
 			return s.rejected(ctx, op, p, domain.P10Remove, err)
 		}
@@ -229,9 +256,9 @@ func (s *Service) recordRemoved(ctx context.Context, op string, placementID uuid
 		}
 		removed = true
 		s.log.InfoContext(ctx, "placement removed", logx.KeyOp, op, KeyOrderID, o.ID, KeyChannelID, p.ChannelID,
-			"publication_id", pub.ID, "final_views", views, "removed_at", removedAt, "claim_deadline_at", p.ClaimDeadlineAt,
-			"delay_ms", removedAt.Sub(*p.RemoveAt).Milliseconds())
-		s.Metrics.RemoveDelay(removedAt.Sub(*p.RemoveAt))
+			"publication_id", pub.ID, "final_views", views, "removed_at", actual, "claim_deadline_at", p.ClaimDeadlineAt,
+			"delay_ms", now.Sub(*p.RemoveAt).Milliseconds())
+		s.Metrics.RemoveDelay(now.Sub(*p.RemoveAt))
 		return nil
 	})
 	if err == nil && !removed {

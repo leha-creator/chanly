@@ -34,6 +34,11 @@ func (s *Service) VersionChanged(ctx context.Context, versionID uuid.UUID, to st
 		if err != nil {
 			return err
 		}
+		provider, err := s.providerForVersion(ctx, versionID, content.OrganizationID)
+		if err != nil {
+			return err
+		}
+		ctx = domain.WithProvider(ctx, provider)
 		if _, err := s.EnsureInitialChain(ctx, content.OrganizationID); err != nil {
 			return err
 		}

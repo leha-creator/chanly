@@ -21,6 +21,12 @@ func (c *Client) CancelTask(ctx context.Context, id int64) (TaskSnapshot, error)
 }
 
 func (c *Client) taskAction(ctx context.Context, id int64, action string) (TaskSnapshot, error) {
+	return c.CheckedTaskAction(ctx, id, action, nil)
+}
+
+// CheckedTaskAction runs the workflow checkpoint only after the final read.
+// A failed preflight cannot leave a durable in-flight write.
+func (c *Client) CheckedTaskAction(ctx context.Context, id int64, action string, claim func(TaskSnapshot) error) (TaskSnapshot, error) {
 	before, err := c.GetTask(ctx, id)
 	if err != nil {
 		return TaskSnapshot{}, err
@@ -40,13 +46,13 @@ func (c *Client) taskAction(ctx context.Context, id int64, action string) (TaskS
 		allowed = (before.Status == "draft" || before.Status == "inwork") && before.CustomerSigned != nil && !*before.CustomerSigned && before.ExecutorSigned != nil && !*before.ExecutorSigned
 	}
 	if !allowed {
-		c.log.WarnContext(ctx, "rocketwork task action not allowed", "action", action)
-		return TaskSnapshot{}, fmt.Errorf("%w: task action not allowed", ErrFormat)
+		c.log.WarnContext(ctx, "rocketwork task action not allowed", "action", action, "task_id", id, "status", before.Status, "provider_updated_at", before.UpdatedAt)
+		return before, fmt.Errorf("%w: task action not allowed", ErrFormat)
 	}
 	var response struct {
 		Task *taskDTO `json:"task"`
 	}
-	if err := c.writeWithTask(ctx, "Task."+action, http.MethodPatch, "/api/tasks/"+strconv.FormatInt(id, 10)+"/"+action, nil, &response, &before); err != nil {
+	if err := c.writeWithTask(ctx, "Task."+action, http.MethodPatch, "/api/tasks/"+strconv.FormatInt(id, 10)+"/"+action, nil, &response, &before, claim); err != nil {
 		return TaskSnapshot{}, err
 	}
 	if response.Task == nil {

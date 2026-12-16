@@ -30,6 +30,7 @@ const maxOrganizationName = 255
 
 // OrgDetails — реквизиты организации для ОРД (порт Organizations).
 type OrgDetails struct {
+	Address    string
 	VATRate    string
 	ID         uuid.UUID
 	LegalType  string
@@ -65,6 +66,8 @@ type OrganizationRequest struct {
 	INN   string `json:"inn,omitempty"`
 	Name  string `json:"name,omitempty"`
 	KPP   string `json:"kpp,omitempty"`
+	// Address is used only by the VK adapter.
+	Address string `json:"address,omitempty"`
 }
 
 // OrdOrganizationType — тип лица → тип контрагента ОРД (R-6, 05 §3.3).

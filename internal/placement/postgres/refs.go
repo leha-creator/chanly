@@ -37,6 +37,9 @@ func (r *Placements) Refs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]P
 		return nil, r.s.fail(ctx, op, err)
 	}
 	for _, row := range rows {
+		if row.Status == "accepted" || row.Status == "paid" {
+			row.RemovedAt = serviceEnd(row.RemovedAt, row.RemoveAt)
+		}
 		out[row.ID] = PlacementRef{OrderID: row.OrderID, OrderNumber: row.OrderNumber, ChannelID: row.ChannelID, ChannelTitle: row.ChannelTitle,
 			PublishedAt: utc(row.PublishedAt), RemovedAt: utc(row.RemovedAt)}
 	}

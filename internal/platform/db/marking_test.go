@@ -2,9 +2,13 @@ package db_test
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"testing"
 
+	"github.com/google/uuid"
+	"github.com/leha-creator/chanly/internal/marking/domain"
+	markingpg "github.com/leha-creator/chanly/internal/marking/postgres"
 	"github.com/leha-creator/chanly/internal/platform/db"
 	"github.com/leha-creator/chanly/internal/platform/dbtest"
 	"github.com/leha-creator/chanly/internal/platform/ids"
@@ -24,9 +28,27 @@ func TestMarkingTablesForAppRole(t *testing.T) {
 	if _, err := d.Pool.Exec(ctx, insertOrg, ids.New(), org); err != nil {
 		t.Fatalf("app role cannot insert ord_organization: %v", err)
 	}
-	// Один контрагент на организацию.
+	// Один контрагент на организацию у каждого оператора.
 	if _, err := d.Pool.Exec(ctx, insertOrg, ids.New(), org); !db.UniqueViolation(err, "ord_organization_organization_id_key") {
 		t.Fatalf("second ord_organization: want unique violation, got %v", err)
+	}
+	vkOrgID := ids.New()
+	if _, err := d.Pool.Exec(ctx, `INSERT INTO ord_organization (id, organization_id, provider, sync_status, created_at, updated_at)
+		VALUES ($1, $2, 'vk_ord', 'pending', now(), now())`, vkOrgID, org); err != nil {
+		t.Fatalf("app role cannot insert VK registration: %v", err)
+	}
+	store := markingpg.New(d.Pool, slog.Default())
+	provider, err := store.ProviderFor(ctx, domain.ObjectRef{Type: domain.TypeOrganization, ID: vkOrgID})
+	if err != nil || provider != domain.ProviderVK {
+		t.Fatalf("VK organization provider = %q, %v", provider, err)
+	}
+	legacy, err := store.Organizations().ByOrganization(ctx, uuid.MustParse(org))
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err = store.ProviderFor(ctx, legacy.Ref())
+	if err != nil || provider != domain.ProviderYandex {
+		t.Fatalf("legacy organization provider = %q, %v", provider, err)
 	}
 	// R-2: sent без времени отправки не сохраняется.
 	if _, err := d.Pool.Exec(ctx, `UPDATE ord_organization SET sync_status = 'sent' WHERE organization_id = $1`, org); !db.CheckViolation(err, "ord_organization_sent_at") {

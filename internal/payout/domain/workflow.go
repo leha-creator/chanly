@@ -217,9 +217,11 @@ type ExecutorReader interface {
 }
 
 type ProviderTask struct {
+	UpdatedAt                                          time.Time
 	DocumentNumber, DocumentDate, PeriodFrom, PeriodTo string
 	Autosignable, Autopayable, Autocomplete            *bool
 	HasSettlementActivity                              bool
+	ActAwaitingCustomer                                bool
 	RetainedTax                                        *money.Kopecks
 	Documents                                          PayoutDocuments
 	ID                                                 int64
@@ -239,6 +241,7 @@ type ReceiptDocument struct {
 	RefundURL string `json:"refund_url,omitempty"`
 }
 type PayoutDocuments struct {
+	ProviderUpdatedAt    *time.Time        `json:"provider_updated_at,omitempty"`
 	AgreementURL         string            `json:"agreement_url,omitempty"`
 	AgreementSigningURL  string            `json:"agreement_signing_url,omitempty"`
 	AcceptanceURL        string            `json:"acceptance_url,omitempty"`
@@ -262,5 +265,6 @@ type TaskProvider interface {
 }
 
 type TaskActions interface {
-	ActOnTask(context.Context, int64, string) (ProviderTask, error)
+	// Claim runs after the final GET and before the first possible PATCH.
+	ActOnTask(context.Context, int64, string, func(ProviderTask) error) (ProviderTask, error)
 }

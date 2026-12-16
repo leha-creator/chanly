@@ -228,7 +228,7 @@ func TestCatalogScenario(t *testing.T) {
 	}
 
 	// Права пропали → suspended → канала нет ни в выдаче, ни в карточке.
-	e.max.set(-80000000021, publicCh, domain.Membership{IsAdmin: true, Permissions: []string{"write"}})
+	e.max.set(-80000000021, publicCh, domain.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 	e.event(rightsChanged(-80000000021))
 	e.drain()
 	if page, _ := e.svc.ListCatalog(ctx, app.CatalogRequest{}); len(page.Items) != 0 {
@@ -340,7 +340,7 @@ func TestMetrics(t *testing.T) {
 	e := newEnv(t)
 	a := e.active(-80000000051)
 	mod := e.moderated(-80000000052)
-	pending, _ := e.linkedChannel(-80000000053, domain.Membership{IsAdmin: true, Permissions: []string{"write"}})
+	pending, _ := e.linkedChannel(-80000000053, domain.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 	views := 900
 	e.max.messages[-80000000051] = []domain.MessageStat{{ID: "m1", At: start.Add(-48 * time.Hour), Views: &views}}
 	e.clk.Advance(time.Minute)

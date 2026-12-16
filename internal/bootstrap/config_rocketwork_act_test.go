@@ -20,6 +20,15 @@ func TestNamedActPolicyUsesActualPlacementDates(t *testing.T) {
 	if payout.ActTemplates == nil || payout.AgreementTemplate == nil || payout.AgreementTemplate.PeriodFrom != "" || payout.AgreementTemplate.DocumentNumber != "" || !payout.AgreementTemplate.TaxRetention {
 		t.Fatal("act policy copied sample dates or lost tax policy")
 	}
+	if payout.AgreementTemplate.Description != "Размещение рекламных материалов" || payout.AgreementTemplate.Title != base.TaskTitle {
+		t.Fatal("unexpected Rocket Work task text")
+	}
+	config.RocketWork.TaskTitle = "размещение рекламы в MAX"
+	config.RocketWork.TaskDescription = "Оплата за размещение рекламы в MAX"
+	terms := config.PayoutAppConfig().AgreementTemplate
+	if terms.Title != "Размещение рекламы в MAX" || terms.Description != config.RocketWork.TaskDescription {
+		t.Fatal("only the initial word should change")
+	}
 	config.RocketWork.ActTemplateEntrepreneurNPD = ""
 	issues = nil
 	config.validateRocketWork(func(field, _ string) { issues = append(issues, field) })

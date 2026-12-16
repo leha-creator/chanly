@@ -23,6 +23,7 @@ type StepView struct {
 }
 
 type Review struct {
+	ExecutorActURL                                 string
 	CanEnableManual, CanRetryCreate                bool
 	DepositAvailable, DepositRequired              *int64
 	Payout                                         domain.Payout
@@ -104,6 +105,7 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		r.Manual = true
 	}
 	busy := false
+	resumeAvailable := false
 	rejectedCreate := false
 	for _, action := range reviewActions {
 		step := StepView{Action: action, State: "waiting"}
@@ -111,6 +113,10 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		if e == nil {
 			step.State = string(op.State)
 			step.Diagnostic = stepDiagnostic(op)
+			if verifiedUnsentAct(op) {
+				resumeAvailable = true
+				step.State = "not_sent"
+			}
 			if action == "create" && op.State == domain.OperationRejected && op.Evidence == "provider_rejection" && op.PayloadHash == w.TermsHash {
 				rejectedCreate = true
 			}
@@ -124,7 +130,10 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		if action == "create" && w.TaskID != nil && step.State == "rejected" {
 			step.State = "linked"
 		}
-		if action == "cancel" && step.State == "waiting" {
+		if action == resumeAct && !resumeAvailable && step.State == "waiting" {
+			continue
+		}
+		if (action == "cancel" || (action == "complete" && w.Terms.ActRequired)) && step.State == "waiting" {
 			continue
 		}
 		a, e := store.StepApproval(ctx, id, action)
@@ -164,8 +173,8 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		if e != nil {
 			return r, e
 		}
-		t, e := api.ReadTask(ctx, *w.TaskID)
-		if e != nil || w.ValidateTask(t, b) != nil {
+		t, e := s.readCurrentTask(ctx, api, store, w, b)
+		if e != nil {
 			r.Note = "Не удалось сверить сделку с Рокет Ворк. Действия заблокированы."
 			return r, nil
 		}
@@ -178,7 +187,26 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 			fee := int64(*t.Commission)
 			r.Commission = &fee
 		}
-		action = domain.NextTaskAction(t)
+		if w.Terms.ActRequired && t.Status == "inwork" {
+			r.Note = "Ожидается подпись исполнителя на акте. После подписания обновите карточку."
+			if busy || !reviewableTask(w, t) {
+				r.Note = "Ожидается подпись исполнителя. До передачи ссылки нужна сверка сделки с Рокет Ворк."
+			} else if docs, err := (domain.PayoutDocuments{}).Merge(t.Documents); err == nil {
+				r.ExecutorActURL = docs.AcceptanceSigningURL
+			}
+			return r, nil
+		}
+		action, e = nextWorkflowAction(ctx, store, w, t)
+		if e != nil {
+			return r, e
+		}
+		if action == resumeAct {
+			if !t.ActAwaitingCustomer {
+				r.Note = "Требуется сверка подписи исполнителя и статуса акта."
+				return r, nil
+			}
+			r.Note = "При сверке подтверждено, что запрос не отправлялся. Для подписи заказчика нужно новое согласование. Оплата согласуется отдельно."
+		}
 		if r.Manual && action != "" && !reviewableTask(w, t) {
 			r.Note = "Проверьте комиссию и настройки автоматических действий сделки."
 			return r, nil
@@ -265,7 +293,7 @@ func (s *Service) ApproveStep(ctx context.Context, id, admin uuid.UUID, action, 
 		if err != nil {
 			return err
 		}
-		if p.Status.Final() || p.Status != r.Payout.Status || w.TermsHash != r.Workflow.TermsHash || w.Phase != r.Workflow.Phase || w.ObservedStatus != r.Workflow.ObservedStatus {
+		if p.Status.Final() || p.Status != r.Payout.Status || w.TermsHash != r.Workflow.TermsHash || w.Phase != r.Workflow.Phase || w.ObservedStatus != r.Workflow.ObservedStatus || !sameValue(w.Documents.ProviderUpdatedAt, r.Workflow.Documents.ProviderUpdatedAt) {
 			return domain.ErrInvalidPayoutState
 		}
 		op, err := store.Operation(ctx, id, action)
@@ -299,6 +327,9 @@ func stepAllowed(ctx context.Context, store domain.WorkflowStore, w domain.Workf
 	if err != nil {
 		return false, err
 	}
+	if action == resumeAct && (!manual || !t.ActAwaitingCustomer) {
+		return false, domain.ErrInvalidPayoutState
+	}
 	if !manual && w.Terms.CreateOnlyUntil == 0 {
 		return true, nil
 	}
@@ -312,7 +343,11 @@ func stepAllowed(ctx context.Context, store domain.WorkflowStore, w domain.Workf
 	if action == "create" {
 		return w.TaskID == nil && a.TaskID == 0, nil
 	}
-	if !reviewableTask(w, t) || w.TaskID == nil || a.TaskID != *w.TaskID || a.TaskID != t.ID || a.ProviderStatus != t.Status || a.Commission != int64(*t.Commission) || action != domain.NextTaskAction(t) {
+	expected, err := nextWorkflowAction(ctx, store, w, t)
+	if err != nil {
+		return false, err
+	}
+	if !reviewableTask(w, t) || w.TaskID == nil || a.TaskID != *w.TaskID || a.TaskID != t.ID || a.ProviderStatus != t.Status || a.Commission != int64(*t.Commission) || action != expected {
 		return false, domain.ErrInvalidPayoutState
 	}
 	return true, nil

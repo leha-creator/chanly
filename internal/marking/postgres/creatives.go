@@ -47,7 +47,8 @@ func (r *Creatives) GetForUpdate(ctx context.Context, id uuid.UUID) (domain.Crea
 func (r *Creatives) Insert(ctx context.Context, cr domain.Creative) (domain.Creative, bool, error) {
 	c := toCols(cr.Sync)
 	n, err := r.q(ctx).InsertCreative(ctx, sqlc.InsertCreativeParams{
-		ID: cr.ID, PostVersionID: cr.PostVersionID, OrdContractID: uuidPtr(cr.ContractID), Erid: text(cr.Erid),
+		Provider: string(domain.ContextProvider(ctx)),
+		ID:       cr.ID, PostVersionID: cr.PostVersionID, OrdContractID: uuidPtr(cr.ContractID), Erid: text(cr.Erid),
 		EridReceivedAt: tsPtr(cr.EridReceivedAt), ErirStatus: string(cr.ErirStatus), ErirError: text(cr.ErirError),
 		OrdExternalID: c.ExternalID, SyncStatus: c.Status, SyncRequestID: c.RequestID, SyncError: c.Error,
 		SyncAttempts: c.Attempts, SyncedAt: c.SyncedAt, PayloadHash: c.PayloadHash, OrdStatus: c.OrdStatus,

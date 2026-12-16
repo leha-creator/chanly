@@ -96,7 +96,7 @@ func (q *Queries) LastOrdRequest(ctx context.Context, arg LastOrdRequestParams) 
 }
 
 const listCreativesWithoutErid = `-- name: ListCreativesWithoutErid :many
-SELECT id, post_version_id, ord_contract_id, erid, erid_received_at, erir_status, erir_error, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at FROM creative WHERE erid IS NULL AND created_at < $1::timestamptz
+SELECT id, post_version_id, ord_contract_id, erid, erid_received_at, erir_status, erir_error, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM creative WHERE erid IS NULL AND created_at < $1::timestamptz
 ORDER BY created_at, id
 LIMIT $2
 `
@@ -135,6 +135,7 @@ func (q *Queries) ListCreativesWithoutErid(ctx context.Context, arg ListCreative
 			&i.SentAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Provider,
 		); err != nil {
 			return nil, err
 		}

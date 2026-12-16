@@ -157,9 +157,17 @@ func (c Config) PayoutAppConfig() payoutapp.Config {
 		if r.MaxCommission != nil {
 			maxCommission = money.Kopecks(*r.MaxCommission)
 		}
-		result.AgreementTemplate = &payoutdomain.AgreementTerms{Currency: "RUB", Title: r.TaskTitle, Description: r.TaskDescription, SignatureForm: r.ContractMode, DocumentName: r.DocumentName, DocumentNumber: r.DocumentNumber, DocumentDate: r.DocumentDate, PeriodFrom: r.PeriodFrom, PeriodTo: r.PeriodTo, ActRequired: *r.ActRequired, TaxRetention: *r.TaxRetention, MaxCommission: maxCommission, CommissionUnlimited: r.CommissionUnlimited}
+		result.AgreementTemplate = &payoutdomain.AgreementTerms{Currency: "RUB", Title: placementTaskText(r.TaskTitle), Description: placementTaskText(r.TaskDescription), SignatureForm: r.ContractMode, DocumentName: r.DocumentName, DocumentNumber: r.DocumentNumber, DocumentDate: r.DocumentDate, PeriodFrom: r.PeriodFrom, PeriodTo: r.PeriodTo, ActRequired: *r.ActRequired, TaxRetention: *r.TaxRetention, MaxCommission: maxCommission, CommissionUnlimited: r.CommissionUnlimited}
 	}
 	return result
+}
+
+// Исправляем начало текста до сохранения условий новой сделки.
+func placementTaskText(text string) string {
+	if rest, ok := strings.CutPrefix(text, "размещение"); ok && (rest == "" || strings.HasPrefix(rest, " ")) {
+		return "Размещение" + rest
+	}
+	return text
 }
 
 // validateRocketWorkIsolation also applies to admin/dev commands, which otherwise

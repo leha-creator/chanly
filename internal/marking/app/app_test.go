@@ -180,7 +180,8 @@ func newEnv(t *testing.T) *env {
 	e.svc = app.New(app.Deps{
 		Organizations: e.store.Organizations(), Contracts: e.store.Contracts(), Platforms: e.store.Platforms(),
 		Creatives: e.store.Creatives(), Overview: e.store.Overview(),
-		Accounts: bridge.MarkingOrganizations{Orgs: as.Organizations()}, Posts: posts, Versions: posts, Channels: e.channels,
+		Providers: e.store,
+		Accounts:  bridge.MarkingOrganizations{Orgs: as.Organizations()}, Posts: posts, Versions: posts, Channels: e.channels,
 		Ord: bridge.MarkingOrd{Client: e.ord}, Alerts: e.alerts,
 		Tx: txr, Jobs: queue, Audit: auditLog, Clock: clk, Log: log,
 		Config: domain.Config{KKTUCode: kktu},

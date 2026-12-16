@@ -38,7 +38,8 @@ type ChannelRef struct {
 // ChannelOffer — то, что модулю размещений нужно знать о канале: состояние, видимость
 // в каталоге (D-11, R-7 этапа «Каталог»), владелец и цены. Реализация — модуль каналов.
 type ChannelOffer struct {
-	Ref ChannelRef
+	CanDelete bool
+	Ref       ChannelRef
 	// OwnerOrgID — организация-владелец; nil у канала без владельца.
 	OwnerOrgID *uuid.UUID
 	// MaxChatID — идентификатор чата MAX (публикация, контроль).

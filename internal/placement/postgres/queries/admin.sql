@@ -25,7 +25,7 @@ LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 -- Размещения по фильтрам, новые сверху; removal_overdue — пост жив после remove_at или снятие
 -- по сроку не удалось (T-10).
 SELECT sqlc.embed(p), o.number AS order_number, o.organization_id AS advertiser_id,
-    (pub.id IS NOT NULL AND (pub.removal_overdue OR (pub.removed_at IS NULL AND p.remove_at < sqlc.arg(now)::timestamptz)))::boolean AS removal_overdue,
+    (pub.id IS NOT NULL AND (pub.removal_overdue OR (pub.removed_at IS NULL AND p.status = 'published' AND p.remove_at < sqlc.arg(now)::timestamptz)))::boolean AS removal_overdue,
     count(*) OVER ()::int AS total
 FROM placement p
 JOIN "order" o ON o.id = p.order_id
@@ -36,7 +36,7 @@ WHERE (sqlc.narg(status)::text IS NULL OR p.status = sqlc.narg(status)::text)
   AND (sqlc.narg(created_from)::timestamptz IS NULL OR p.created_at >= sqlc.narg(created_from)::timestamptz)
   AND (sqlc.narg(created_to)::timestamptz IS NULL OR p.created_at < sqlc.narg(created_to)::timestamptz)
   AND (NOT sqlc.arg(only_removal_overdue)::boolean OR (pub.id IS NOT NULL
-       AND (pub.removal_overdue OR (pub.removed_at IS NULL AND p.remove_at < sqlc.arg(now)::timestamptz))))
+       AND (pub.removal_overdue OR (pub.removed_at IS NULL AND p.status = 'published' AND p.remove_at < sqlc.arg(now)::timestamptz))))
 ORDER BY p.created_at DESC, p.id DESC
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 
@@ -66,4 +66,4 @@ SELECT
     (SELECT count(*) FROM dispute WHERE resolution IS NULL)::int AS disputes_open,
     (SELECT count(*) FROM dispute WHERE resolution IS NULL AND deadline_at <= sqlc.arg(now)::timestamptz)::int AS disputes_overdue,
     (SELECT count(*) FROM publication pub JOIN placement p ON p.id = pub.placement_id
-     WHERE pub.removal_overdue OR (pub.removed_at IS NULL AND p.remove_at < sqlc.arg(now)::timestamptz))::int AS removals_overdue;
+     WHERE pub.removal_overdue OR (pub.removed_at IS NULL AND p.status = 'published' AND p.remove_at < sqlc.arg(now)::timestamptz))::int AS removals_overdue;

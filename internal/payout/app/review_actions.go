@@ -65,7 +65,7 @@ func (s *Service) EnableManualPayout(ctx context.Context, id, admin uuid.UUID, r
 	})
 }
 
-var reviewActions = []string{"create", "complete", "sign_act", "pay", "cancel"}
+var reviewActions = []string{"create", "complete", "sign_act", resumeAct, "pay", "cancel"}
 
 func (r *Review) depositWait(ctx context.Context, store domain.WorkflowStore) error {
 	msg, err := store.DepositWait(ctx, SendKey(r.Payout.ID))
@@ -82,6 +82,9 @@ func (r *Review) depositWait(ctx context.Context, store domain.WorkflowStore) er
 }
 
 func stepDiagnostic(op domain.WorkflowOperation) string {
+	if op.State == domain.OperationPrepared && op.Action != "create" {
+		return "Запрос ещё не отправлен. Перед отправкой повторно проверим статус сделки."
+	}
 	switch op.State {
 	case domain.OperationRejected:
 		if op.Diagnostic != "" {

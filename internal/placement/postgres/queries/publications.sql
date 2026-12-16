@@ -29,7 +29,7 @@ WHERE id = @id;
 
 -- name: ListLivePublications :many
 -- Сверка (T-09): живые публикации по id, страницами.
-SELECT * FROM publication WHERE removed_at IS NULL AND id > @after ORDER BY id LIMIT @lim;
+SELECT * FROM publication WHERE removed_at IS NULL AND EXISTS (SELECT 1 FROM placement p WHERE p.id = publication.placement_id AND p.status IN ('published', 'disputed')) AND publication.id > @after ORDER BY publication.id LIMIT @lim;
 
 -- name: ListLivePublicationsByChannel :many
 -- Контроль топа (S-27): живые публикации канала с размещениями в published или disputed.

@@ -52,10 +52,10 @@ func TestBotAddedIsIdempotent(t *testing.T) {
 
 func TestRightsAndStatuses(t *testing.T) {
 	e := newEnv(t)
-	noDelete := domain.Membership{IsAdmin: true, Permissions: []string{"write"}}
-	c, _ := e.linkedChannel(-100, noDelete)
+	noWrite := domain.Membership{IsAdmin: true, Permissions: []string{"delete"}}
+	c, _ := e.linkedChannel(-100, noWrite)
 	if c.Status != domain.StatusPendingRights || c.StatusReason != domain.ReasonMissingRights ||
-		len(c.MissingPermissions()) != 1 || c.MissingPermissions()[0] != "delete" {
+		len(c.MissingPermissions()) != 1 || c.MissingPermissions()[0] != "write" {
 		t.Fatalf("pending_rights: %+v", c)
 	}
 	e.max.set(-100, publicCh, allRights)
@@ -67,7 +67,7 @@ func TestRightsAndStatuses(t *testing.T) {
 
 	// Одобрение — этап «Каталог»; здесь записываем его напрямую.
 	channeltest.Approve(t, e.d.Pool, c.ID)
-	e.max.set(-100, publicCh, noDelete)
+	e.max.set(-100, publicCh, noWrite)
 	e.event(rightsChanged(-100))
 	e.drain()
 	got := e.channel(-100)
@@ -142,7 +142,7 @@ func TestPrivateChannelRequiresBotRights(t *testing.T) {
 	if c.Status != domain.StatusDraft || c.IsPublic {
 		t.Fatalf("private channel eligibility/fact: %s public=%v", c.Status, c.IsPublic)
 	}
-	e.max.set(-100, closed, domain.Membership{IsAdmin: true, Permissions: []string{"write"}})
+	e.max.set(-100, closed, domain.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 	e.event(rightsChanged(-100))
 	e.drain()
 	c = e.channel(-100)

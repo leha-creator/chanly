@@ -26,5 +26,13 @@ func (r *Placements) ForPayoutAct(ctx context.Context, id uuid.UUID) (PayoutActD
 	}
 	return PayoutActDetails{BloggerOrgID: row.BloggerOrganizationID, OrderNumber: row.OrderNumber,
 		PublicationURL: link, TopHours: int(row.TopHours), DurationHours: int(row.DurationHours),
-		PublishedAt: &row.PublishedAt, RemovedAt: row.RemovedAt}, nil
+		PublishedAt: &row.PublishedAt, RemovedAt: serviceEnd(row.RemovedAt, row.RemoveAt)}, nil
+}
+
+// Документы отражают оплаченный период, даже если пост оставили в канале.
+func serviceEnd(removed, scheduled *time.Time) *time.Time {
+	if scheduled != nil && (removed == nil || scheduled.Before(*removed)) {
+		return scheduled
+	}
+	return removed
 }

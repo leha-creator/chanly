@@ -33,7 +33,7 @@ func TestInitialMetricsOnLink(t *testing.T) {
 func TestInitialMetricsAfterRightsCoexistsWithDailyRefresh(t *testing.T) {
 	e := newEnv(t)
 	const chatID = -80000000902
-	c, _ := e.linkedChannel(chatID, domain.Membership{IsAdmin: true, Permissions: []string{"write"}})
+	c, _ := e.linkedChannel(chatID, domain.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 	if n := e.count(`SELECT count(*) FROM channel_metrics WHERE channel_id=$1`, c.ID); n != 0 {
 		t.Fatalf("metrics collected before rights were ready: %d", n)
 	}
@@ -93,7 +93,7 @@ func TestInitialMetricsAfterRightsCoexistsWithDailyRefresh(t *testing.T) {
 
 func TestInitialMetricsEnqueueFailureRollsBackEligibility(t *testing.T) {
 	e := newEnv(t)
-	c, _ := e.linkedChannel(-80000000903, domain.Membership{IsAdmin: true, Permissions: []string{"write"}})
+	c, _ := e.linkedChannel(-80000000903, domain.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 	e.max.set(c.MaxChatID, publicCh, allRights)
 	queue := e.svc.Jobs
 	e.svc.Jobs = saveFailJobs{}

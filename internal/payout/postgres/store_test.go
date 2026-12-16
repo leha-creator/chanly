@@ -81,6 +81,51 @@ func TestContractorInsertIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestAdminRegistryGroupsAttemptsBeforeFiltering(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	p, c := e.fixture(t)
+	first := e.payout(t, p, c)
+	if err := e.store.InsertPayout(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.MarkFailed(domain.FailureTaxStatusLost, "lost", t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.UpdatePayout(ctx, &first); err != nil {
+		t.Fatal(err)
+	}
+	next, err := first.NextAttempt(ids.New(), c.ID, uuid.Nil, t0.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.store.InsertPayout(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err := e.store.AdminPage(ctx, domain.AdminFilter{Limit: 1})
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != next.ID {
+		t.Fatalf("latest: %v %d %v", rows, total, err)
+	}
+	for _, filter := range []domain.AdminFilter{{Status: domain.StatusFailed, Limit: 1}, {To: next.CreatedAt, Limit: 1}} {
+		rows, total, err = e.store.AdminPage(ctx, filter)
+		if err != nil || total != 0 || len(rows) != 0 {
+			t.Fatalf("historical attempt returned: %v %d %v", rows, total, err)
+		}
+	}
+	totals, err := e.store.AdminTotals(ctx)
+	if err != nil || len(totals) != 1 || totals[0].Status != next.Status || totals[0].Count != 1 || totals[0].Amount != next.Amount {
+		t.Fatalf("totals: %v %v", totals, err)
+	}
+	history, err := e.store.PlacementPayouts(ctx, p.ID)
+	if err != nil || len(history) != 2 || history[1].ID != first.ID {
+		t.Fatalf("history: %v %v", history, err)
+	}
+	export, err := e.store.AdminList(ctx, domain.AdminFilter{Limit: 10})
+	if err != nil || len(export) != 2 {
+		t.Fatalf("export: %v %v", export, err)
+	}
+}
+
 func TestPayoutConstraints(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()

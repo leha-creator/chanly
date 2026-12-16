@@ -203,14 +203,18 @@ func (p *Placement) FailPublish(reason, text string, now time.Time) (StateChange
 	return change, nil
 }
 
-// Remove — P-10 (S-22 шаг 3): итоговые просмотры, окно претензий и T-05 (R-14).
-func (p *Placement) Remove(views *int, removedAt time.Time, r ControlRules) (StateChange, error) {
-	change, err := p.Apply(P10Remove, ActorSystem, "", removedAt)
+// FinishPeriod — P-10 (S-22 шаг 3): итоговые просмотры, окно претензий и T-05 (R-14).
+func (p *Placement) FinishPeriod(views *int, removedAt *time.Time, now time.Time, r ControlRules) (StateChange, error) {
+	change, err := p.Apply(P10Remove, ActorSystem, "", now)
 	if err != nil {
 		return StateChange{}, err
 	}
-	claim := removedAt.Add(r.ClaimWindow)
-	p.RemovedAt, p.ClaimDeadlineAt = &removedAt, &claim
+	end := now
+	if p.RemoveAt != nil && !now.Before(*p.RemoveAt) {
+		end = *p.RemoveAt
+	}
+	claim := end.Add(r.ClaimWindow)
+	p.RemovedAt, p.ClaimDeadlineAt = removedAt, &claim
 	if views != nil {
 		v := *views
 		p.FinalViews = &v

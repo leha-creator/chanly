@@ -127,8 +127,8 @@ func TestChannelConnectByNameChecksBotAndFreshFacts(t *testing.T) {
 		name, reason string
 		change       func(*testApp)
 	}{
-		{"no_delete", "bot_rights_required", func(a *testApp) {
-			a.maxFake().SetMembership(-911, max.Membership{IsAdmin: true, Permissions: []string{"write"}})
+		{"no_write", "bot_rights_required", func(a *testApp) {
+			a.maxFake().SetMembership(-911, max.Membership{IsAdmin: true, Permissions: []string{"delete"}})
 		}},
 		{"renamed", "channel_changed", func(a *testApp) {
 			a.maxFake().SetChat(max.Chat{ChatID: -911, Type: max.ChatTypeChannel, Title: "Другое имя"})

@@ -27,7 +27,8 @@ func contractFromRow(r sqlc.OrdContract) domain.Contract {
 // ByParties — договор вида по сторонам без блокировки.
 func (r *Contracts) ByParties(ctx context.Context, kind domain.ContractKind, client, contractor uuid.UUID) (domain.Contract, error) {
 	row, err := r.q(ctx).GetOrdContractByParties(ctx, sqlc.GetOrdContractByPartiesParams{
-		Kind: string(kind), ClientOrganizationID: client, ContractorOrganizationID: contractor,
+		Provider: string(domain.ContextProvider(ctx)),
+		Kind:     string(kind), ClientOrganizationID: client, ContractorOrganizationID: contractor,
 	})
 	if err != nil {
 		return domain.Contract{}, r.fail(ctx, "OrdContracts.ByParties", err)
@@ -48,7 +49,8 @@ func (r *Contracts) GetForUpdate(ctx context.Context, id uuid.UUID) (domain.Cont
 func (r *Contracts) Insert(ctx context.Context, ct domain.Contract) (domain.Contract, bool, error) {
 	c := toCols(ct.Sync)
 	n, err := r.q(ctx).InsertOrdContract(ctx, sqlc.InsertOrdContractParams{
-		ID: ct.ID, Kind: string(ct.Kind), ClientOrganizationID: ct.ClientOrganizationID,
+		Provider: string(domain.ContextProvider(ctx)),
+		ID:       ct.ID, Kind: string(ct.Kind), ClientOrganizationID: ct.ClientOrganizationID,
 		ContractorOrganizationID: ct.ContractorOrganizationID, Number: text(ct.Number), SignedDate: pgDate(ct.SignedDate),
 		OrdExternalID: c.ExternalID, SyncStatus: c.Status, SyncRequestID: c.RequestID, SyncError: c.Error,
 		SyncAttempts: c.Attempts, SyncedAt: c.SyncedAt, PayloadHash: c.PayloadHash, OrdStatus: c.OrdStatus,

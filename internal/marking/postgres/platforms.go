@@ -25,7 +25,9 @@ func platformFromRow(r sqlc.OrdPlatform) domain.Platform {
 
 // ByChannel — площадка канала без блокировки.
 func (r *Platforms) ByChannel(ctx context.Context, channelID uuid.UUID) (domain.Platform, error) {
-	row, err := r.q(ctx).GetOrdPlatformByChannel(ctx, channelID)
+	row, err := r.q(ctx).GetOrdPlatformByChannel(ctx, sqlc.GetOrdPlatformByChannelParams{
+		ChannelID: channelID, Provider: string(domain.ContextProvider(ctx)),
+	})
 	if err != nil {
 		return domain.Platform{}, r.fail(ctx, "OrdPlatforms.ByChannel", err)
 	}
@@ -45,7 +47,8 @@ func (r *Platforms) GetForUpdate(ctx context.Context, id uuid.UUID) (domain.Plat
 func (r *Platforms) Insert(ctx context.Context, p domain.Platform) (domain.Platform, bool, error) {
 	c := toCols(p.Sync)
 	n, err := r.q(ctx).InsertOrdPlatform(ctx, sqlc.InsertOrdPlatformParams{
-		ID: p.ID, ChannelID: p.ChannelID, OrganizationID: p.OrganizationID, Name: p.Name, Url: p.URL,
+		Provider: string(domain.ContextProvider(ctx)),
+		ID:       p.ID, ChannelID: p.ChannelID, OrganizationID: p.OrganizationID, Name: p.Name, Url: p.URL,
 		OrdExternalID: c.ExternalID, SyncStatus: c.Status, SyncRequestID: c.RequestID, SyncError: c.Error,
 		SyncAttempts: c.Attempts, SyncedAt: c.SyncedAt, PayloadHash: c.PayloadHash, OrdStatus: c.OrdStatus,
 		SentAt: c.SentAt, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
