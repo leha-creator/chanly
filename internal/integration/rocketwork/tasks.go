@@ -134,6 +134,26 @@ type TaskDocuments struct {
 	ManualFormURL        string            `json:"manual_form_url"`
 }
 
+// Some paid OneTime responses omit executor_amount_gross. The gross task
+// amount includes additional commission, so use it only with an explicit
+// zero charge and a matching fee. The service commission is separate.
+func (d taskDTO) confirmsFullGross(gross int64) bool {
+	if d.Type != "OneTime" || d.Status != "paid" || d.PaidAt == nil || gross <= 0 ||
+		d.AdditionalCommissionFrom != nil || d.AdditionalCommissionValue != nil {
+		return false
+	}
+	var fee, extra json.Number
+	if json.Unmarshal(d.Fee, &fee) != nil || json.Unmarshal(d.AdditionalCommissionResult, &extra) != nil {
+		return false
+	}
+	amount, err := rublesToKopecks(fee.String())
+	if err != nil || amount != gross {
+		return false
+	}
+	charge, err := rublesToKopecks(extra.String())
+	return err == nil && charge == 0
+}
+
 func (d taskDTO) snapshot() (TaskSnapshot, error) {
 	if d.ID <= 0 || (d.Type != "OneTime" && d.Type != "Withdrawal") || d.Status == "" {
 		return TaskSnapshot{}, ErrFormat
@@ -205,6 +225,9 @@ func (d taskDTO) snapshot() (TaskSnapshot, error) {
 			}
 			*pair.out = &value
 		}
+	}
+	if s.ExecutorAmountKopecks == nil && d.confirmsFullGross(amount) {
+		s.ExecutorAmountKopecks = &amount
 	}
 	for _, pair := range []struct {
 		in  json.RawMessage

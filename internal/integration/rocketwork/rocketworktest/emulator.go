@@ -90,6 +90,12 @@ func (e *Emulator) SetTask(id int64, fields map[string]any) {
 		e.tasks[id][k] = v
 	}
 }
+func (e *Emulator) OmitTaskField(id int64, field string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	delete(e.tasks[id], field)
+}
+
 func (e *Emulator) Event(id int64, status string) []byte {
 	e.mu.Lock()
 	defer e.mu.Unlock()

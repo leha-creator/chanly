@@ -185,6 +185,42 @@ func contractWorkflowEnv(t *testing.T) (*env, *rocketworktest.Emulator, domain.P
 	return e, emulator, p, srv.URL
 }
 
+func TestContractWorkflowPaidWithoutExecutorGross(t *testing.T) {
+	e, em, p, _ := contractWorkflowEnv(t)
+	ctx := context.Background()
+	e.svc.Config.AgreementTemplate.MaxCommission = 10000
+	e.svc.Config.AgreementTemplate.TaxRetention = true
+	_, id := e.accepted(p.BloggerOrganizationID, 50000)
+	if err := e.svc.DrivePayout(ctx, id); !isPostponed(err) {
+		t.Fatal(err)
+	}
+	store := e.svc.Store.(domain.WorkflowStore)
+	w, err := store.Workflow(ctx, id, false)
+	if err != nil || w.TaskID == nil {
+		t.Fatal("missing task", err)
+	}
+	task := *w.TaskID
+	const receipt = "https://receipt.example.test/paid"
+	em.OmitTaskField(task, "executor_amount_gross")
+	em.SetTask(task, map[string]any{"status": "paid", "paid_at": "2026-12-16T11:39:08Z", "fee": "500.0", "commission": "12.5", "additional_commission_result": "0.0", "receipt_uri": receipt})
+	if err = e.svc.DrivePayout(ctx, id); !isPostponed(err) || e.payout(id).Status != domain.StatusSent {
+		t.Fatal("must wait for tax", err)
+	}
+	em.SetTask(task, map[string]any{"taxes": map[string]any{"retained_amount": 30.0}})
+	for i := 0; i < 2; i++ {
+		if err = e.svc.DrivePayout(ctx, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := e.payout(id)
+	if got.Status != domain.StatusSucceeded || got.ReceiptURL != receipt || got.ProviderFee != 1250 || got.Amount != 50000 {
+		t.Fatal("payout not reconciled")
+	}
+	if e.count("SELECT count(*) FROM ledger_transaction WHERE payout_id=$1", id) != 1 || em.WriteCount("PATCH", fmt.Sprintf("/api/tasks/%d/pay", task)) != 0 {
+		t.Fatal("incorrect ledger count or repeated payment")
+	}
+}
+
 func TestContractWorkflowCrashRecoveryConcurrentPaymentAndLateReceipt(t *testing.T) {
 	e, emulator, p, url := contractWorkflowEnv(t)
 	ctx := context.Background()

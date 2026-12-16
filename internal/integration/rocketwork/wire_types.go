@@ -41,27 +41,31 @@ type taskDTO struct {
 		Requested *json.Number `json:"requested_amount"`
 		Retained  *json.Number `json:"retained_amount"`
 	} `json:"taxes"`
-	SignatureForm        string          `json:"signature_form"`
-	SignedAt             json.RawMessage `json:"signed_at"`
-	ExecutorSignedAt     json.RawMessage `json:"executor_signed_at"`
-	ID                   int64           `json:"id"`
-	ExternalID           string          `json:"external_id"`
-	Type                 string          `json:"type"`
-	Status               string          `json:"status"`
-	AmountGross          *string         `json:"amount_gross"`
-	ExecutorAmountGross  *string         `json:"executor_amount_gross"`
-	Commission           *string         `json:"commission"`
-	EmploymentKind       string          `json:"current_employment_kind"`
-	Executor             *executorDTO    `json:"executor"`
-	TaxRetention         *bool           `json:"tax_retention"`
-	ActRequired          *bool           `json:"act_required"`
-	ReceiptURI           string          `json:"receipt_uri"`
-	AgreementURI         string          `json:"agreement_uri"`
-	AgreementSigningURI  string          `json:"agreement_signing_uri"`
-	AcceptanceURI        string          `json:"acceptance_uri"`
-	AcceptanceSigningURI string          `json:"acceptance_signing_uri"`
-	ReceiptsLinks        json.RawMessage `json:"receipts_links"`
-	ManualFNSReceipt     json.RawMessage `json:"manual_fns_receipt"`
+	SignatureForm              string           `json:"signature_form"`
+	SignedAt                   json.RawMessage  `json:"signed_at"`
+	ExecutorSignedAt           json.RawMessage  `json:"executor_signed_at"`
+	ID                         int64            `json:"id"`
+	ExternalID                 string           `json:"external_id"`
+	Type                       string           `json:"type"`
+	Status                     string           `json:"status"`
+	AmountGross                *string          `json:"amount_gross"`
+	ExecutorAmountGross        *string          `json:"executor_amount_gross"`
+	Fee                        json.RawMessage  `json:"fee"`
+	AdditionalCommissionResult json.RawMessage  `json:"additional_commission_result"`
+	AdditionalCommissionFrom   *json.RawMessage `json:"additional_commission_from"`
+	AdditionalCommissionValue  *json.RawMessage `json:"additional_commission_value"`
+	Commission                 *string          `json:"commission"`
+	EmploymentKind             string           `json:"current_employment_kind"`
+	Executor                   *executorDTO     `json:"executor"`
+	TaxRetention               *bool            `json:"tax_retention"`
+	ActRequired                *bool            `json:"act_required"`
+	ReceiptURI                 string           `json:"receipt_uri"`
+	AgreementURI               string           `json:"agreement_uri"`
+	AgreementSigningURI        string           `json:"agreement_signing_uri"`
+	AcceptanceURI              string           `json:"acceptance_uri"`
+	AcceptanceSigningURI       string           `json:"acceptance_signing_uri"`
+	ReceiptsLinks              json.RawMessage  `json:"receipts_links"`
+	ManualFNSReceipt           json.RawMessage  `json:"manual_fns_receipt"`
 }
 
 type executorDTO struct {

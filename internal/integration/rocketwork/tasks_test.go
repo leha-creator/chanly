@@ -11,6 +11,48 @@ import (
 	"github.com/leha-creator/chanly/internal/platform/logx"
 )
 
+func TestPaidTaskGrossEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		name, key string
+		value     any
+		want      int64
+	}{
+		{"production shape", "", nil, 50000},
+		{"numeric fee", "fee", 500, 50000},
+		{"explicit amount wins", "executor_amount_gross", "470.00", 47000},
+		{"unpaid", "status", "paying", 0},
+		{"no timestamp", "paid_at", nil, 0},
+		{"withdrawal", "type", "Withdrawal", 0},
+		{"fee missing", "fee", nil, 0},
+		{"different fee", "fee", "499.99", 0},
+		{"subkopeck fee", "fee", "500.001", 0},
+		{"extra unknown", "additional_commission_result", nil, 0},
+		{"extra malformed", "additional_commission_result", "bad", 0},
+		{"extra charged", "additional_commission_result", "1.00", 0},
+		{"executor charge", "additional_commission_from", "executor", 0},
+		{"configured charge", "additional_commission_value", "2.50", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			task := map[string]any{"id": 7, "type": "OneTime", "status": "paid", "paid_at": "2026-12-16T11:39:08Z", "amount_gross": "500.0", "fee": "500.0", "commission": "12.5", "additional_commission_result": "0.0", "additional_commission_from": nil, "additional_commission_value": nil}
+			if tc.key != "" {
+				task[tc.key] = tc.value
+			}
+			c, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) { writeJSON(w, 200, map[string]any{"task": task}) })
+			s, err := c.GetTask(context.Background(), 7)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == 0 {
+				if s.ExecutorAmountKopecks != nil {
+					t.Fatal("unverified executor amount")
+				}
+			} else if s.ExecutorAmountKopecks == nil || *s.ExecutorAmountKopecks != tc.want || s.CommissionKopecks == nil || *s.CommissionKopecks != 1250 {
+				t.Fatal("incorrect gross or commission")
+			}
+		})
+	}
+}
+
 func syntheticTerms(form string) rocketwork.TaskTerms {
 	t := rocketwork.TaskTerms{ExternalID: "synthetic-task", ExecutorINN: "000000000000", EmploymentKind: "entrepreneur", AmountKopecks: 123456789012345, Title: "Synthetic task", Description: "Synthetic placement service", SignatureForm: form, TaxRetention: false, ActRequired: true}
 	if form == "manual" {
