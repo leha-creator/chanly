@@ -34,13 +34,25 @@ type MarkPaidPayload struct {
 }
 
 // AdminPage — страница реестра с заказом и каналом и общее число строк.
-func (s *Service) AdminPage(ctx context.Context, f domain.AdminFilter) ([]PayoutItem, int, error) {
-	rows, total, err := s.Store.AdminPage(ctx, f)
-	if err != nil {
-		return nil, 0, err
+func (s *Service) AdminPage(ctx context.Context, f domain.AdminFilter) ([]PayoutItem, domain.RegistryPage, error) {
+	if s.Config.ProviderScope != nil {
+		f.Scope = *s.Config.ProviderScope
 	}
-	items, err := s.withBriefs(ctx, rows)
-	return items, total, err
+	page, err := s.Store.AdminRegistry(ctx, f)
+	if err != nil {
+		return nil, page, err
+	}
+	items, err := s.briefsWithWorkflows(ctx, page.Rows, page.Workflows)
+	if err != nil {
+		return nil, page, err
+	}
+	for i := range items {
+		items[i].Registry = &page.Entries[i]
+		if !s.Config.ProviderEnabled || s.Config.ProviderScope == nil {
+			items[i].Registry.Switchable = false
+		}
+	}
+	return items, page, nil
 }
 
 // PlacementPayouts — попытки размещения для карточки администратора, новые сверху; retryable —
@@ -64,6 +76,10 @@ func (s *Service) PlacementPayouts(ctx context.Context, placementID uuid.UUID) (
 }
 
 func (s *Service) withBriefs(ctx context.Context, rows []domain.Payout) ([]PayoutItem, error) {
+	return s.briefsWithWorkflows(ctx, rows, nil)
+}
+
+func (s *Service) briefsWithWorkflows(ctx context.Context, rows []domain.Payout, workflows map[uuid.UUID]domain.Workflow) ([]PayoutItem, error) {
 	ids := make([]uuid.UUID, 0, len(rows))
 	for _, p := range rows {
 		ids = append(ids, p.PlacementID)
@@ -92,9 +108,14 @@ func (s *Service) withBriefs(ctx context.Context, rows []domain.Payout) ([]Payou
 	}
 	out := make([]PayoutItem, 0, len(rows))
 	for _, p := range rows {
-		view, err := s.workflowView(ctx, p)
-		if err != nil {
-			return nil, err
+		var view *WorkflowView
+		if workflows == nil {
+			view, err = s.workflowView(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+		} else if w, ok := workflows[p.ID]; ok {
+			view = s.viewOfWorkflow(w, p)
 		}
 		if view != nil {
 			// Executor signing links must not be included in the bulk registry.

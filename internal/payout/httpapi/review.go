@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"math"
 
 	"github.com/leha-creator/chanly/internal/apigen"
 	"github.com/leha-creator/chanly/internal/platform/apperr"
@@ -66,6 +67,26 @@ func (h *Handlers) GetPayoutReview(ctx context.Context, req apigen.GetPayoutRevi
 		Commission: r.Commission, DocumentNumber: opt(w.Terms.DocumentNumber), DocumentName: opt(w.Terms.DocumentName), DocumentDate: opt(w.Terms.DocumentDate),
 		PeriodFrom: opt(w.Terms.PeriodFrom), PeriodTo: opt(w.Terms.PeriodTo), SignatureForm: opt(r.SignatureForm), SentAt: r.Payout.SentAt,
 		Steps: []apigen.PayoutStep{}, NextAction: r.NextAction, Token: r.Token, Note: r.Note}
+	v.StageSince = w.Documents.StageSince
+	v.CheckedAt = w.Documents.CheckedAt
+	if w.TermsHash != "" && w.Phase != "legacy" {
+		v.EmploymentKind = opt(w.Terms.EmploymentKind)
+		v.ActRequired = &w.Terms.ActRequired
+		v.RetainedTax = w.Documents.RetainedTax
+		if !w.Terms.TaxRetention {
+			zero := int64(0)
+			v.RetainedTax = &zero
+		}
+	}
+	amount := int64(r.Payout.Amount)
+	if tax := v.RetainedTax; tax != nil && *tax >= 0 && *tax <= amount {
+		net := amount - *tax
+		v.ExecutorNet = &net
+	}
+	if fee := v.Commission; fee != nil && *fee >= 0 && amount <= math.MaxInt64-*fee {
+		expense := amount + *fee
+		v.PlatformExpense = &expense
+	}
 	if w.TermsHash != "" && !w.Terms.CommissionUnlimited {
 		fee := int64(w.Terms.MaxCommission)
 		v.MaxCommission = &fee
@@ -79,6 +100,31 @@ func (h *Handlers) GetPayoutReview(ctx context.Context, req apigen.GetPayoutRevi
 		v.Steps = append(v.Steps, item)
 	}
 	return v, nil
+}
+
+func (h *Handlers) EnableManualPayoutBatch(ctx context.Context, req apigen.EnableManualPayoutBatchRequestObject) (apigen.EnableManualPayoutBatchResponseObject, error) {
+	ctx, p, err := h.senior(ctx, "Admin.EnableManualPayoutBatch")
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil {
+		return nil, apperr.Validation("ids", "required")
+	}
+	if err = h.svc.EnableManualBatch(ctx, req.Body.Ids, p.UserID, req.Body.Reason); err != nil {
+		return nil, adminError(err)
+	}
+	return apigen.EnableManualPayoutBatch204Response{}, nil
+}
+
+func (h *Handlers) ReconcileAdminPayout(ctx context.Context, req apigen.ReconcileAdminPayoutRequestObject) (apigen.ReconcileAdminPayoutResponseObject, error) {
+	ctx, p, err := h.senior(ctx, "Admin.ReconcilePayout")
+	if err != nil {
+		return nil, err
+	}
+	if err = h.svc.ReconcileAdminPayout(ctx, req.Id, p.UserID); err != nil {
+		return nil, toAPIError(err)
+	}
+	return apigen.ReconcileAdminPayout204Response{}, nil
 }
 
 func (h *Handlers) ApprovePayoutStep(ctx context.Context, req apigen.ApprovePayoutStepRequestObject) (apigen.ApprovePayoutStepResponseObject, error) {

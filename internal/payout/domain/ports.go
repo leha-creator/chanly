@@ -80,11 +80,33 @@ type Summary struct {
 
 // AdminFilter — отбор реестра выплат для maxim admin payout list.
 type AdminFilter struct {
+	Search, Queue  string
+	Scope          ProviderScope
 	Status         Status
 	OrganizationID uuid.UUID
 	From, To       time.Time
 	Limit          int
 	Offset         int
+}
+
+type RegistryEntry struct {
+	ID         uuid.UUID
+	Stage      string
+	Since      time.Time
+	Task       *int64
+	Switchable bool
+}
+type QueueTotal struct {
+	Queue  string
+	Count  int
+	Amount int64
+}
+type RegistryPage struct {
+	Entries   []RegistryEntry
+	Queues    []QueueTotal
+	Rows      []Payout
+	Workflows map[uuid.UUID]Workflow
+	Total     int
 }
 
 // StatusTotal — число и сумма выплат в состоянии.
@@ -125,8 +147,8 @@ type Store interface {
 	// SucceededSum — сумма succeeded выплат организации с completed_at в [from, to).
 	SucceededSum(ctx context.Context, orgID uuid.UUID, from, to time.Time) (money.Kopecks, error)
 	AdminList(ctx context.Context, f AdminFilter) ([]Payout, error)
-	// AdminPage — страница реестра со смещением f.Offset и общим числом (adm/payouts).
-	AdminPage(ctx context.Context, f AdminFilter) ([]Payout, int, error)
+	// AdminRegistry — страница реестра со смещением f.Offset и общим числом (adm/payouts).
+	AdminRegistry(ctx context.Context, f AdminFilter) (RegistryPage, error)
 	// AdminTotals — число и сумма выплат по состояниям.
 	AdminTotals(ctx context.Context) ([]StatusTotal, error)
 	// PlacementPayouts — попытки размещения, новые сверху.

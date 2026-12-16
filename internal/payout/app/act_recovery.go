@@ -125,7 +125,7 @@ func (s *Service) ConfirmUnsentAct(ctx context.Context, id, admin, correlation u
 		if !changed {
 			return domain.ErrInvalidPayoutState
 		}
-		rememberTask(&current, second)
+		s.rememberTask(&current, second)
 		current.UpdatedAt = op.UpdatedAt
 		if err = store.UpdateWorkflow(ctx, current); err != nil {
 			return err

@@ -32,10 +32,14 @@ func (s *Service) workflowView(ctx context.Context, p domain.Payout) (*WorkflowV
 	if err != nil {
 		return nil, err
 	}
+	return s.viewOfWorkflow(w, p), nil
+}
+
+func (s *Service) viewOfWorkflow(w domain.Workflow, p domain.Payout) *WorkflowView {
 	v := &WorkflowView{Stage: w.Phase, ProviderStatus: w.ObservedStatus, Documents: w.Documents, NextAction: "wait"}
 	if s.Config.ProviderScope == nil || w.Scope != *s.Config.ProviderScope {
 		v.Stage, v.ProviderStatus, v.NextAction, v.Documents = "reconcile", "unknown", "contact_support", domain.PayoutDocuments{}
-		return v, nil
+		return v
 	}
 	switch {
 	case w.Terms.CreateOnlyUntil != 0 && !p.Status.Final():
@@ -63,5 +67,5 @@ func (s *Service) workflowView(ctx context.Context, p domain.Payout) (*WorkflowV
 	if v.NextAction != "sign_act" {
 		v.Documents.AcceptanceSigningURL = ""
 	}
-	return v, nil
+	return v
 }

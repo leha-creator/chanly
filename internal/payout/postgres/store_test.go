@@ -102,12 +102,20 @@ func TestAdminRegistryGroupsAttemptsBeforeFiltering(t *testing.T) {
 	if err := e.store.InsertPayout(ctx, next); err != nil {
 		t.Fatal(err)
 	}
-	rows, total, err := e.store.AdminPage(ctx, domain.AdminFilter{Limit: 1})
+	page, err := e.store.AdminRegistry(ctx, domain.AdminFilter{Limit: 1})
+	rows, total := page.Rows, page.Total
 	if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != next.ID {
 		t.Fatalf("latest: %v %d %v", rows, total, err)
 	}
+	for _, id := range []uuid.UUID{first.ID, next.ID} {
+		page, err = e.store.AdminRegistry(ctx, domain.AdminFilter{Search: id.String(), Limit: 1})
+		if err != nil || page.Total != 1 || len(page.Rows) != 1 || page.Rows[0].ID != next.ID {
+			t.Fatalf("search by attempt %s: %v %v", id, page.Rows, err)
+		}
+	}
 	for _, filter := range []domain.AdminFilter{{Status: domain.StatusFailed, Limit: 1}, {To: next.CreatedAt, Limit: 1}} {
-		rows, total, err = e.store.AdminPage(ctx, filter)
+		page, err = e.store.AdminRegistry(ctx, filter)
+		rows, total = page.Rows, page.Total
 		if err != nil || total != 0 || len(rows) != 0 {
 			t.Fatalf("historical attempt returned: %v %d %v", rows, total, err)
 		}

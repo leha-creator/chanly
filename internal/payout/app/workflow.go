@@ -175,7 +175,7 @@ func (s *Service) saveWorkflowDocuments(ctx context.Context, store domain.Workfl
 			return nil
 		}
 		w.Documents, w.UpdatedAt = merged, s.Clock.Now()
-		rememberTask(&w, t)
+		s.rememberTask(&w, t)
 		return store.UpdateWorkflow(ctx, w)
 	})
 }
@@ -287,7 +287,7 @@ func (s *Service) attachWorkflowTask(ctx context.Context, store domain.WorkflowS
 			return nil
 		}
 		w.TaskID = &t.ID
-		rememberTask(&w, t)
+		s.rememberTask(&w, t)
 		w.Phase = "agreement"
 		if w.Terms.CreateOnlyUntil != 0 {
 			w.Phase = "reconcile"
@@ -558,7 +558,7 @@ func (s *Service) claimWorkflowOperation(ctx context.Context, store domain.Workf
 			w.Phase = "payment"
 		}
 		if o.Action != "create" {
-			rememberTask(&w, t)
+			s.rememberTask(&w, t)
 		}
 		w.UpdatedAt = s.Clock.Now()
 		return store.UpdateWorkflow(ctx, w)

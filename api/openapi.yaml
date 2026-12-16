@@ -3304,6 +3304,12 @@ paths:
       summary: Реестр выплат блогерам
       description: 'Роль: senior. Новые первыми.'
       parameters:
+        - name: search
+          in: query
+          schema: { type: string, maxLength: 160 }
+        - name: queue
+          in: query
+          schema: { type: string, enum: [all, action, error, blogger, processing, paid] }
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/PayoutStatus' }
@@ -3329,6 +3335,9 @@ paths:
                   - type: object
                     required: [items]
                     properties:
+                      queues:
+                        type: array
+                        items: { $ref: '#/components/schemas/PayoutQueueTotal' }
                       items:
                         type: array
                         items: { $ref: '#/components/schemas/AdminPayout' }
@@ -3421,6 +3430,52 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/manual-batch:
+    post:
+      tags: [admin-payouts]
+      operationId: enableManualPayoutBatch
+      summary: Перевести выбранные выплаты в ручной режим одной транзакцией
+      description: 'Роль: senior.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            example: { ids: ['0190a000-0000-7000-8000-000000000101'], reason: Проверка выбранных выплат }
+            schema:
+              type: object
+              required: [ids, reason]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/Uuid' }
+                reason: { type: string, minLength: 1, maxLength: 1000 }
+      responses:
+        '204': { description: Готово }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/{id}/reconcile:
+    post:
+      tags: [admin-payouts]
+      operationId: reconcileAdminPayout
+      summary: Сверить привязанную сделку без отправки действий в Рокет Ворк
+      description: 'Роль: senior. Только GET к провайдеру. Подтверждённая оплата отражается в учёте.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '204': { description: Готово }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/payouts/{id}:
     get:
@@ -7557,11 +7612,25 @@ components:
         updated_at: { type: string, format: date-time }
         approved_at: { type: string, format: date-time }
         admin_id: { $ref: '#/components/schemas/Uuid' }
+    PayoutQueueTotal:
+      type: object
+      required: [queue, count, amount]
+      properties:
+        queue: { type: string }
+        count: { type: integer }
+        amount: { $ref: '#/components/schemas/Money' }
     PayoutReview:
       type: object
       required: [payout, manual, stage, provider_status, steps, next_action, token, note, can_enable_manual, can_retry_create]
       properties:
         can_enable_manual: { type: boolean }
+        retained_tax: { type: integer, format: int64 }
+        executor_net: { type: integer, format: int64 }
+        platform_expense: { type: integer, format: int64 }
+        employment_kind: { type: string }
+        act_required: { type: boolean }
+        stage_since: { type: string, format: date-time }
+        checked_at: { type: string, format: date-time }
         can_retry_create: { type: boolean }
         deposit_available: { type: integer, format: int64 }
         deposit_required: { type: integer, format: int64 }
@@ -7592,6 +7661,10 @@ components:
           required: [blogger]
           properties:
             manual_review: { type: boolean, description: Поэтапное согласование Рокет Ворк }
+            registry_stage: { type: string }
+            stage_since: { type: string, format: date-time }
+            task_id: { type: integer, format: int64 }
+            can_enable_manual: { type: boolean }
             blogger: { $ref: '#/components/schemas/AdminOrganizationRef' }
             bank_reference: { type: string, description: Платёжное поручение для `bank_transfer` }
     AdminPayoutStatusTotal:

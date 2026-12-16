@@ -226,6 +226,10 @@ func (unimplemented) ExportAdminPayouts(context.Context, apigen.ExportAdminPayou
 	return nil, apperr.NotImplemented("exportAdminPayouts")
 }
 
+func (unimplemented) EnableManualPayoutBatch(context.Context, apigen.EnableManualPayoutBatchRequestObject) (apigen.EnableManualPayoutBatchResponseObject, error) {
+	return nil, apperr.NotImplemented("enableManualPayoutBatch")
+}
+
 func (unimplemented) GetPayoutReviewMode(context.Context, apigen.GetPayoutReviewModeRequestObject) (apigen.GetPayoutReviewModeResponseObject, error) {
 	return nil, apperr.NotImplemented("getPayoutReviewMode")
 }
@@ -252,6 +256,10 @@ func (unimplemented) EnableManualPayout(context.Context, apigen.EnableManualPayo
 
 func (unimplemented) MarkPayoutPaid(context.Context, apigen.MarkPayoutPaidRequestObject) (apigen.MarkPayoutPaidResponseObject, error) {
 	return nil, apperr.NotImplemented("markPayoutPaid")
+}
+
+func (unimplemented) ReconcileAdminPayout(context.Context, apigen.ReconcileAdminPayoutRequestObject) (apigen.ReconcileAdminPayoutResponseObject, error) {
+	return nil, apperr.NotImplemented("reconcileAdminPayout")
 }
 
 func (unimplemented) RetryPayout(context.Context, apigen.RetryPayoutRequestObject) (apigen.RetryPayoutResponseObject, error) {

@@ -39,7 +39,24 @@ func earlierStage(previous, next string) bool {
 	return rank(next) > 0 && rank(next) < rank(previous)
 }
 
-func rememberTask(w *domain.Workflow, t domain.ProviderTask) {
+func (s *Service) rememberTask(w *domain.Workflow, t domain.ProviderTask) {
+	now := s.Clock.Now().UTC()
+	w.Documents.CheckedAt = &now
+	if w.ObservedStatus != knownTaskStatus(t.Status) || w.Documents.StageSince == nil {
+		since := now
+		if !t.UpdatedAt.IsZero() && !t.UpdatedAt.After(now) {
+			since = t.UpdatedAt.UTC()
+		}
+		w.Documents.StageSince = &since
+	}
+	if t.Commission != nil && *t.Commission >= 0 {
+		fee := int64(*t.Commission)
+		w.Documents.Commission = &fee
+	}
+	if t.Status == "paid" && t.ExecutorAmount != nil && *t.ExecutorAmount == t.Amount && t.RetainedTax != nil && *t.RetainedTax >= 0 && *t.RetainedTax <= t.Amount {
+		tax := int64(*t.RetainedTax)
+		w.Documents.RetainedTax = &tax
+	}
 	w.ObservedStatus = knownTaskStatus(t.Status)
 	if !t.UpdatedAt.IsZero() {
 		at := t.UpdatedAt.UTC()

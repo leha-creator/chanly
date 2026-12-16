@@ -92,12 +92,19 @@ func (h *Handlers) refs(ctx context.Context, items []app.PayoutItem) (adminref.R
 func adminPayoutOf(r adminref.Refs, it app.PayoutItem) apigen.AdminPayout {
 	base := payoutOf(it)
 	o := r.Org(it.BloggerOrganizationID)
-	return apigen.AdminPayout{ManualReview: it.ManualReview, Id: base.Id, PlacementId: base.PlacementId, OrderNumber: base.OrderNumber, Channel: base.Channel,
+	out := apigen.AdminPayout{ManualReview: it.ManualReview, Id: base.Id, PlacementId: base.PlacementId, OrderNumber: base.OrderNumber, Channel: base.Channel,
 		Workflow: base.Workflow, ReconciliationRequired: base.ReconciliationRequired,
 		Amount: base.Amount, Status: base.Status, Method: base.Method, Attempt: base.Attempt, ReceiptUrl: base.ReceiptUrl,
 		FailureCode: base.FailureCode, FailureMessage: base.FailureMessage, CreatedAt: base.CreatedAt.UTC(),
 		CompletedAt: base.CompletedAt, BankReference: opt(it.BankReference),
 		Blogger: apigen.AdminOrganizationRef{Id: it.BloggerOrganizationID, Name: o.Name, Inn: logx.MaskINN(o.INN)}}
+	if row := it.Registry; row != nil {
+		out.RegistryStage = &row.Stage
+		out.StageSince = &row.Since
+		out.TaskId = row.Task
+		out.CanEnableManual = &row.Switchable
+	}
+	return out
 }
 
 func (h *Handlers) adminPayouts(ctx context.Context, items []app.PayoutItem) ([]apigen.AdminPayout, error) {
@@ -162,7 +169,17 @@ func (h *Handlers) ListAdminPayouts(ctx context.Context, req apigen.ListAdminPay
 	q := req.Params
 	f := filterOf(q.Status, q.OrganizationId, datePtr(q.From), datePtr(q.To))
 	f.Offset, f.Limit = pg.Offset, pg.Limit
-	items, total, err := h.svc.AdminPage(ctx, f)
+	f.Search = strings.TrimSpace(deref(q.Search))
+	f.Queue = string(deref(q.Queue))
+	if len([]rune(f.Search)) > 160 {
+		return nil, apperr.Validation("search", "too_long")
+	}
+	switch f.Queue {
+	case "", "all", "action", "error", "blogger", "processing", "paid":
+	default:
+		return nil, apperr.Validation("queue", "invalid")
+	}
+	items, page, err := h.svc.AdminPage(ctx, f)
 	if err != nil {
 		return nil, adminError(err)
 	}
@@ -170,7 +187,11 @@ func (h *Handlers) ListAdminPayouts(ctx context.Context, req apigen.ListAdminPay
 	if err != nil {
 		return nil, err
 	}
-	return apigen.ListAdminPayouts200JSONResponse{Items: out, NextCursor: pg.Next(total), Total: &total}, nil
+	queues := make([]apigen.PayoutQueueTotal, 0, len(page.Queues))
+	for _, t := range page.Queues {
+		queues = append(queues, apigen.PayoutQueueTotal{Queue: t.Queue, Amount: t.Amount, Count: t.Count})
+	}
+	return apigen.ListAdminPayouts200JSONResponse{Items: out, Queues: &queues, NextCursor: pg.Next(page.Total), Total: &page.Total}, nil
 }
 
 func (h *Handlers) GetAdminPayoutSummary(ctx context.Context, _ apigen.GetAdminPayoutSummaryRequestObject) (apigen.GetAdminPayoutSummaryResponseObject, error) {

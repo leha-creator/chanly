@@ -99,6 +99,9 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		return r, err
 	}
 	r.Workflow = w
+	if r.Commission == nil {
+		r.Commission = w.Documents.Commission
+	}
 	r.Status = w.ObservedStatus
 	r.SignatureForm = w.Terms.SignatureForm
 	if w.Terms.CreateOnlyUntil != 0 {
@@ -180,6 +183,12 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		}
 		if docs, e := w.Documents.Merge(t.Documents); e == nil {
 			r.Workflow.Documents = docs
+			// Keep the stored revision for the optimistic approval check.
+			snapshot := r.Workflow
+			s.rememberTask(&snapshot, t)
+			r.Workflow.Documents.CheckedAt = snapshot.Documents.CheckedAt
+			r.Workflow.Documents.StageSince = snapshot.Documents.StageSince
+			r.Workflow.Documents.RetainedTax = snapshot.Documents.RetainedTax
 		}
 		r.Status = knownTaskStatus(t.Status)
 		r.SignatureForm = t.SignatureForm

@@ -12,43 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const adminCountPayouts = `-- name: AdminCountPayouts :one
-SELECT count(*)::int FROM payout
-WHERE NOT EXISTS (
-    SELECT 1 FROM payout newer
-    WHERE newer.placement_id = payout.placement_id AND newer.attempt > payout.attempt
-  )
-  AND ($1::text = '' OR payout.status = $1)
-  AND (NOT $2::bool OR payout.blogger_organization_id = $3)
-  AND (NOT $4::bool OR payout.created_at >= $5)
-  AND (NOT $6::bool OR payout.created_at < $7)
-`
-
-type AdminCountPayoutsParams struct {
-	Status         string
-	HasOrg         bool
-	OrganizationID uuid.UUID
-	HasFrom        bool
-	FromAt         time.Time
-	HasTo          bool
-	ToAt           time.Time
-}
-
-func (q *Queries) AdminCountPayouts(ctx context.Context, arg AdminCountPayoutsParams) (int32, error) {
-	row := q.db.QueryRow(ctx, adminCountPayouts,
-		arg.Status,
-		arg.HasOrg,
-		arg.OrganizationID,
-		arg.HasFrom,
-		arg.FromAt,
-		arg.HasTo,
-		arg.ToAt,
-	)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const adminListPayouts = `-- name: AdminListPayouts :many
 SELECT id, placement_id, blogger_organization_id, method, rocketwork_contractor_id, amount, attempt, status, external_id, provider_fee, receipt_url, bank_reference, failure_code, failure_message, sent_at, completed_at, idempotency_key, lock_version, created_by, created_at, updated_at, reconciliation_required FROM payout
 WHERE ($1::text = '' OR status = $1)
@@ -79,86 +42,6 @@ func (q *Queries) AdminListPayouts(ctx context.Context, arg AdminListPayoutsPara
 		arg.FromAt,
 		arg.HasTo,
 		arg.ToAt,
-		arg.Lim,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []Payout{}
-	for rows.Next() {
-		var i Payout
-		if err := rows.Scan(
-			&i.ID,
-			&i.PlacementID,
-			&i.BloggerOrganizationID,
-			&i.Method,
-			&i.RocketworkContractorID,
-			&i.Amount,
-			&i.Attempt,
-			&i.Status,
-			&i.ExternalID,
-			&i.ProviderFee,
-			&i.ReceiptUrl,
-			&i.BankReference,
-			&i.FailureCode,
-			&i.FailureMessage,
-			&i.SentAt,
-			&i.CompletedAt,
-			&i.IdempotencyKey,
-			&i.LockVersion,
-			&i.CreatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.ReconciliationRequired,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const adminPagePayouts = `-- name: AdminPagePayouts :many
-SELECT id, placement_id, blogger_organization_id, method, rocketwork_contractor_id, amount, attempt, status, external_id, provider_fee, receipt_url, bank_reference, failure_code, failure_message, sent_at, completed_at, idempotency_key, lock_version, created_by, created_at, updated_at, reconciliation_required FROM payout
-WHERE NOT EXISTS (
-    SELECT 1 FROM payout newer
-    WHERE newer.placement_id = payout.placement_id AND newer.attempt > payout.attempt
-  )
-  AND ($1::text = '' OR payout.status = $1)
-  AND (NOT $2::bool OR payout.blogger_organization_id = $3)
-  AND (NOT $4::bool OR payout.created_at >= $5)
-  AND (NOT $6::bool OR payout.created_at < $7)
-ORDER BY payout.created_at DESC, payout.id DESC
-LIMIT $9 OFFSET $8
-`
-
-type AdminPagePayoutsParams struct {
-	Status         string
-	HasOrg         bool
-	OrganizationID uuid.UUID
-	HasFrom        bool
-	FromAt         time.Time
-	HasTo          bool
-	ToAt           time.Time
-	Off            int32
-	Lim            int32
-}
-
-// В реестре и сводке учитываем только последнюю попытку размещения. CSV сохраняет всю историю.
-func (q *Queries) AdminPagePayouts(ctx context.Context, arg AdminPagePayoutsParams) ([]Payout, error) {
-	rows, err := q.db.Query(ctx, adminPagePayouts,
-		arg.Status,
-		arg.HasOrg,
-		arg.OrganizationID,
-		arg.HasFrom,
-		arg.FromAt,
-		arg.HasTo,
-		arg.ToAt,
-		arg.Off,
 		arg.Lim,
 	)
 	if err != nil {
@@ -237,6 +120,129 @@ func (q *Queries) AdminPayoutTotals(ctx context.Context) ([]AdminPayoutTotalsRow
 		return nil, err
 	}
 	return items, nil
+}
+
+const adminRegistry = `-- name: AdminRegistry :one
+WITH candidates AS (
+ SELECT p.id, p.created_at, p.amount, p.status, p.method, p.sent_at, p.completed_at,
+        p.external_id, p.reconciliation_required, w.task_id, w.phase, w.observed_status,
+        COALESCE(r.manual, false) OR COALESCE((w.terms->>'create_only_until')::bigint,0) <> 0 AS manual,
+        COALESCE((w.terms->>'create_only_until')::bigint,0) AS create_until,
+        COALESCE((w.terms->>'act_required')::boolean,false) AS needs_act,
+        COALESCE((w.documents->>'stage_since')::timestamptz,
+                 (w.documents->>'provider_updated_at')::timestamptz, p.sent_at, p.created_at) AS observed_at,
+        w.payout_id IS NOT NULL AND (w.environment <> $1::text OR w.account_key <> $2::text) AS foreign_scope,
+        EXISTS (SELECT 1 FROM job j WHERE j.dedupe_key='send_payout:'||p.id::text
+                AND j.kind='send_payout' AND j.status IN ('pending','running')
+                AND j.last_error LIKE 'rocketwork deposit is insufficient: deposit %') AS deposit_wait,
+        CASE WHEN w.task_id IS NULL THEN 'create'
+             WHEN w.observed_status='completed' THEN 'pay'
+             WHEN w.observed_status='accepting' AND orig.evidence='verified_preflight_block' THEN 'resume_sign_act'
+             WHEN w.observed_status='accepting' THEN 'sign_act' ELSE '' END AS next_step
+ FROM payout p
+ JOIN organization org ON org.id=p.blogger_organization_id
+ JOIN placement pl ON pl.id=p.placement_id
+ JOIN "order" ord ON ord.id=pl.order_id
+ JOIN channel ch ON ch.id=pl.channel_id
+ LEFT JOIN rocketwork_workflow w ON w.payout_id=p.id
+ LEFT JOIN payout_review_mode r ON r.payout_id=p.id
+ LEFT JOIN rocketwork_operation orig ON orig.payout_id=p.id AND orig.action='sign_act'
+ WHERE NOT EXISTS (SELECT 1 FROM payout newer WHERE newer.placement_id=p.placement_id AND newer.attempt>p.attempt)
+   AND ($3::text='' OR p.status = $3)
+   AND (NOT $4::bool OR p.blogger_organization_id = $5::uuid)
+   AND (NOT $6::bool OR p.created_at >= $7)
+   AND (NOT $8::bool OR p.created_at < $9)
+   AND ($10::text='' OR strpos(lower(org.name),lower($10))>0 OR strpos(lower(ch.title),lower($10))>0
+        OR ord.number::text = $10 OR EXISTS (SELECT 1 FROM payout history
+           LEFT JOIN rocketwork_workflow hw ON hw.payout_id=history.id
+           WHERE history.placement_id=p.placement_id AND (history.id::text=lower($10) OR hw.task_id::text = $10)))
+), stages AS (
+ SELECT c.id,c.created_at,c.amount,c.task_id,
+   CASE WHEN c.status='failed' THEN 'failed'
+        WHEN c.status='succeeded' AND c.phase='documents' THEN 'receipt'
+        WHEN c.status='succeeded' THEN 'paid'
+        WHEN c.method='bank_transfer' THEN 'bank'
+        WHEN c.foreign_scope OR c.phase='legacy' OR c.observed_status IN ('error','unknown','canceled') THEN 'reconcile'
+        WHEN c.observed_status='paid' THEN 'settling'
+        WHEN c.observed_status='paying' THEN 'paying'
+        WHEN busy.state='uncertain' THEN 'reconcile'
+        WHEN busy.state='in_flight' OR c.phase='cancel_requested' THEN 'running'
+        WHEN op.state='rejected' AND c.next_step='create' AND op.evidence='provider_rejection' THEN 'create_failed'
+        WHEN op.state='rejected' THEN 'reconcile'
+        WHEN c.task_id IS NULL AND c.create_until>0 AND c.create_until<=extract(epoch FROM now()) THEN 'reconcile'
+        WHEN c.deposit_wait THEN 'deposit'
+        WHEN c.task_id IS NULL AND c.create_until>0 THEN 'running'
+        WHEN c.phase IS NULL THEN 'preparing'
+        WHEN c.observed_status='draft' THEN 'agreement'
+        WHEN c.observed_status='inwork' AND c.needs_act THEN 'executor_act'
+        WHEN c.manual AND a.payout_id IS NULL AND c.next_step<>'' AND c.needs_act THEN c.next_step
+        ELSE 'running' END::text AS stage,
+   COALESCE(c.completed_at,busy.updated_at,op.updated_at,a.approved_at,c.observed_at) AS since_at,
+   (c.method='rocketwork' AND c.status IN ('created','sent') AND NOT c.manual AND NOT c.foreign_scope
+     AND busy.state IS NULL AND (c.phase IS NULL AND c.status='created' AND c.external_id IS NULL AND NOT c.reconciliation_required
+       OR c.phase IN ('prepared','agreement','acceptance','reconcile') AND c.observed_status NOT IN ('paid','paying','canceled'))) AS switchable
+ FROM candidates c
+ LEFT JOIN rocketwork_operation op ON op.payout_id=c.id AND op.action=c.next_step
+ LEFT JOIN payout_step_approval a ON a.payout_id=c.id AND a.action=c.next_step
+ LEFT JOIN rocketwork_operation busy ON busy.payout_id=c.id AND busy.state IN ('uncertain','in_flight')
+), classified AS (
+ SELECT s.id, s.created_at, s.amount, s.task_id, s.stage, s.since_at, s.switchable, CASE WHEN s.stage IN ('create_failed','reconcile','failed') THEN 'error'
+        WHEN s.stage IN ('bank','deposit','create','sign_act','resume_sign_act','pay') THEN 'action'
+        WHEN s.stage IN ('agreement','executor_act') THEN 'blogger'
+        WHEN s.stage='paid' THEN 'paid'
+        ELSE 'processing' END AS bucket
+ FROM stages s
+), totals AS (
+ SELECT bucket,count(*) AS n,sum(amount) AS gross FROM classified GROUP BY bucket
+), page_rows AS (
+ SELECT id, created_at, amount, task_id, stage, since_at, switchable, bucket FROM classified WHERE $11::text='all' OR bucket = $11
+ ORDER BY created_at DESC,id DESC LIMIT $13 OFFSET $12
+)
+SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('queue',bucket,'count',n,'amount',gross)) FROM totals),'[]'::jsonb)::jsonb AS queues,
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'stage',stage,'since',since_at,'switchable',switchable,'task',task_id) ORDER BY created_at DESC,id DESC) FROM page_rows),'[]'::jsonb)::jsonb AS entries
+`
+
+type AdminRegistryParams struct {
+	Environment    string
+	AccountKey     string
+	Status         string
+	HasOrg         bool
+	OrganizationID uuid.UUID
+	HasFrom        bool
+	FromAt         time.Time
+	HasTo          bool
+	ToAt           time.Time
+	Needle         string
+	BucketFilter   string
+	Off            int32
+	Lim            int32
+}
+
+type AdminRegistryRow struct {
+	Queues  []byte
+	Entries []byte
+}
+
+// Classify the latest attempt before pagination. Filters apply to all queue totals.
+func (q *Queries) AdminRegistry(ctx context.Context, arg AdminRegistryParams) (AdminRegistryRow, error) {
+	row := q.db.QueryRow(ctx, adminRegistry,
+		arg.Environment,
+		arg.AccountKey,
+		arg.Status,
+		arg.HasOrg,
+		arg.OrganizationID,
+		arg.HasFrom,
+		arg.FromAt,
+		arg.HasTo,
+		arg.ToAt,
+		arg.Needle,
+		arg.BucketFilter,
+		arg.Off,
+		arg.Lim,
+	)
+	var i AdminRegistryRow
+	err := row.Scan(&i.Queues, &i.Entries)
+	return i, err
 }
 
 const getLatestPayout = `-- name: GetLatestPayout :one
@@ -636,6 +642,90 @@ func (q *Queries) PayoutSummary(ctx context.Context, organizationID uuid.UUID) (
 	var i PayoutSummaryRow
 	err := row.Scan(&i.Received, &i.InProgress, &i.N)
 	return i, err
+}
+
+const registryPayouts = `-- name: RegistryPayouts :many
+SELECT id, placement_id, blogger_organization_id, method, rocketwork_contractor_id, amount, attempt, status, external_id, provider_fee, receipt_url, bank_reference, failure_code, failure_message, sent_at, completed_at, idempotency_key, lock_version, created_by, created_at, updated_at, reconciliation_required FROM payout WHERE id=ANY($1::uuid[]) ORDER BY created_at DESC,id DESC
+`
+
+func (q *Queries) RegistryPayouts(ctx context.Context, ids []uuid.UUID) ([]Payout, error) {
+	rows, err := q.db.Query(ctx, registryPayouts, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Payout{}
+	for rows.Next() {
+		var i Payout
+		if err := rows.Scan(
+			&i.ID,
+			&i.PlacementID,
+			&i.BloggerOrganizationID,
+			&i.Method,
+			&i.RocketworkContractorID,
+			&i.Amount,
+			&i.Attempt,
+			&i.Status,
+			&i.ExternalID,
+			&i.ProviderFee,
+			&i.ReceiptUrl,
+			&i.BankReference,
+			&i.FailureCode,
+			&i.FailureMessage,
+			&i.SentAt,
+			&i.CompletedAt,
+			&i.IdempotencyKey,
+			&i.LockVersion,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ReconciliationRequired,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const registryWorkflows = `-- name: RegistryWorkflows :many
+SELECT payout_id, environment, account_key, external_id, task_id, observed_status, terms, terms_hash, documents, phase, created_at, updated_at FROM rocketwork_workflow WHERE payout_id=ANY($1::uuid[])
+`
+
+func (q *Queries) RegistryWorkflows(ctx context.Context, ids []uuid.UUID) ([]RocketworkWorkflow, error) {
+	rows, err := q.db.Query(ctx, registryWorkflows, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []RocketworkWorkflow{}
+	for rows.Next() {
+		var i RocketworkWorkflow
+		if err := rows.Scan(
+			&i.PayoutID,
+			&i.Environment,
+			&i.AccountKey,
+			&i.ExternalID,
+			&i.TaskID,
+			&i.ObservedStatus,
+			&i.Terms,
+			&i.TermsHash,
+			&i.Documents,
+			&i.Phase,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const succeededSum = `-- name: SucceededSum :one

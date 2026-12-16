@@ -5,6 +5,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -390,31 +391,64 @@ func (s *Store) PayoutsInStatusBefore(ctx context.Context, status domain.Status,
 
 // ---------------------------------------------------------------- реестр администратора
 
-func (s *Store) AdminPage(ctx context.Context, f domain.AdminFilter) ([]domain.Payout, int, error) {
-	arg := sqlc.AdminPagePayoutsParams{Status: string(f.Status), Lim: int32(f.Limit), Off: int32(f.Offset)}
-	cnt := sqlc.AdminCountPayoutsParams{Status: string(f.Status)}
-	if f.OrganizationID != uuid.Nil {
-		arg.HasOrg, arg.OrganizationID = true, f.OrganizationID
-		cnt.HasOrg, cnt.OrganizationID = true, f.OrganizationID
-	}
-	if !f.From.IsZero() {
-		arg.HasFrom, arg.FromAt = true, f.From
-		cnt.HasFrom, cnt.FromAt = true, f.From
-	}
-	if !f.To.IsZero() {
-		arg.HasTo, arg.ToAt = true, f.To
-		cnt.HasTo, cnt.ToAt = true, f.To
+func (s *Store) AdminRegistry(ctx context.Context, f domain.AdminFilter) (domain.RegistryPage, error) {
+	var page domain.RegistryPage
+	if f.Queue == "" {
+		f.Queue = "all"
 	}
 	q := s.q(ctx)
-	rows, err := q.AdminPagePayouts(ctx, arg)
+	data, err := q.AdminRegistry(ctx, sqlc.AdminRegistryParams{Environment: f.Scope.Environment, AccountKey: f.Scope.Account, Status: string(f.Status), Needle: f.Search, BucketFilter: f.Queue,
+		HasOrg: f.OrganizationID != uuid.Nil, OrganizationID: f.OrganizationID, HasFrom: !f.From.IsZero(), FromAt: f.From, HasTo: !f.To.IsZero(), ToAt: f.To,
+		Lim: int32(f.Limit), Off: int32(f.Offset)})
 	if err != nil {
-		return nil, 0, s.fail(ctx, "Payout.AdminPage", err)
+		return page, s.fail(ctx, "Payout.Registry", err)
 	}
-	total, err := q.AdminCountPayouts(ctx, cnt)
+	if err = json.Unmarshal(data.Queues, &page.Queues); err != nil {
+		return page, err
+	}
+	if err = json.Unmarshal(data.Entries, &page.Entries); err != nil {
+		return page, err
+	}
+	all := domain.QueueTotal{Queue: "all"}
+	for _, group := range page.Queues {
+		all.Count += group.Count
+		all.Amount += group.Amount
+		if group.Queue == f.Queue {
+			page.Total = group.Count
+		}
+	}
+	page.Queues = append(page.Queues, all)
+	if f.Queue == "all" {
+		page.Total = all.Count
+	}
+	if len(page.Entries) == 0 {
+		return page, nil
+	}
+	ids := make([]uuid.UUID, len(page.Entries))
+	for i, e := range page.Entries {
+		ids[i] = e.ID
+	}
+	rows, err := q.RegistryPayouts(ctx, ids)
 	if err != nil {
-		return nil, 0, s.fail(ctx, "Payout.AdminCount", err)
+		return page, s.fail(ctx, "Payout.RegistryPayouts", err)
 	}
-	return payoutsOf(rows), int(total), nil
+	page.Rows = payoutsOf(rows)
+	if len(page.Rows) != len(ids) {
+		return page, domain.ErrConcurrentUpdate
+	}
+	workflows, err := q.RegistryWorkflows(ctx, ids)
+	if err != nil {
+		return page, s.fail(ctx, "Payout.RegistryWorkflows", err)
+	}
+	page.Workflows = make(map[uuid.UUID]domain.Workflow, len(workflows))
+	for _, row := range workflows {
+		w, err := workflowOf(row)
+		if err != nil {
+			return page, err
+		}
+		page.Workflows[w.PayoutID] = w
+	}
+	return page, nil
 }
 
 func (s *Store) AdminTotals(ctx context.Context) ([]domain.StatusTotal, error) {

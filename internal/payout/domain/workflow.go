@@ -241,6 +241,10 @@ type ReceiptDocument struct {
 	RefundURL string `json:"refund_url,omitempty"`
 }
 type PayoutDocuments struct {
+	StageSince           *time.Time        `json:"stage_since,omitempty"`
+	CheckedAt            *time.Time        `json:"checked_at,omitempty"`
+	RetainedTax          *int64            `json:"retained_tax_kopecks,omitempty"`
+	Commission           *int64            `json:"commission_kopecks,omitempty"`
 	ProviderUpdatedAt    *time.Time        `json:"provider_updated_at,omitempty"`
 	AgreementURL         string            `json:"agreement_url,omitempty"`
 	AgreementSigningURL  string            `json:"agreement_signing_url,omitempty"`
