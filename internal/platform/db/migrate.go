@@ -61,6 +61,17 @@ func migrateDB(ctx context.Context, sqlDB *sql.DB, command string, log *slog.Log
 				log.InfoContext(ctx, "installed channel compatibility migration", "version", r.Source.Version)
 			}
 		}
+		// Releases 118 and 119 shipped before the reserved ORD migration.
+		// Only fill this specific gap. Goose must still reject unrelated gaps.
+		if from == 118 || from == 119 {
+			r, applyErr := p.ApplyVersion(ctx, 117, true)
+			if applyErr != nil && !errors.Is(applyErr, goose.ErrAlreadyApplied) {
+				return fmt.Errorf("install ORD provider migration: %w", applyErr)
+			}
+			if r != nil {
+				log.InfoContext(ctx, "installed ORD provider migration", "version", r.Source.Version)
+			}
+		}
 		results, err = p.Up(ctx)
 	case MigrateDown:
 		var r *goose.MigrationResult
