@@ -31,8 +31,8 @@ func TestCatalogCompleteCursorTraversalHTTP(t *testing.T) {
 			status = "suspended"
 		}
 		ready := i != 139
-		_, err := tx.Exec(t.Context(), `INSERT INTO channel (id,organization_id,max_chat_id,title,description,is_public,added_by_max_user_id,category_id,status,bot_is_admin,bot_permissions,subscribers_count,rkn_status,rating,ord_platform_ready_at,created_at,updated_at)
-   VALUES ($1,$2,$3,$4,'pagination fixture',true,7,$5,$6,true,ARRAY['write','delete'],10000,$7,100,CASE WHEN $8 THEN now() ELSE NULL END,now(),now())`, id, org, int64(-80000010000-i), fmt.Sprintf("feedbackpagination %03d", i), channeltest.CategoryFood, status, rknStatus, ready)
+		_, err := tx.Exec(t.Context(), `INSERT INTO channel (id,organization_id,max_chat_id,title,description,link,is_public,added_by_max_user_id,category_id,status,bot_is_admin,bot_permissions,subscribers_count,rkn_status,rating,ord_platform_ready_at,created_at,updated_at)
+   VALUES ($1,$2,$3,$4,'pagination fixture','https://max.ru/example',true,7,$5,$6,true,ARRAY['write','delete'],10000,$7,100,CASE WHEN $8 THEN now() ELSE NULL END,now(),now())`, id, org, int64(-80000010000-i), fmt.Sprintf("feedbackpagination %03d", i), channeltest.CategoryFood, status, rknStatus, ready)
 		if err != nil {
 			t.Fatal(err)
 		}

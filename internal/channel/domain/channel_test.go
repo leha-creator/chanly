@@ -29,6 +29,7 @@ func channelIn(s Status) *Channel {
 		c.UnclaimedSince = nil
 	}
 	c.Status = s
+	c.Link = "https://max.ru/example"
 	c.IsPublic = true
 	c.BotIsAdmin = true
 	c.BotPermissions = []string{"write", "delete"}

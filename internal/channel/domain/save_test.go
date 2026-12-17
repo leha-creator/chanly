@@ -13,6 +13,7 @@ func TestExplicitSubmissionValidatesResult(t *testing.T) {
 		name, field, reason string
 		invalid             func(*Channel)
 	}{
+		{"no link", "link", "required", func(c *Channel) { c.Link = "" }},
 		{"no category", "category_id", "required", func(c *Channel) { c.CategoryID = nil }},
 		{"rights lost", "bot_permissions", "missing_rights", func(c *Channel) { c.BotIsAdmin = false }},
 		{"archived format", "prices", "required", func(c *Channel) { c.Prices[0].FormatActive = false }},
