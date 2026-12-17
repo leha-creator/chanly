@@ -2426,6 +2426,7 @@ paths:
     put:
       tags: [admin-channels]
       operationId: setAdminChannelResourceLink
+      description: 'Роль: moderator, senior.'
       summary: Сохранить ссылку канала при отсутствии ссылки MAX
       parameters:
         - $ref: '#/components/parameters/Id'

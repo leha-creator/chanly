@@ -314,9 +314,17 @@ func TestPrivateChannelConnectionInProduction(t *testing.T) {
 		t.Fatalf("private persisted: %v %s %v", isPublic, status, err)
 	}
 	path := "/blogger/channels/" + chID.String()
-	if r := c.do("PATCH", path, map[string]any{"category_id": channeltest.CategoryFood, "submit_for_moderation": true,
+	profile := map[string]any{"category_id": channeltest.CategoryFood, "submit_for_moderation": true,
 		"prices": []map[string]any{{"format_id": "f_1_24", "amount": 300000, "is_enabled": true}},
-	}); r.status != 200 {
+	}
+	if r := c.do("PATCH", path, profile); r.status != 422 {
+		t.Fatalf("submission without link: %d %s", r.status, r.body)
+	}
+	const resourceLink = "https://max.ru/join/private-test"
+	if r := c.do("PUT", path+"/resource-link", map[string]string{"link": resourceLink}); r.status != 204 {
+		t.Fatalf("save private resource link: %d %s", r.status, r.body)
+	}
+	if r := c.do("PATCH", path, profile); r.status != 200 {
 		t.Fatalf("submit private channel %d %s", r.status, r.body)
 	}
 	admin := a.adminClient("private.moderator@example.ru", accountdomain.AdminModerator)
@@ -333,8 +341,8 @@ func TestPrivateChannelConnectionInProduction(t *testing.T) {
 		Link string `json:"link"`
 	}
 	r.json(t, &card)
-	if card.Link != "" {
-		t.Fatalf("invented private link: %q", card.Link)
+	if card.Link != resourceLink {
+		t.Fatalf("unexpected private link: %q", card.Link)
 	}
 }
 
