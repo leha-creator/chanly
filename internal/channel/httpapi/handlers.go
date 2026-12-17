@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -138,8 +139,9 @@ func bloggerChannel(c *domain.Channel, feeRateBP int) apigen.BloggerChannel {
 	if perms == nil {
 		perms = []string{}
 	}
+	manual := c.ManualLink != "" && strings.TrimSpace(c.Link) == ""
 	return apigen.BloggerChannel{
-		Id: c.ID, Title: c.Title, IconUrl: opt(c.IconURL), Link: opt(c.Link), IsPublic: c.IsPublic,
+		ManualLink: &manual, Id: c.ID, Title: c.Title, IconUrl: opt(c.IconURL), Link: opt(c.ResourceLink()), IsPublic: c.IsPublic,
 		Status: apigen.ChannelStatus(c.Status), StatusReason: opt(c.StatusReason), Description: opt(c.Description),
 		CategoryId: c.CategoryID, SubscribersCount: c.SubscribersCount, BotIsAdmin: c.BotIsAdmin,
 		BotPermissions: perms, MissingPermissions: c.MissingPermissions(), RknNumber: opt(c.RknNumber),

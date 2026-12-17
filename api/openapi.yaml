@@ -1805,7 +1805,7 @@ paths:
         Для совместимости POST без тела сохраняет прежний сценарий с одноразовым
         bot_url и проверкой личности MAX; с channel_name поле bot_url отсутствует.
         Сессия действует CHANNEL_LINK_CODE_TTL.
-        Принимаются публичные и приватные каналы; публичная ссылка не требуется.
+        После привязки получите карточку. Если link отсутствует, заполните resource-link до сохранения профиля.
         Не больше CHANNEL_LINK_CODES_PER_HOUR сессий организации в час.
       requestBody:
         required: false
@@ -1907,6 +1907,29 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+  /blogger/channels/{id}/resource-link:
+    put:
+      tags: [blogger-channels]
+      operationId: setBloggerChannelResourceLink
+      summary: Сохранить ссылку канала при отсутствии ссылки MAX
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [link]
+              properties:
+                link: { type: string, minLength: 1, maxLength: 512 }
+      responses:
+        '204': { description: Ссылка сохранена }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /blogger/channels/{id}:
     get:
       tags: [blogger-channels]
@@ -2399,6 +2422,29 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/channels/{id}/resource-link:
+    put:
+      tags: [admin-channels]
+      operationId: setAdminChannelResourceLink
+      summary: Сохранить ссылку канала при отсутствии ссылки MAX
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [link]
+              properties:
+                link: { type: string, minLength: 1, maxLength: 512 }
+      responses:
+        '204': { description: Ссылка сохранена }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/channels/{id}:
     get:
       tags: [admin-channels]
@@ -2514,7 +2560,7 @@ paths:
       description: |
         Роль: moderator, senior. Только из `moderation`. Нужны права бота, категория, включённая цена,
         а при аудитории более 10 000 — подтверждённая регистрация канала в РКН. Чего не хватает — `409` с
-        `details.missing` из `rights`, `category`, `price`, `rkn`. Канал в другом состоянии — `409`
+        `details.missing` из `rights`, `category`, `price`, `rkn`, `link`. Канал в другом состоянии — `409`
         с `details.status`.
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -6587,6 +6633,7 @@ components:
         title: { type: string }
         icon_url: { type: string, format: uri }
         link: { type: string, format: uri }
+        manual_link: { type: boolean, description: Используется ссылка из кабинета }
         is_public:
           type: boolean
           description: Фактическая публичность из MAX; приватные каналы также допускаются.

@@ -241,6 +241,7 @@ type Channel struct {
 	OrdPlatformReadyAt      *time.Time
 	ProfileDraft            bool
 	DraftBeforeDisconnect   bool
+	ManualLink              *string
 }
 
 type ChannelAuthor struct {

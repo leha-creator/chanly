@@ -48,7 +48,7 @@ func (h *Handlers) ListAdminChannels(ctx context.Context, req apigen.ListAdminCh
 	for _, it := range page.Items {
 		c := it.Channel
 		items = append(items, apigen.AdminChannelListItem{
-			Id: c.ID, Title: c.Title, Link: opt(c.Link), Organization: orgRef(it.Organization),
+			Id: c.ID, Title: c.Title, Link: opt(c.ResourceLink()), Organization: orgRef(it.Organization),
 			Status: apigen.ChannelStatus(c.Status), StatusReason: opt(c.StatusReason), CategoryId: c.CategoryID,
 			SubscribersCount: c.SubscribersCount, RknNumber: opt(c.RknNumber), RknStatus: apigen.RknStatus(c.RknStatus),
 			RknRecheckDue: h.svc.RknRecheckDue(c), UpdatedAt: c.UpdatedAt,
@@ -114,7 +114,7 @@ func (h *Handlers) adminChannel(v *app.AdminChannelView) apigen.AdminChannel {
 	c := v.Channel
 	b := bloggerChannel(c, h.svc.FeeRateBP())
 	out := apigen.AdminChannel{
-		Id: b.Id, Title: b.Title, IconUrl: b.IconUrl, Link: b.Link, IsPublic: b.IsPublic, Status: b.Status,
+		Id: b.Id, Title: b.Title, IconUrl: b.IconUrl, Link: b.Link, ManualLink: b.ManualLink, IsPublic: b.IsPublic, Status: b.Status,
 		StatusReason: b.StatusReason, Description: b.Description, CategoryId: b.CategoryId,
 		SubscribersCount: b.SubscribersCount, BotIsAdmin: b.BotIsAdmin, BotPermissions: b.BotPermissions,
 		MissingPermissions: b.MissingPermissions, RknNumber: b.RknNumber, RknStatus: b.RknStatus, Rating: b.Rating,

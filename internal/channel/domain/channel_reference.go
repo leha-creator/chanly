@@ -12,6 +12,30 @@ import (
 // case-insensitive matches; invitation links remain case-sensitive.
 type ChannelReference struct{ Kind, Value string }
 
+// ResourceLink gives MAX precedence and preserves the fallback across refreshes.
+func (c *Channel) ResourceLink() string {
+	if link := strings.TrimSpace(c.Link); link != "" {
+		return link
+	}
+	return c.ManualLink
+}
+
+func (c *Channel) SetManualLink(input string) error {
+	v := strings.TrimSpace(input)
+	if !strings.HasPrefix(v, "https://max.ru/") || len(v) > 512 {
+		return &RuleError{Field: "link", Reason: "invalid_channel_link"}
+	}
+	path := strings.TrimSuffix(strings.TrimPrefix(v, "https://max.ru/"), "/")
+	slug, invite := strings.CutPrefix(path, "join/")
+	if slug == "" || (!invite && (slug == "join" || slug == "u" || slug == "share")) || strings.IndexFunc(slug, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-')
+	}) >= 0 {
+		return &RuleError{Field: "link", Reason: "invalid_channel_link"}
+	}
+	c.ManualLink = "https://max.ru/" + path
+	return nil
+}
+
 func ParseChannelReference(input string) (ChannelReference, error) {
 	v := strings.TrimSpace(input)
 	invalid := func() (ChannelReference, error) {

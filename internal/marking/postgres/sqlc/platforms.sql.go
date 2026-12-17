@@ -12,6 +12,17 @@ import (
 	"github.com/google/uuid"
 )
 
+const currentPlatformURL = `-- name: CurrentPlatformURL :one
+SELECT coalesce(nullif(btrim(link), ''), manual_link, '')::text FROM channel WHERE id = $1
+`
+
+func (q *Queries) CurrentPlatformURL(ctx context.Context, channelID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, currentPlatformURL, channelID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getOrdPlatformByChannel = `-- name: GetOrdPlatformByChannel :one
 SELECT id, channel_id, organization_id, name, url, ord_external_id, sync_status, sync_request_id, sync_error, sync_attempts, synced_at, payload_hash, ord_status, sent_at, created_at, updated_at, provider FROM ord_platform WHERE channel_id = $1 AND provider = $2
 `

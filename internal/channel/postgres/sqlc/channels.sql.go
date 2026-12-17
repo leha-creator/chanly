@@ -13,7 +13,7 @@ import (
 )
 
 const getChannelByMaxChatID = `-- name: GetChannelByMaxChatID :one
-SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect FROM channel WHERE max_chat_id = $1
+SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect, manual_link FROM channel WHERE max_chat_id = $1
 `
 
 func (q *Queries) GetChannelByMaxChatID(ctx context.Context, maxChatID int64) (Channel, error) {
@@ -52,12 +52,13 @@ func (q *Queries) GetChannelByMaxChatID(ctx context.Context, maxChatID int64) (C
 		&i.OrdPlatformReadyAt,
 		&i.ProfileDraft,
 		&i.DraftBeforeDisconnect,
+		&i.ManualLink,
 	)
 	return i, err
 }
 
 const getChannelByMaxChatIDForUpdate = `-- name: GetChannelByMaxChatIDForUpdate :one
-SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect FROM channel WHERE max_chat_id = $1 FOR UPDATE
+SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect, manual_link FROM channel WHERE max_chat_id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetChannelByMaxChatIDForUpdate(ctx context.Context, maxChatID int64) (Channel, error) {
@@ -96,12 +97,13 @@ func (q *Queries) GetChannelByMaxChatIDForUpdate(ctx context.Context, maxChatID 
 		&i.OrdPlatformReadyAt,
 		&i.ProfileDraft,
 		&i.DraftBeforeDisconnect,
+		&i.ManualLink,
 	)
 	return i, err
 }
 
 const getChannelForOrganization = `-- name: GetChannelForOrganization :one
-SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect FROM channel WHERE id = $1 AND organization_id = $2
+SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect, manual_link FROM channel WHERE id = $1 AND organization_id = $2
 `
 
 type GetChannelForOrganizationParams struct {
@@ -145,12 +147,13 @@ func (q *Queries) GetChannelForOrganization(ctx context.Context, arg GetChannelF
 		&i.OrdPlatformReadyAt,
 		&i.ProfileDraft,
 		&i.DraftBeforeDisconnect,
+		&i.ManualLink,
 	)
 	return i, err
 }
 
 const getChannelForOrganizationForUpdate = `-- name: GetChannelForOrganizationForUpdate :one
-SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect FROM channel WHERE id = $1 AND organization_id = $2 FOR UPDATE
+SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect, manual_link FROM channel WHERE id = $1 AND organization_id = $2 FOR UPDATE
 `
 
 type GetChannelForOrganizationForUpdateParams struct {
@@ -194,12 +197,13 @@ func (q *Queries) GetChannelForOrganizationForUpdate(ctx context.Context, arg Ge
 		&i.OrdPlatformReadyAt,
 		&i.ProfileDraft,
 		&i.DraftBeforeDisconnect,
+		&i.ManualLink,
 	)
 	return i, err
 }
 
 const getChannelForUpdate = `-- name: GetChannelForUpdate :one
-SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect FROM channel WHERE id = $1 FOR UPDATE
+SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect, manual_link FROM channel WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetChannelForUpdate(ctx context.Context, id uuid.UUID) (Channel, error) {
@@ -238,6 +242,7 @@ func (q *Queries) GetChannelForUpdate(ctx context.Context, id uuid.UUID) (Channe
 		&i.OrdPlatformReadyAt,
 		&i.ProfileDraft,
 		&i.DraftBeforeDisconnect,
+		&i.ManualLink,
 	)
 	return i, err
 }
@@ -322,7 +327,7 @@ func (q *Queries) InsertChannel(ctx context.Context, arg InsertChannelParams) er
 }
 
 const listChannelsByOrganization = `-- name: ListChannelsByOrganization :many
-SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect FROM channel WHERE organization_id = $1 ORDER BY created_at, id
+SELECT id, organization_id, max_chat_id, title, max_description, icon_url, link, is_public, added_by_max_user_id, description, category_id, status, status_reason, status_before_disconnect, unclaimed_since, bot_is_admin, bot_permissions, bot_permissions_checked_at, subscribers_count, rkn_number, rkn_status, rkn_checked_at, rkn_checked_by, rating, moderated_at, moderated_by, lock_version, created_at, updated_at, ord_platform_ready_at, profile_draft, draft_before_disconnect, manual_link FROM channel WHERE organization_id = $1 ORDER BY created_at, id
 `
 
 func (q *Queries) ListChannelsByOrganization(ctx context.Context, organizationID *uuid.UUID) ([]Channel, error) {
@@ -367,6 +372,7 @@ func (q *Queries) ListChannelsByOrganization(ctx context.Context, organizationID
 			&i.OrdPlatformReadyAt,
 			&i.ProfileDraft,
 			&i.DraftBeforeDisconnect,
+			&i.ManualLink,
 		); err != nil {
 			return nil, err
 		}
@@ -471,15 +477,15 @@ func (q *Queries) LowerChannelRating(ctx context.Context, arg LowerChannelRating
 const saveChannel = `-- name: SaveChannel :execrows
 UPDATE channel SET
     organization_id = $1, title = $2, max_description = $3,
-    icon_url = $4, link = $5, is_public = $6, added_by_max_user_id = $7,
-    description = $8, category_id = $9, status = $10, status_reason = $11,
-    status_before_disconnect = $12, unclaimed_since = $13,
-    bot_is_admin = $14, bot_permissions = $15,
-    bot_permissions_checked_at = $16, subscribers_count = $17,
-    rkn_number = $18, rkn_status = $19, rkn_checked_at = $20,
-    rkn_checked_by = $21, moderated_at = $22, moderated_by = $23,
-    lock_version = $24, updated_at = $25
-WHERE id = $26 AND lock_version = $27
+    icon_url = $4, link = $5, manual_link = $6, is_public = $7, added_by_max_user_id = $8,
+    description = $9, category_id = $10, status = $11, status_reason = $12,
+    status_before_disconnect = $13, unclaimed_since = $14,
+    bot_is_admin = $15, bot_permissions = $16,
+    bot_permissions_checked_at = $17, subscribers_count = $18,
+    rkn_number = $19, rkn_status = $20, rkn_checked_at = $21,
+    rkn_checked_by = $22, moderated_at = $23, moderated_by = $24,
+    lock_version = $25, updated_at = $26
+WHERE id = $27 AND lock_version = $28
 `
 
 type SaveChannelParams struct {
@@ -488,6 +494,7 @@ type SaveChannelParams struct {
 	MaxDescription          *string
 	IconUrl                 *string
 	Link                    *string
+	ManualLink              *string
 	IsPublic                bool
 	AddedByMaxUserID        int64
 	Description             *string
@@ -520,6 +527,7 @@ func (q *Queries) SaveChannel(ctx context.Context, arg SaveChannelParams) (int64
 		arg.MaxDescription,
 		arg.IconUrl,
 		arg.Link,
+		arg.ManualLink,
 		arg.IsPublic,
 		arg.AddedByMaxUserID,
 		arg.Description,

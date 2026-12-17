@@ -113,6 +113,9 @@ func (s *Service) saveBlogger(ctx context.Context, orgID, id uuid.UUID, p *domai
 		if err := c.CheckCatalogEditable(); err != nil {
 			return notEditable(c)
 		}
+		if c.ResourceLink() == "" {
+			return apperr.Validation("link", "required")
+		}
 		checkSubmission := c.Status == domain.StatusModeration
 		var categoryID *uuid.UUID
 		if p != nil {

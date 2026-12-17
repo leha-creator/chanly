@@ -12,6 +12,9 @@ INSERT INTO ord_platform (
 -- name: GetOrdPlatformByChannel :one
 SELECT * FROM ord_platform WHERE channel_id = @channel_id AND provider = @provider;
 
+-- name: CurrentPlatformURL :one
+SELECT coalesce(nullif(btrim(link), ''), manual_link, '')::text FROM channel WHERE id = @channel_id;
+
 -- name: GetOrdPlatformForUpdate :one
 SELECT * FROM ord_platform WHERE id = @id FOR UPDATE;
 

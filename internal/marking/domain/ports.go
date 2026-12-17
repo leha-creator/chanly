@@ -137,6 +137,7 @@ type OrdContracts interface {
 
 // OrdPlatforms — записи ord_platform.
 type OrdPlatforms interface {
+	CurrentURL(context.Context, uuid.UUID) (string, error)
 	ByChannel(ctx context.Context, channelID uuid.UUID) (Platform, error)
 	GetForUpdate(ctx context.Context, id uuid.UUID) (Platform, error)
 	Insert(ctx context.Context, p Platform) (rec Platform, created bool, err error)

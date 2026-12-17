@@ -94,6 +94,16 @@ func (s *Service) Retry(ctx context.Context, ref domain.ObjectRef, adminID uuid.
 		if st.Status != domain.SyncError {
 			return apperr.Conflict("ord object is not in error").WithDetail("sync_status", string(st.Status))
 		}
+		if p, ok := r.(*platformRecord); ok {
+			link, err := s.Platforms.CurrentURL(ctx, p.v.ChannelID)
+			if err != nil {
+				return err
+			}
+			if strings.TrimSpace(link) == "" {
+				return apperr.Validation("link", "required")
+			}
+			p.v.URL = link
+		}
 		c, creative := r.(*creativeRecord)
 		if (creative && c.v.HasErid()) || (isReportWrite(ref.Type) && st.RequestID != "" && domain.ClassifyOrdStatus(st.OrdStatus, true) != domain.ProgressFinalError) {
 			// Опрос заново с полным сроком ожидания (R-10).

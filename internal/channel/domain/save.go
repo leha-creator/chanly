@@ -23,6 +23,9 @@ func (c *Channel) CheckSubmissionState() error {
 }
 
 func (c *Channel) CheckSubmissionProfile(minimum money.Kopecks) error {
+	if c.ResourceLink() == "" {
+		return &RuleError{Field: "link", Reason: "required"}
+	}
 	if c.problem() != "" {
 		return &RuleError{Field: "bot_permissions", Reason: ReasonMissingRights}
 	}

@@ -23,6 +23,10 @@ func platformFromRow(r sqlc.OrdPlatform) domain.Platform {
 	}
 }
 
+func (r *Platforms) CurrentURL(ctx context.Context, id uuid.UUID) (string, error) {
+	return r.q(ctx).CurrentPlatformURL(ctx, id)
+}
+
 // ByChannel — площадка канала без блокировки.
 func (r *Platforms) ByChannel(ctx context.Context, channelID uuid.UUID) (domain.Platform, error) {
 	row, err := r.q(ctx).GetOrdPlatformByChannel(ctx, sqlc.GetOrdPlatformByChannelParams{

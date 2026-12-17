@@ -17,7 +17,7 @@ INSERT INTO channel (
 -- Оптимистическая блокировка (04 §1): обновляется строка с предыдущей версией.
 UPDATE channel SET
     organization_id = @organization_id, title = @title, max_description = @max_description,
-    icon_url = @icon_url, link = @link, is_public = @is_public, added_by_max_user_id = @added_by_max_user_id,
+    icon_url = @icon_url, link = @link, manual_link = @manual_link, is_public = @is_public, added_by_max_user_id = @added_by_max_user_id,
     description = @description, category_id = @category_id, status = @status, status_reason = @status_reason,
     status_before_disconnect = @status_before_disconnect, unclaimed_since = @unclaimed_since,
     bot_is_admin = @bot_is_admin, bot_permissions = @bot_permissions,

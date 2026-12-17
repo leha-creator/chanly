@@ -239,6 +239,7 @@ type Channel struct {
 	OrdPlatformReadyAt      pgtype.Timestamptz
 	ProfileDraft            bool
 	DraftBeforeDisconnect   bool
+	ManualLink              *string
 }
 
 type ChannelAuthor struct {

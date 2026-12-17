@@ -37,7 +37,7 @@ func (r *Channels) Save(ctx context.Context, c *domain.Channel) error {
 	const op = "Channel.Channels.Save"
 	n, err := r.s.q(ctx).SaveChannel(ctx, sqlc.SaveChannelParams{
 		OrganizationID: c.OrganizationID, Title: text(c.Title), MaxDescription: text(c.MaxDescription),
-		IconUrl: text(c.IconURL), Link: text(c.Link), IsPublic: c.IsPublic, AddedByMaxUserID: c.AddedByMaxUserID,
+		IconUrl: text(c.IconURL), Link: text(c.Link), ManualLink: text(c.ManualLink), IsPublic: c.IsPublic, AddedByMaxUserID: c.AddedByMaxUserID,
 		Description: text(c.Description), CategoryID: c.CategoryID, Status: string(c.Status),
 		StatusReason: text(c.StatusReason), StatusBeforeDisconnect: statusPtr(c.StatusBeforeDisconnect),
 		UnclaimedSince: c.UnclaimedSince, BotIsAdmin: c.BotIsAdmin, BotPermissions: perms(c.BotPermissions),
@@ -138,7 +138,7 @@ func (r *Channels) ListUnclaimedBefore(ctx context.Context, before time.Time, li
 func channel(row sqlc.Channel) *domain.Channel {
 	c := &domain.Channel{
 		ID: row.ID, OrganizationID: row.OrganizationID, MaxChatID: row.MaxChatID,
-		Title: str(row.Title), MaxDescription: str(row.MaxDescription), IconURL: str(row.IconUrl), Link: str(row.Link),
+		Title: str(row.Title), MaxDescription: str(row.MaxDescription), IconURL: str(row.IconUrl), Link: str(row.Link), ManualLink: str(row.ManualLink),
 		IsPublic: row.IsPublic, AddedByMaxUserID: row.AddedByMaxUserID, Description: str(row.Description),
 		CategoryID: row.CategoryID, Status: domain.Status(row.Status), StatusReason: str(row.StatusReason),
 		UnclaimedSince: row.UnclaimedSince, BotIsAdmin: row.BotIsAdmin, BotPermissions: perms(row.BotPermissions),

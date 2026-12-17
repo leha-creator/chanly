@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/leha-creator/chanly/internal/marking/domain"
@@ -17,6 +19,9 @@ import (
 // ОРД здесь не вызывается: его ошибка одобрение не отменяет.
 func (s *Service) ChannelApproved(ctx context.Context, ch domain.ChannelRef) error {
 	const op = "Marking.ChannelApproved"
+	if strings.TrimSpace(ch.Link) == "" {
+		return fmt.Errorf("%w: channel_link_required", domain.ErrPermanent)
+	}
 	return s.Tx.InTx(ctx, func(ctx context.Context) error {
 		if _, err := s.EnsurePublisherChain(ctx, ch.OrganizationID); err != nil {
 			return err
@@ -66,6 +71,14 @@ func (s *Service) ChannelApproved(ctx context.Context, ch domain.ChannelRef) err
 // buildPlatform — запрос площадки (R-13): зависит только от контрагента блогера (R-4).
 func (s *Service) buildPlatform(ctx context.Context, r *platformRecord) (*outgoing, error, error) {
 	const op = "Marking.Sync"
+	link, err := s.Platforms.CurrentURL(ctx, r.v.ChannelID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if strings.TrimSpace(link) == "" {
+		return nil, nil, fmt.Errorf("%w: channel_link_required", domain.ErrPermanent)
+	}
+	r.v.URL = link
 	blogger, err := s.ensureOrganization(ctx, r.v.OrganizationID, true)
 	if err != nil {
 		return nil, nil, err

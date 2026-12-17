@@ -94,6 +94,10 @@ func (unimplemented) RejectChannel(context.Context, apigen.RejectChannelRequestO
 	return nil, apperr.NotImplemented("rejectChannel")
 }
 
+func (unimplemented) SetAdminChannelResourceLink(context.Context, apigen.SetAdminChannelResourceLinkRequestObject) (apigen.SetAdminChannelResourceLinkResponseObject, error) {
+	return nil, apperr.NotImplemented("setAdminChannelResourceLink")
+}
+
 func (unimplemented) SetChannelRknCheck(context.Context, apigen.SetChannelRknCheckRequestObject) (apigen.SetChannelRknCheckResponseObject, error) {
 	return nil, apperr.NotImplemented("setChannelRknCheck")
 }
@@ -404,6 +408,10 @@ func (unimplemented) UpdateBloggerChannel(context.Context, apigen.UpdateBloggerC
 
 func (unimplemented) SetBloggerChannelPrices(context.Context, apigen.SetBloggerChannelPricesRequestObject) (apigen.SetBloggerChannelPricesResponseObject, error) {
 	return nil, apperr.NotImplemented("setBloggerChannelPrices")
+}
+
+func (unimplemented) SetBloggerChannelResourceLink(context.Context, apigen.SetBloggerChannelResourceLinkRequestObject) (apigen.SetBloggerChannelResourceLinkResponseObject, error) {
+	return nil, apperr.NotImplemented("setBloggerChannelResourceLink")
 }
 
 func (unimplemented) AddChannelUnavailability(context.Context, apigen.AddChannelUnavailabilityRequestObject) (apigen.AddChannelUnavailabilityResponseObject, error) {

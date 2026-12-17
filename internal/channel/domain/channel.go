@@ -94,6 +94,7 @@ type Channel struct {
 	MaxDescription   string
 	IconURL          string
 	Link             string
+	ManualLink       string
 	IsPublic         bool
 	AddedByMaxUserID int64
 	Description      string

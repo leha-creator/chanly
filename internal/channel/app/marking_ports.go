@@ -37,5 +37,5 @@ func (s *Service) channelApproved(ctx context.Context, op string, c *domain.Chan
 	if c.OrganizationID != nil {
 		org = *c.OrganizationID
 	}
-	return s.approval.ChannelApproved(ctx, domain.ApprovedChannel{ID: c.ID, OrganizationID: org, Title: c.Title, Link: c.Link})
+	return s.approval.ChannelApproved(ctx, domain.ApprovedChannel{ID: c.ID, OrganizationID: org, Title: c.Title, Link: c.ResourceLink()})
 }

@@ -43,6 +43,9 @@ func (e *ApproveBlockedError) Is(target error) bool { return target == ErrApprov
 // ApproveMissing — условия одобрения, которых нет у канала (S-16, R-18).
 func (c *Channel) ApproveMissing(rknThreshold int) []string {
 	missing := []string{}
+	if c.ResourceLink() == "" {
+		missing = append(missing, "link")
+	}
 	if c.problem() != "" {
 		missing = append(missing, MissingRights)
 	}

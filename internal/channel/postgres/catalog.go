@@ -62,6 +62,7 @@ func baseQuery(a *args, f domain.CatalogFilter, feeRateBP, rknThreshold int, id 
 		"c.status = 'active'",
 		// R-14 этапа «Маркировка»: площадка канала зарегистрирована в ОРД.
 		"c.ord_platform_ready_at IS NOT NULL",
+		"coalesce(nullif(btrim(c.link), ''), c.manual_link, '') <> ''",
 		"(c.subscribers_count <= " + a.Add(int32(rknThreshold)) + " OR c.rkn_status = 'confirmed')",
 	}
 	if id != nil {
@@ -86,7 +87,7 @@ func baseQuery(a *args, f domain.CatalogFilter, feeRateBP, rknThreshold int, id 
 	if f.PriceTo != nil {
 		where = append(where, "pr.price <= "+a.Add(int64(*f.PriceTo)))
 	}
-	return `SELECT c.id, coalesce(c.title, '') AS title, coalesce(c.icon_url, '') AS icon_url, coalesce(c.link, '') AS link,
+	return `SELECT c.id, coalesce(c.title, '') AS title, coalesce(c.icon_url, '') AS icon_url, coalesce(nullif(btrim(c.link), ''), c.manual_link, '') AS link,
 		coalesce(c.description, '') AS description, coalesce(c.max_description, '') AS max_description,
 		c.subscribers_count, c.rating, coalesce(c.rkn_number, '') AS rkn_number,
 		cat.id AS category_id, cat.slug AS category_slug, cat.name AS category_name, cat.position AS category_position,
