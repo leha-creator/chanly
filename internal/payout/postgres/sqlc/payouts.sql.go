@@ -169,7 +169,7 @@ WITH candidates AS (
         WHEN busy.state='in_flight' OR c.phase='cancel_requested' THEN 'running'
         WHEN op.state='rejected' AND c.next_step='create' AND op.evidence='provider_rejection' THEN 'create_failed'
         WHEN op.state='rejected' THEN 'reconcile'
-        WHEN c.task_id IS NULL AND c.create_until>0 AND c.create_until<=extract(epoch FROM now()) THEN 'reconcile'
+        WHEN c.task_id IS NULL AND c.create_until>0 AND c.create_until<=extract(epoch FROM COALESCE($11::timestamptz, now())) THEN 'reconcile'
         WHEN c.deposit_wait THEN 'deposit'
         WHEN c.task_id IS NULL AND c.create_until>0 THEN 'running'
         WHEN c.phase IS NULL THEN 'preparing'
@@ -192,14 +192,28 @@ WITH candidates AS (
         WHEN s.stage='paid' THEN 'paid'
         ELSE 'processing' END AS bucket
  FROM stages s
+), attention AS (
+ SELECT id, created_at, amount, task_id, stage, since_at, switchable, bucket, CASE WHEN bucket='error' THEN NULL
+                WHEN stage IN ('preparing','running','paying','settling') THEN since_at+interval '30 minutes'
+                ELSE since_at+interval '24 hours' END AS due_at
+ FROM classified
+), filtered AS (
+ SELECT id, created_at, amount, task_id, stage, since_at, switchable, bucket, due_at FROM attention
+ WHERE $11::timestamptz IS NULL
+    OR bucket='error' OR (stage <> 'paid' AND due_at <= $11::timestamptz)
 ), totals AS (
- SELECT bucket,count(*) AS n,sum(amount) AS gross FROM classified GROUP BY bucket
+ SELECT bucket,count(*) AS n,sum(amount) AS gross FROM filtered GROUP BY bucket
 ), page_rows AS (
- SELECT id, created_at, amount, task_id, stage, since_at, switchable, bucket FROM classified WHERE $11::text='all' OR bucket = $11
- ORDER BY created_at DESC,id DESC LIMIT $13 OFFSET $12
+ SELECT id, created_at, amount, task_id, stage, since_at, switchable, bucket, due_at, row_number() OVER (ORDER BY
+   CASE WHEN $11::timestamptz IS NOT NULL THEN due_at END NULLS LAST,
+   CASE WHEN $11::timestamptz IS NOT NULL THEN since_at END,
+   CASE WHEN $11::timestamptz IS NULL THEN created_at END DESC,
+   CASE WHEN $11::timestamptz IS NULL THEN id END DESC, id) AS position
+ FROM filtered WHERE $12::text='all' OR bucket = $12
+ ORDER BY position LIMIT $14 OFFSET $13::bigint
 )
 SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('queue',bucket,'count',n,'amount',gross)) FROM totals),'[]'::jsonb)::jsonb AS queues,
- COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'stage',stage,'since',since_at,'switchable',switchable,'task',task_id) ORDER BY created_at DESC,id DESC) FROM page_rows),'[]'::jsonb)::jsonb AS entries
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'stage',stage,'since',since_at,'switchable',switchable,'task',task_id,'due_at',due_at) ORDER BY position) FROM page_rows),'[]'::jsonb)::jsonb AS entries
 `
 
 type AdminRegistryParams struct {
@@ -213,8 +227,9 @@ type AdminRegistryParams struct {
 	HasTo          bool
 	ToAt           time.Time
 	Needle         string
+	AttentionAt    *time.Time
 	BucketFilter   string
-	Off            int32
+	Off            int64
 	Lim            int32
 }
 
@@ -236,6 +251,7 @@ func (q *Queries) AdminRegistry(ctx context.Context, arg AdminRegistryParams) (A
 		arg.HasTo,
 		arg.ToAt,
 		arg.Needle,
+		arg.AttentionAt,
 		arg.BucketFilter,
 		arg.Off,
 		arg.Lim,

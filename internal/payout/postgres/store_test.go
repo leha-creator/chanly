@@ -102,6 +102,23 @@ func TestAdminRegistryGroupsAttemptsBeforeFiltering(t *testing.T) {
 	if err := e.store.InsertPayout(ctx, next); err != nil {
 		t.Fatal(err)
 	}
+	for _, delay := range []time.Duration{30*time.Minute - time.Second, 30 * time.Minute, 30*time.Minute + time.Second} {
+		at := next.CreatedAt.Add(delay)
+		attention, err := e.store.AdminRegistry(ctx, domain.AdminFilter{AttentionAt: &at, Limit: 1})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := 0
+		if delay >= 30*time.Minute {
+			want = 1
+		}
+		if attention.Total != want || len(attention.Entries) != want {
+			t.Fatalf("attention after %v: %+v, want %d", delay, attention, want)
+		}
+		if want == 1 && (attention.Entries[0].ID != next.ID || attention.Entries[0].Stage != "preparing" || attention.Entries[0].DueAt == nil) {
+			t.Fatalf("latest attempt diagnosis: %+v", attention.Entries[0])
+		}
+	}
 	page, err := e.store.AdminRegistry(ctx, domain.AdminFilter{Limit: 1})
 	rows, total := page.Rows, page.Total
 	if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != next.ID {

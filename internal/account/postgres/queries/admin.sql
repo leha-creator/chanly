@@ -48,6 +48,32 @@ ORDER BY (m.role = 'owner') DESC, m.created_at, u.id;
 -- name: GetUserForUpdate :one
 SELECT * FROM "user" WHERE id = @id FOR UPDATE;
 
+-- name: AdminListUsers :many
+SELECT sqlc.embed(u),
+       (SELECT count(*)::int FROM organization_member m JOIN organization o ON o.id = m.organization_id
+        WHERE m.user_id = u.id AND NOT o.is_platform) AS organization_count
+FROM "user" u
+WHERE (@query::text = '' OR u.email = lower(@query) OR u.id = sqlc.narg(user_id)::uuid)
+  AND (@status::text = '' OR u.status = @status)
+ORDER BY u.created_at DESC, u.id DESC
+LIMIT @lim OFFSET @off;
+
+-- name: AdminCountUsers :one
+SELECT count(*)::int FROM "user" u
+WHERE (@query::text = '' OR u.email = lower(@query) OR u.id = sqlc.narg(user_id)::uuid)
+  AND (@status::text = '' OR u.status = @status);
+
+-- name: AdminUserOrganizations :many
+SELECT o.id, o.name, o.inn, o.legal_type, o.status, o.created_at,
+       (ap.organization_id IS NOT NULL)::boolean AS is_advertiser,
+       (bp.organization_id IS NOT NULL)::boolean AS is_blogger
+FROM organization_member m
+JOIN organization o ON o.id = m.organization_id
+LEFT JOIN advertiser_profile ap ON ap.organization_id = o.id
+LEFT JOIN blogger_profile bp ON bp.organization_id = o.id
+WHERE m.user_id = @user_id AND NOT o.is_platform
+ORDER BY o.created_at DESC, o.id DESC;
+
 -- name: SetUserBlocked :exec
 -- Блокировка и снятие (R-12): blocked_at и основание — только у blocked.
 UPDATE "user" SET status = @status, blocked_at = sqlc.narg(blocked_at), blocked_reason = sqlc.narg(blocked_reason),

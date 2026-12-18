@@ -111,6 +111,7 @@ func (h *Handlers) ListAdminChannels(ctx context.Context, req api.ListAdminChann
 	for _, c := range tx.D.Channels {
 		switch {
 		case c.Status == "unclaimed",
+			p.OrganizationId != nil && (c.OrgID == nil || *p.OrganizationId != *c.OrgID),
 			p.Status != nil && string(*p.Status) != c.Status,
 			p.RknStatus != nil && string(*p.RknStatus) != c.RknStatus,
 			p.RknRecheckDue != nil && *p.RknRecheckDue != tx.RknRecheckDue(c):

@@ -33,7 +33,11 @@ type Repository interface {
 type Auditor interface {
 	Record(context.Context, audit.Entry) error
 }
+type IncomingNotifier interface {
+	NotifyIncoming(ctx context.Context, conversationID, messageID uuid.UUID) error
+}
 type Service struct {
+	Notifier   IncomingNotifier
 	Retention  time.Duration
 	Media      MediaProcessor
 	Fetch      *http.Client
@@ -81,6 +85,11 @@ func (s *Service) Ingest(ctx context.Context, in domain.Incoming) error {
 				if e = s.Jobs.Enqueue(ctx, job.Job{Kind: MediaKind, DedupeKey: "support_media:" + a.ID.String(), Payload: Payload{a.ID}, MaxAttempts: 5}); e != nil {
 					return e
 				}
+			}
+		}
+		if s.Notifier != nil {
+			if e := s.Notifier.NotifyIncoming(ctx, m.ConversationID, m.ID); e != nil {
+				return safeError(e)
 			}
 		}
 		s.Log.InfoContext(ctx, "support incoming saved", "conversation_id", m.ConversationID, "message_id", m.ID)

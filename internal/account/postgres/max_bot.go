@@ -28,6 +28,22 @@ func (r *MAXBot) Recipient(ctx context.Context, user uuid.UUID) (int64, error) {
 	}
 	return id, err
 }
+func (r *MAXBot) UniqueUserForMAXID(ctx context.Context, maxID int64) (*uuid.UUID, error) {
+	ids, err := r.s.q(ctx).UniqueUserForMAXID(ctx, maxID)
+	if err != nil || len(ids) != 1 {
+		return nil, err
+	}
+	return &ids[0], nil
+}
+
+func (r *MAXBot) UniqueMAXIDForUser(ctx context.Context, user uuid.UUID) (int64, error) {
+	id, err := r.s.q(ctx).UniqueMAXIDForUser(ctx, user)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return id, err
+}
+
 func (r *MAXBot) CountConnections(ctx context.Context, user uuid.UUID, since time.Time) (int, error) {
 	count, err := r.s.q(ctx).CountMAXBotConnections(ctx, sqlc.CountMAXBotConnectionsParams{UserID: user, Since: since})
 	return int(count), err

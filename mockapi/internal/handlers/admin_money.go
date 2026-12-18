@@ -112,6 +112,33 @@ func (h *Handlers) ExportAdminPayouts(ctx context.Context, req api.ExportAdminPa
 	return api.ExportAdminPayouts200TextcsvResponse{Body: bytes.NewReader(b.Bytes()), ContentLength: int64(b.Len())}, nil
 }
 
+func (h *Handlers) GetPayoutReview(ctx context.Context, req api.GetPayoutReviewRequestObject) (api.GetPayoutReviewResponseObject, error) {
+	tx, done := h.st.Begin(ctx)
+	defer done()
+	if _, err := senior(ctx, tx); err != nil {
+		return nil, err
+	}
+	payout, err := tx.PayoutByID(req.Id)
+	if err != nil {
+		return nil, err
+	}
+	stage := mockPayoutStage(payout)
+	return api.GetPayoutReview200JSONResponse{Payout: adminPayout(tx, payout),
+		Stage: stage, StageSince: &payout.CreatedAt, Steps: []api.PayoutStep{}}, nil
+}
+
+func (h *Handlers) ReconcileAdminPayout(ctx context.Context, req api.ReconcileAdminPayoutRequestObject) (api.ReconcileAdminPayoutResponseObject, error) {
+	tx, done := h.st.Begin(ctx)
+	defer done()
+	if _, err := senior(ctx, tx); err != nil {
+		return nil, err
+	}
+	if _, err := tx.PayoutByID(req.Id); err != nil {
+		return nil, err
+	}
+	return nil, store.ConflictReason("missing_provider_task", "no provider task to reconcile", nil)
+}
+
 func (h *Handlers) RetryPayout(ctx context.Context, req api.RetryPayoutRequestObject) (api.RetryPayoutResponseObject, error) {
 	tx, done := h.st.Begin(ctx)
 	defer done()

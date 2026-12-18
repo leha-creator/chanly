@@ -230,7 +230,7 @@ func newModules(cfg Config, in *infra) *modules {
 		MAXBot:      accountStore.MAXBot(),
 		TelegramBot: accountStore.TelegramBot(),
 		Users:       accountStore.Users(), AuthCodes: accountStore.AuthCodes(), Sessions: accountStore.Sessions(),
-		Organizations: accountStore.Organizations(), Admin: accountStore.Organizations(), PersonalData: accountStore.PersonalData(), Platform: accountStore.Organizations(), Legal: accountStore.LegalDocuments(),
+		Organizations: accountStore.Organizations(), Admin: accountStore.Organizations(), AdminUsers: accountStore.Organizations(), PersonalData: accountStore.PersonalData(), Platform: accountStore.Organizations(), Legal: accountStore.LegalDocuments(),
 		Sender: in.mail, Uploads: auditLog, Tx: txRunner, Jobs: queue, Audit: auditLog, Clock: in.clock, Log: log,
 		Config: accountapp.Config{
 			LoginCodeTTL: cfg.Auth.LoginCodeTTL, LoginCodeAttempts: cfg.Auth.LoginCodeAttempts,
@@ -301,7 +301,7 @@ func newModules(cfg Config, in *infra) *modules {
 		txRunner:          txRunner,
 		queue:             queue,
 	}
-	m.wireSupport()
+	m.wireSupport(accountStore.MAXBot())
 	m.wireAdmin()
 	if cfg.ORD.Enabled {
 		m.wireMarking()

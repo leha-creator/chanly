@@ -68,6 +68,9 @@ func (h *Handlers) ListAdminOrders(ctx context.Context, req api.ListAdminOrdersR
 	}
 	var found []*store.Order
 	for _, o := range tx.D.Orders {
+		if !orderOrganization(tx, o, p.OrganizationId, valueOrEmpty(p.Side)) {
+			continue
+		}
 		if status != "all" && o.Status != status {
 			continue
 		}
@@ -226,6 +229,9 @@ func adminPayout(tx *store.Tx, po *store.Payout) api.AdminPayout {
 // adminActions — действия по состоянию и роли (R-1).
 func adminActions(tx *store.Tx, u *store.User, p *store.Placement) []api.AdminPlacementAction {
 	out := []api.AdminPlacementAction{}
+	if p.PublishAt != nil || p.PublishedAt != nil {
+		out = append(out, api.AdminPlacementActionCheckPublication)
+	}
 	sr := isSenior(u)
 	if sr && store.Allowed("P-06:admin", p.Status) {
 		out = append(out, api.AdminPlacementActionCancel)
@@ -289,6 +295,7 @@ func (h *Handlers) ListAdminPlacements(ctx context.Context, req api.ListAdminPla
 	for _, p := range tx.D.Placements {
 		switch {
 		case q.Status != nil && string(*q.Status) != p.Status,
+			!placementOrganization(tx, p, q.OrganizationId, valueOrEmpty(q.Side)),
 			q.ChannelId != nil && *q.ChannelId != p.ChannelID,
 			q.OrderId != nil && *q.OrderId != p.OrderID,
 			!inPeriod(p.CreatedAt, q.From, q.To),
@@ -348,6 +355,32 @@ func (h *Handlers) AdminCancelPlacement(ctx context.Context, req api.AdminCancel
 		return nil, err
 	}
 	return api.AdminCancelPlacement200JSONResponse(out), nil
+}
+
+func (h *Handlers) CheckAdminPlacementPublication(ctx context.Context, req api.CheckAdminPlacementPublicationRequestObject) (api.CheckAdminPlacementPublicationResponseObject, error) {
+	tx, done := h.st.Begin(ctx)
+	defer done()
+	viewer, err := admin(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	p, err := tx.Placement(req.Id)
+	if err != nil {
+		return nil, err
+	}
+	if p.PublishAt == nil && p.PublishedAt == nil {
+		return nil, store.ConflictReason("not_scheduled", "publication is not scheduled", nil)
+	}
+	out := api.CheckAdminPlacementPublication200JSONResponse{CheckedAt: tx.Now, Result: "unknown", Reason: "no_message_id"}
+	if p.PublishedAt != nil {
+		out.Result, out.Reason = "found", "message_found"
+		if p.RemovedAt != nil {
+			out.Result, out.Reason = "missing", "message_missing"
+		}
+	}
+	tx.Audit(viewer.ID, nil, "placement.publication_checked", "placement", p.ID.String(), "",
+		map[string]any{"result": out.Result, "reason": out.Reason})
+	return out, nil
 }
 
 func (h *Handlers) AdminRemovePost(ctx context.Context, req api.AdminRemovePostRequestObject) (api.AdminRemovePostResponseObject, error) {
@@ -443,6 +476,7 @@ func (h *Handlers) ListAdminDisputes(ctx context.Context, req api.ListAdminDispu
 		d := p.Dispute
 		switch {
 		case d == nil,
+			!placementOrganization(tx, p, q.OrganizationId, valueOrEmpty(q.Side)),
 			state == "open" && d.Resolution != "",
 			state == "resolved" && d.Resolution == "",
 			q.Overdue != nil && *q.Overdue != (d.Resolution == "" && tx.Now.After(d.DeadlineAt)):

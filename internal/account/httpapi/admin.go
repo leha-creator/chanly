@@ -46,19 +46,23 @@ func (h *Handlers) ListAdminOrganizations(ctx context.Context, req apigen.ListAd
 	}
 	out := apigen.ListAdminOrganizations200JSONResponse{Items: []apigen.AdminOrganizationListItem{}, Total: &total, NextCursor: pg.Next(total)}
 	for _, it := range items {
-		cabs := []apigen.Cabinet{}
-		if it.Advertiser {
-			cabs = append(cabs, apigen.Cabinet(domain.CabinetAdvertiser))
-		}
-		if it.Blogger {
-			cabs = append(cabs, apigen.Cabinet(domain.CabinetBlogger))
-		}
-		out.Items = append(out.Items, apigen.AdminOrganizationListItem{
-			Id: it.ID, Name: it.Name, Inn: httpx.INNFor(p, it.INN), LegalType: apigen.LegalType(it.LegalType),
-			Status: apigen.AdminOrganizationListItemStatus(it.Status), Cabinets: cabs, CreatedAt: it.CreatedAt,
-		})
+		out.Items = append(out.Items, toAdminOrganizationItem(p, it))
 	}
 	return out, nil
+}
+
+func toAdminOrganizationItem(p *httpx.Principal, it domain.AdminOrganizationItem) apigen.AdminOrganizationListItem {
+	cabinets := []apigen.Cabinet{}
+	if it.Advertiser {
+		cabinets = append(cabinets, apigen.Cabinet(domain.CabinetAdvertiser))
+	}
+	if it.Blogger {
+		cabinets = append(cabinets, apigen.Cabinet(domain.CabinetBlogger))
+	}
+	return apigen.AdminOrganizationListItem{
+		Id: it.ID, Name: it.Name, Inn: httpx.INNFor(p, it.INN), LegalType: apigen.LegalType(it.LegalType),
+		Status: apigen.AdminOrganizationListItemStatus(it.Status), Cabinets: cabinets, CreatedAt: it.CreatedAt,
+	}
 }
 
 func (h *Handlers) GetAdminOrganization(ctx context.Context, req apigen.GetAdminOrganizationRequestObject) (apigen.GetAdminOrganizationResponseObject, error) {

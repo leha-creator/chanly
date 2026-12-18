@@ -80,6 +80,7 @@ type Summary struct {
 
 // AdminFilter — отбор реестра выплат для maxim admin payout list.
 type AdminFilter struct {
+	AttentionAt    *time.Time
 	Search, Queue  string
 	Scope          ProviderScope
 	Status         Status
@@ -90,6 +91,7 @@ type AdminFilter struct {
 }
 
 type RegistryEntry struct {
+	DueAt      *time.Time `json:"due_at"`
 	ID         uuid.UUID
 	Stage      string
 	Since      time.Time

@@ -11,14 +11,17 @@ import (
 	"github.com/leha-creator/chanly/internal/support/domain"
 	"log/slog"
 	"strconv"
+
+	"github.com/google/uuid"
 )
 
 type Handlers struct {
-	Svc *app.Service
-	Log *slog.Logger
+	Svc        *app.Service
+	Log        *slog.Logger
+	LinkedUser func(context.Context, string, string) (*uuid.UUID, error)
 }
 
-func New(s *app.Service, log *slog.Logger) *Handlers { return &Handlers{s, log} }
+func New(s *app.Service, log *slog.Logger) *Handlers { return &Handlers{Svc: s, Log: log} }
 func (h *Handlers) admin(ctx context.Context) (context.Context, *httpx.Principal, error) {
 	return httpx.AdminContext(ctx, h.Log, "Support.Admin", httpx.AdminAny...)
 }
@@ -51,7 +54,17 @@ func (h *Handlers) GetSupportConversation(ctx context.Context, req apigen.GetSup
 		return nil, e
 	}
 	c, e := h.Svc.Conversation(ctx, req.Id, p.UserID)
-	return apigen.GetSupportConversation200JSONResponse(conversation(c)), e
+	if e != nil {
+		return nil, e
+	}
+	out := conversation(c)
+	if h.LinkedUser != nil {
+		out.LinkedUserId, e = h.LinkedUser(ctx, c.BotID, c.UserID)
+		if e != nil {
+			h.Log.WarnContext(ctx, "admin account link unavailable", "conversation_id", c.ID)
+		}
+	}
+	return apigen.GetSupportConversation200JSONResponse(out), nil
 }
 func (h *Handlers) UpdateSupportConversation(ctx context.Context, req apigen.UpdateSupportConversationRequestObject) (apigen.UpdateSupportConversationResponseObject, error) {
 	ctx, p, e := h.admin(ctx)

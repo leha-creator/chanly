@@ -30,9 +30,11 @@ var ErrAdminReadsMissing = errors.New("placement: admin reads are not wired")
 
 // AdminOrderQuery — очередь модерации: moderation (по умолчанию), marking или all.
 type AdminOrderQuery struct {
-	Status        string
-	Query         string
-	Offset, Limit int
+	OrganizationID *uuid.UUID
+	Side           string
+	Status         string
+	Query          string
+	Offset, Limit  int
 }
 
 // AdminOrderItem — строка очереди с признаком срочности.
@@ -67,7 +69,7 @@ func (s *Service) AdminOrders(ctx context.Context, q AdminOrderQuery) ([]AdminOr
 	if err != nil {
 		return nil, 0, err
 	}
-	f := domain.AdminOrderFilter{Query: q.Query, Offset: q.Offset, Limit: q.Limit}
+	f := domain.AdminOrderFilter{OrganizationID: q.OrganizationID, Side: q.Side, Query: q.Query, Offset: q.Offset, Limit: q.Limit}
 	switch q.Status {
 	case "", "moderation":
 		st := domain.OrderModeration
@@ -307,12 +309,11 @@ func (s *Service) MarkRemovedByAdmin(ctx context.Context, id, adminID uuid.UUID,
 }
 
 // AdminDisputeList — споры администратора (R-10).
-func (s *Service) AdminDisputeList(ctx context.Context, state domain.DisputeState, overdue bool, offset, limit int) ([]domain.AdminDisputeListRow, int, error) {
+func (s *Service) AdminDisputeList(ctx context.Context, f domain.AdminDisputeListFilter, overdue bool) ([]domain.AdminDisputeListRow, int, error) {
 	reads, err := s.adminReads()
 	if err != nil {
 		return nil, 0, err
 	}
-	f := domain.AdminDisputeListFilter{State: state, Offset: offset, Limit: limit}
 	if f.State == "" {
 		f.State = domain.DisputesOpen
 	}

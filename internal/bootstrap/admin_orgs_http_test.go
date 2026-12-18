@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	accountdomain "github.com/leha-creator/chanly/internal/account/domain"
+	"github.com/leha-creator/chanly/internal/apigen"
 	"github.com/leha-creator/chanly/internal/integration/ord"
 )
 
@@ -86,6 +87,11 @@ func TestAdminOrganizationsAndOrdHTTP(t *testing.T) {
 	if obj.LastRequest == nil || obj.LastRequest.ResponseStatus != http.StatusUnprocessableEntity || obj.Error == "" {
 		t.Fatalf("ord object: %+v", obj)
 	}
+	var attention apigen.AdminAttentionPage
+	mod.do(http.MethodGet, "/admin/attention?kind=ord", nil).json(t, &attention)
+	if len(attention.Items) != 1 || attention.Items[0].ObjectId.String() != contract {
+		t.Fatalf("ORD error missing: %+v", attention)
+	}
 	expectStatus(t, mod.do(http.MethodGet, "/admin/ord/objects/contract/"+uuid.NewString(), nil), http.StatusNotFound, "unknown object")
 	expectStatus(t, mod.do(http.MethodPost, "/admin/ord/objects/contract/"+contract+"/retry", map[string]string{"reason": " "}),
 		http.StatusUnprocessableEntity, "retry without reason")
@@ -94,6 +100,10 @@ func TestAdminOrganizationsAndOrdHTTP(t *testing.T) {
 	r.json(t, &obj)
 	if obj.Status != "pending" {
 		t.Fatalf("after retry: %+v", obj)
+	}
+	mod.do(http.MethodGet, "/admin/attention?kind=ord", nil).json(t, &attention)
+	if len(attention.Items) != 0 {
+		t.Fatalf("retried ORD error still listed: %+v", attention)
 	}
 	expectStatus(t, mod.do(http.MethodPost, "/admin/ord/objects/contract/"+contract+"/retry", map[string]string{"reason": "ещё раз"}),
 		http.StatusConflict, "retry not in error")

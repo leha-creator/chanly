@@ -102,6 +102,19 @@ type notifier interface {
 
 var _ notifier = (*notificationapp.Service)(nil)
 
+// SupportNotifier delivers an alert without copying correspondence to other channels.
+type SupportNotifier struct{ Svc notifier }
+
+func (b SupportNotifier) NotifyIncoming(ctx context.Context, conversationID, messageID uuid.UUID) error {
+	return b.Svc.Notify(ctx, notificationdomain.Notice{
+		Template:   "support.message_received",
+		Role:       notificationdomain.RoleAdmin,
+		ObjectType: "support_conversation",
+		ObjectID:   conversationID.String(),
+		Key:        "support.message_received:" + messageID.String(),
+	})
+}
+
 // PlacementNotifier — placement/domain.Notifier поверх модуля уведомлений (R-4 этапа заказов).
 type PlacementNotifier struct{ Svc notifier }
 

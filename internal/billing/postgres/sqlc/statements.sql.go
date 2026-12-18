@@ -144,6 +144,34 @@ func (q *Queries) GetBankStatement(ctx context.Context, id uuid.UUID) (BankState
 	return i, err
 }
 
+const getBankTransaction = `-- name: GetBankTransaction :one
+SELECT id, bank_statement_id, external_id, operation_date, amount, payer_inn, payer_name, payer_account, purpose, match_status, invoice_id, organization_id, matched_by, ignored_reason, created_at, updated_at FROM bank_transaction WHERE id = $1
+`
+
+func (q *Queries) GetBankTransaction(ctx context.Context, id uuid.UUID) (BankTransaction, error) {
+	row := q.db.QueryRow(ctx, getBankTransaction, id)
+	var i BankTransaction
+	err := row.Scan(
+		&i.ID,
+		&i.BankStatementID,
+		&i.ExternalID,
+		&i.OperationDate,
+		&i.Amount,
+		&i.PayerInn,
+		&i.PayerName,
+		&i.PayerAccount,
+		&i.Purpose,
+		&i.MatchStatus,
+		&i.InvoiceID,
+		&i.OrganizationID,
+		&i.MatchedBy,
+		&i.IgnoredReason,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getBankTransactionForUpdate = `-- name: GetBankTransactionForUpdate :one
 SELECT id, bank_statement_id, external_id, operation_date, amount, payer_inn, payer_name, payer_account, purpose, match_status, invoice_id, organization_id, matched_by, ignored_reason, created_at, updated_at FROM bank_transaction WHERE id = $1 FOR UPDATE
 `

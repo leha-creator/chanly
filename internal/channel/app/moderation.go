@@ -20,15 +20,17 @@ import (
 
 // AdminListRequest — фильтры и страница очереди администратора.
 type AdminListRequest struct {
-	Status        *domain.Status
-	RknStatus     *domain.RknStatus
-	RknRecheckDue *bool
-	Cursor        string
-	Limit         int
+	OrganizationID *uuid.UUID
+	Status         *domain.Status
+	RknStatus      *domain.RknStatus
+	RknRecheckDue  *bool
+	Cursor         string
+	Limit          int
 }
 
 // AdminPage — страница очереди; NextCursor пуст на последней.
 type AdminPage struct {
+	Total      *int
 	Items      []domain.AdminChannel
 	NextCursor string
 }
@@ -55,7 +57,8 @@ func (s *Service) AdminList(ctx context.Context, r AdminListRequest) (AdminPage,
 	}
 	r.Limit = min(r.Limit, catalogMaxLimit)
 	f := domain.AdminFilter{
-		Status: r.Status, RknStatus: r.RknStatus, RknRecheckDue: r.RknRecheckDue,
+		OrganizationID: r.OrganizationID,
+		Status:         r.Status, RknStatus: r.RknStatus, RknRecheckDue: r.RknRecheckDue,
 		RecheckBefore: s.Clock.Now().Add(-s.Config.RknRecheckInterval), Limit: r.Limit + 1,
 	}
 	if r.Cursor != "" {
@@ -71,6 +74,13 @@ func (s *Service) AdminList(ctx context.Context, r AdminListRequest) (AdminPage,
 		return AdminPage{}, err
 	}
 	page := AdminPage{Items: items}
+	if r.OrganizationID != nil {
+		total, err := s.Admin.CountForAdminOrganization(ctx, f, *r.OrganizationID)
+		if err != nil {
+			return AdminPage{}, err
+		}
+		page.Total = &total
+	}
 	if len(items) > r.Limit {
 		page.Items = items[:r.Limit]
 		last := page.Items[r.Limit-1].Channel

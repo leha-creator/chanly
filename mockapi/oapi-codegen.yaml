@@ -9,3 +9,13 @@ generate:
   embedded-spec: true
 output-options:
   skip-prune: true
+  # Эти операции из общего контракта ещё не имеют обработчиков в mockapi.
+  exclude-operation-ids:
+    - setAdminChannelResourceLink
+    - setBloggerChannelResourceLink
+    - enableManualPayoutBatch
+    - getPayoutReviewMode
+    - setPayoutReviewMode
+    - approvePayoutStep
+    - enableManualPayout
+    - retryPayoutCreation

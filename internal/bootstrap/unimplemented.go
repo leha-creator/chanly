@@ -26,6 +26,10 @@ func (unimplemented) RejectAdminApproval(context.Context, apigen.RejectAdminAppr
 	return nil, apperr.NotImplemented("rejectAdminApproval")
 }
 
+func (unimplemented) ListAdminAttention(context.Context, apigen.ListAdminAttentionRequestObject) (apigen.ListAdminAttentionResponseObject, error) {
+	return nil, apperr.NotImplemented("listAdminAttention")
+}
+
 func (unimplemented) ListAuditLog(context.Context, apigen.ListAuditLogRequestObject) (apigen.ListAuditLogResponseObject, error) {
 	return nil, apperr.NotImplemented("listAuditLog")
 }
@@ -40,6 +44,10 @@ func (unimplemented) GetLatestBankStatement(context.Context, apigen.GetLatestBan
 
 func (unimplemented) ListBankTransactions(context.Context, apigen.ListBankTransactionsRequestObject) (apigen.ListBankTransactionsResponseObject, error) {
 	return nil, apperr.NotImplemented("listBankTransactions")
+}
+
+func (unimplemented) GetAdminBankTransaction(context.Context, apigen.GetAdminBankTransactionRequestObject) (apigen.GetAdminBankTransactionResponseObject, error) {
+	return nil, apperr.NotImplemented("getAdminBankTransaction")
 }
 
 func (unimplemented) IgnoreBankTransaction(context.Context, apigen.IgnoreBankTransactionRequestObject) (apigen.IgnoreBankTransactionResponseObject, error) {
@@ -222,6 +230,10 @@ func (unimplemented) CreateBalanceReturn(context.Context, apigen.CreateBalanceRe
 	return nil, apperr.NotImplemented("createBalanceReturn")
 }
 
+func (unimplemented) GetAdminOrganizationSummary(context.Context, apigen.GetAdminOrganizationSummaryRequestObject) (apigen.GetAdminOrganizationSummaryResponseObject, error) {
+	return nil, apperr.NotImplemented("getAdminOrganizationSummary")
+}
+
 func (unimplemented) ListAdminPayouts(context.Context, apigen.ListAdminPayoutsRequestObject) (apigen.ListAdminPayoutsResponseObject, error) {
 	return nil, apperr.NotImplemented("listAdminPayouts")
 }
@@ -286,6 +298,10 @@ func (unimplemented) AdminCancelPlacement(context.Context, apigen.AdminCancelPla
 	return nil, apperr.NotImplemented("adminCancelPlacement")
 }
 
+func (unimplemented) CheckAdminPlacementPublication(context.Context, apigen.CheckAdminPlacementPublicationRequestObject) (apigen.CheckAdminPlacementPublicationResponseObject, error) {
+	return nil, apperr.NotImplemented("checkAdminPlacementPublication")
+}
+
 func (unimplemented) AdminMarkRemoved(context.Context, apigen.AdminMarkRemovedRequestObject) (apigen.AdminMarkRemovedResponseObject, error) {
 	return nil, apperr.NotImplemented("adminMarkRemoved")
 }
@@ -344,6 +360,14 @@ func (unimplemented) ReadSupportConversation(context.Context, apigen.ReadSupport
 
 func (unimplemented) RetrySupportMessage(context.Context, apigen.RetrySupportMessageRequestObject) (apigen.RetrySupportMessageResponseObject, error) {
 	return nil, apperr.NotImplemented("retrySupportMessage")
+}
+
+func (unimplemented) ListAdminUsers(context.Context, apigen.ListAdminUsersRequestObject) (apigen.ListAdminUsersResponseObject, error) {
+	return nil, apperr.NotImplemented("listAdminUsers")
+}
+
+func (unimplemented) GetAdminUser(context.Context, apigen.GetAdminUserRequestObject) (apigen.GetAdminUserResponseObject, error) {
+	return nil, apperr.NotImplemented("getAdminUser")
 }
 
 func (unimplemented) BlockUser(context.Context, apigen.BlockUserRequestObject) (apigen.BlockUserResponseObject, error) {

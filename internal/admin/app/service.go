@@ -40,13 +40,15 @@ func (NopMetrics) Approval(domain.Kind, string) {}
 
 // Deps — зависимости сервиса.
 type Deps struct {
-	Store     domain.Store
-	Executors map[domain.Kind]domain.Executor
-	Audit     audit.Recorder
-	Tx        tx.Runner
-	Clock     clock.Clock
-	Log       *slog.Logger
-	Metrics   Metrics
+	Workspace       WorkspaceReader
+	PayoutAttention AttentionSource
+	Store           domain.Store
+	Executors       map[domain.Kind]domain.Executor
+	Audit           audit.Recorder
+	Tx              tx.Runner
+	Clock           clock.Clock
+	Log             *slog.Logger
+	Metrics         Metrics
 	// TTL — срок запроса (ADMIN_APPROVAL_TTL, 72 ч).
 	TTL time.Duration
 	// Audits — чтение журнала действий (задача 14); Counters — счётчики меню.

@@ -29,6 +29,8 @@ type taskProvider struct {
 	loseAction          bool
 }
 
+const workflowTestExecutorID = 7
+
 func (p *taskProvider) check(ctx context.Context) {
 	p.t.Helper()
 	if _, ok := tx.FromContext(ctx); ok {
@@ -37,7 +39,7 @@ func (p *taskProvider) check(ctx context.Context) {
 }
 func (p *taskProvider) ResolveExecutor(ctx context.Context, r domain.ExecutorLookup) (domain.ExecutorResolution, error) {
 	p.check(ctx)
-	return domain.ExecutorResolution{ExecutorID: 7, Status: domain.ContractorActive}, nil
+	return domain.ExecutorResolution{ExecutorID: workflowTestExecutorID, Status: domain.ContractorActive}, nil
 }
 func (p *taskProvider) GetDepositBalance(ctx context.Context) (money.Kopecks, error) {
 	p.check(ctx)
@@ -55,7 +57,7 @@ func (p *taskProvider) CreateTask(ctx context.Context, o domain.TaskOrder) (doma
 		return domain.ProviderTask{}, &domain.RejectedError{Code: domain.FailureProviderError, Message: "HTTP 400", Diagnostic: "HTTP 400 TABLE.COST"}
 	}
 	act, tax := o.Terms.ActRequired, o.Terms.TaxRetention
-	p.task = domain.ProviderTask{ID: 77, ExternalID: o.ExternalID, Type: "OneTime", Status: "inwork", Amount: o.Terms.Amount, ExecutorID: 7, ExecutorINN: o.ExecutorINN, EmploymentKind: o.Terms.EmploymentKind, ActRequired: &act, TaxRetention: &tax, SignatureForm: o.Terms.SignatureForm}
+	p.task = domain.ProviderTask{ID: 77, ExternalID: o.ExternalID, Type: "OneTime", Status: "inwork", Amount: o.Terms.Amount, ExecutorID: workflowTestExecutorID, ExecutorINN: o.ExecutorINN, EmploymentKind: o.Terms.EmploymentKind, ActRequired: &act, TaxRetention: &tax, SignatureForm: o.Terms.SignatureForm}
 	if p.loseCreate {
 		return domain.ProviderTask{}, errors.New("lost create response")
 	}
@@ -104,6 +106,10 @@ func workflowEnv(t *testing.T) (*env, *taskProvider, domain.Payout) {
 		t.Fatal(err)
 	}
 	org := e.blogger(accountdomain.SelfEmployed)
+	// Match the existing contractor identity to the task provider used below.
+	if _, err := e.d.Pool.Exec(context.Background(), "UPDATE rocketwork_contractor SET external_id=$1::bigint::text WHERE organization_id=$2", int64(workflowTestExecutorID), org); err != nil {
+		t.Fatal(err)
+	}
 	_, id := e.accepted(org, 10000)
 	p := &taskProvider{t: t, actions: map[string]int{}, visible: true}
 	e.svc.Provider = p

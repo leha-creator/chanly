@@ -37,6 +37,19 @@ ON CONFLICT(user_id) DO UPDATE SET max_user_id=EXCLUDED.max_user_id,connected_at
 -- name: CompleteMAXBotConnection :exec
 UPDATE notification_max_bot_connection SET status='connected' WHERE id=sqlc.arg(id);
 
+-- name: UniqueUserForMAXID :many
+SELECT user_id FROM user_notification_max_bot
+WHERE max_user_id = @max_user_id
+LIMIT 2;
+
+-- name: UniqueMAXIDForUser :one
+SELECT b.max_user_id FROM user_notification_max_bot b
+WHERE b.user_id = @user_id
+  AND NOT EXISTS (
+    SELECT 1 FROM user_notification_max_bot other
+    WHERE other.max_user_id = b.max_user_id AND other.user_id <> b.user_id
+  );
+
 -- name: DisconnectNotificationMAXBot :exec
 DELETE FROM user_notification_max_bot WHERE user_id=sqlc.arg(user_id);
 

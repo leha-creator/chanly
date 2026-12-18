@@ -100,6 +100,14 @@ func (r bankTransactions) InsertIfNew(ctx context.Context, t domain.BankTransact
 	return n == 1, nil
 }
 
+func (r bankTransactions) Get(ctx context.Context, id uuid.UUID) (domain.BankTransaction, error) {
+	row, err := r.s.q(ctx).GetBankTransaction(ctx, id)
+	if err != nil {
+		return domain.BankTransaction{}, r.s.fail(ctx, "BankTransaction.Get", err)
+	}
+	return bankTransactionFromRow(row), nil
+}
+
 func (r bankTransactions) GetForUpdate(ctx context.Context, id uuid.UUID) (domain.BankTransaction, error) {
 	row, err := r.s.q(ctx).GetBankTransactionForUpdate(ctx, id)
 	if err != nil {

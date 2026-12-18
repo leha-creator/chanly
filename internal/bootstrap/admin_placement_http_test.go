@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	accountdomain "github.com/leha-creator/chanly/internal/account/domain"
+	"github.com/leha-creator/chanly/internal/apigen"
 )
 
 // Этап «API администратора»: модерация поста, размещения, споры и переписка, блокировка канала
@@ -137,6 +138,11 @@ func TestAdminPlacementActionsHTTP(t *testing.T) {
 	if v.Status != "scheduled" || slices.Contains(v.AvailableActions, "cancel") {
 		t.Fatalf("moderator view %+v", v)
 	}
+	var checked apigen.AdminPublicationCheck
+	mod.do(http.MethodPost, "/admin/placements/"+scheduled+"/check-publication", nil).json(t, &checked)
+	if checked.Result != "unknown" || checked.Reason != "no_message_id" {
+		t.Fatalf("unpublished check: %+v", checked)
+	}
 	sen.do(http.MethodGet, "/admin/placements/"+scheduled, nil).json(t, &v)
 	if !slices.Contains(v.AvailableActions, "cancel") {
 		t.Fatalf("senior view %+v", v)
@@ -165,6 +171,25 @@ func TestAdminPlacementActionsHTTP(t *testing.T) {
 	sen.do(http.MethodGet, "/admin/placements/"+published, nil).json(t, &v)
 	if !slices.Contains(v.AvailableActions, "mark_removed") || !slices.Contains(v.AvailableActions, "remove_post") {
 		t.Fatalf("published actions %+v", v)
+	}
+	beforeCheckJobs := a.count(`SELECT count(*) FROM job WHERE dedupe_key = $1 AND status = 'pending'`, "remove_placement:"+published)
+	beforeCheckLedger := a.count(`SELECT count(*) FROM ledger_transaction WHERE placement_id=$1`, published)
+	a.maxFake().FailWith(context.DeadlineExceeded)
+	mod.do(http.MethodPost, "/admin/placements/"+published+"/check-publication", nil).json(t, &checked)
+	a.maxFake().FailWith(nil)
+	if checked.Result != "unknown" || checked.Reason != "max_unavailable" {
+		t.Fatalf("MAX timeout check: %+v", checked)
+	}
+	mod.do(http.MethodPost, "/admin/placements/"+published+"/check-publication", nil).json(t, &checked)
+	if checked.Result != "found" {
+		t.Fatalf("published check: %+v", checked)
+	}
+	mod.do(http.MethodGet, "/admin/placements/"+published, nil).json(t, &v)
+	if n := a.count(`SELECT count(*) FROM job WHERE dedupe_key = $1 AND status = 'pending'`, "remove_placement:"+published); v.Status != "published" || n != beforeCheckJobs {
+		t.Fatalf("publication check changed placement or removal schedule: status=%s jobs=%d before=%d", v.Status, n, beforeCheckJobs)
+	}
+	if n := a.count(`SELECT count(*) FROM ledger_transaction WHERE placement_id=$1`, published); n != beforeCheckLedger {
+		t.Fatalf("publication check changed ledger: %d before=%d", n, beforeCheckLedger)
 	}
 	expectStatus(t, sen.do(http.MethodPost, "/admin/placements/"+published+"/mark-removed",
 		map[string]any{"removed_at": "2026-10-20T08:00:00Z", "reason": "Проверено вручную"}), http.StatusUnprocessableEntity, "early")

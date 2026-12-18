@@ -61,6 +61,7 @@ type Statements interface {
 
 // BankTransactions — поступления из выписок.
 type BankTransactions interface {
+	Get(ctx context.Context, id uuid.UUID) (BankTransaction, error)
 	// InsertIfNew записывает поступление; external_id уже есть — false (05 §5 шаг 1).
 	InsertIfNew(ctx context.Context, t BankTransaction) (bool, error)
 	GetForUpdate(ctx context.Context, id uuid.UUID) (BankTransaction, error)

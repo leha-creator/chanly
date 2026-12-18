@@ -14,6 +14,9 @@ WITH q AS (
     JOIN organization org ON org.id = o.organization_id
     JOIN post_version pv ON pv.id = o.current_post_version_id
     WHERE (sqlc.narg(status)::text IS NULL OR o.status = sqlc.narg(status)::text)
+      AND (sqlc.narg(organization_id)::uuid IS NULL
+        OR (@side::text <> 'blogger' AND o.organization_id = sqlc.narg(organization_id))
+        OR (@side <> 'advertiser' AND EXISTS (SELECT 1 FROM placement p WHERE p.order_id = o.id AND p.blogger_organization_id = sqlc.narg(organization_id))))
       AND (sqlc.narg(query)::text IS NULL OR o.number::text = sqlc.narg(query)::text OR org.inn = sqlc.narg(query)::text)
 )
 SELECT q.*, count(*) OVER ()::int AS total
@@ -31,6 +34,9 @@ FROM placement p
 JOIN "order" o ON o.id = p.order_id
 LEFT JOIN publication pub ON pub.placement_id = p.id
 WHERE (sqlc.narg(status)::text IS NULL OR p.status = sqlc.narg(status)::text)
+  AND (sqlc.narg(organization_id)::uuid IS NULL
+    OR (@side::text <> 'blogger' AND o.organization_id = sqlc.narg(organization_id))
+    OR (@side <> 'advertiser' AND p.blogger_organization_id = sqlc.narg(organization_id)))
   AND (sqlc.narg(channel_id)::uuid IS NULL OR p.channel_id = sqlc.narg(channel_id)::uuid)
   AND (sqlc.narg(order_id)::uuid IS NULL OR p.order_id = sqlc.narg(order_id)::uuid)
   AND (sqlc.narg(created_from)::timestamptz IS NULL OR p.created_at >= sqlc.narg(created_from)::timestamptz)
@@ -51,6 +57,9 @@ WHERE (sqlc.arg(state)::text = 'all'
        OR (sqlc.arg(state)::text = 'open' AND d.resolution IS NULL)
        OR (sqlc.arg(state)::text = 'resolved' AND d.resolution IS NOT NULL))
   AND (sqlc.narg(overdue_at)::timestamptz IS NULL OR (d.resolution IS NULL AND d.deadline_at <= sqlc.narg(overdue_at)::timestamptz))
+  AND (sqlc.narg(organization_id)::uuid IS NULL
+    OR (@side::text <> 'blogger' AND o.organization_id = sqlc.narg(organization_id))
+    OR (@side <> 'advertiser' AND p.blogger_organization_id = sqlc.narg(organization_id)))
 ORDER BY CASE WHEN sqlc.arg(state)::text = 'open' THEN d.deadline_at END,
     d.created_at DESC, d.id
 LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);

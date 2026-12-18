@@ -12,6 +12,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const findConversationIDByMAX = `-- name: FindConversationIDByMAX :one
+SELECT id FROM support_conversation WHERE bot_id = $1 AND max_user_id = $2
+`
+
+type FindConversationIDByMAXParams struct {
+	BotID     string
+	MaxUserID string
+}
+
+func (q *Queries) FindConversationIDByMAX(ctx context.Context, arg FindConversationIDByMAXParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, findConversationIDByMAX, arg.BotID, arg.MaxUserID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const supportAdminExists = `-- name: SupportAdminExists :one
 SELECT EXISTS(SELECT 1 FROM "user" u WHERE u.id=$1 AND u.admin_role IN ('moderator','senior') AND u.blocked_at IS NULL)::boolean AS allowed
 `

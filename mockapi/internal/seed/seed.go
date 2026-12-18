@@ -119,6 +119,9 @@ func Load(d *store.Data, now time.Time) {
 	d.Users[UserAdmin] = &store.User{ID: UserAdmin, Email: EmailAdmin, AdminRole: "senior", CreatedAt: day(-90)}
 	d.Users[UserModerator] = &store.User{ID: UserModerator, Email: EmailModerator, AdminRole: "moderator", CreatedAt: day(-80)}
 	d.Users[UserAdmin2] = &store.User{ID: UserAdmin2, Email: EmailAdmin2, AdminRole: "senior", CreatedAt: day(-80)}
+	d.MaxBotBindings[UserAdmin] = 102
+	d.MaxBotBindings[UserModerator] = 102
+	d.MaxBotBindings[UserAdmin2] = 103
 	d.Orgs[OrgMedia] = &store.Organization{
 		ID: OrgMedia, LegalType: "legal_entity", INN: "7700000005", Name: "ООО «Тестовые медиа»",
 		ContactName: "Анна Медиа", Phone: "+79990000005", KPP: ptr("770001005"), TaxRegime: ptr("osno"), VatRate: ptr("vat_22"),

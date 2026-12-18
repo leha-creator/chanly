@@ -399,7 +399,7 @@ func (s *Store) AdminRegistry(ctx context.Context, f domain.AdminFilter) (domain
 	q := s.q(ctx)
 	data, err := q.AdminRegistry(ctx, sqlc.AdminRegistryParams{Environment: f.Scope.Environment, AccountKey: f.Scope.Account, Status: string(f.Status), Needle: f.Search, BucketFilter: f.Queue,
 		HasOrg: f.OrganizationID != uuid.Nil, OrganizationID: f.OrganizationID, HasFrom: !f.From.IsZero(), FromAt: f.From, HasTo: !f.To.IsZero(), ToAt: f.To,
-		Lim: int32(f.Limit), Off: int32(f.Offset)})
+		Lim: int32(f.Limit), Off: int64(f.Offset), AttentionAt: f.AttentionAt})
 	if err != nil {
 		return page, s.fail(ctx, "Payout.Registry", err)
 	}
@@ -421,7 +421,7 @@ func (s *Store) AdminRegistry(ctx context.Context, f domain.AdminFilter) (domain
 	if f.Queue == "all" {
 		page.Total = all.Count
 	}
-	if len(page.Entries) == 0 {
+	if len(page.Entries) == 0 || f.AttentionAt != nil {
 		return page, nil
 	}
 	ids := make([]uuid.UUID, len(page.Entries))

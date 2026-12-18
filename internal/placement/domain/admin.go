@@ -72,18 +72,26 @@ func (pub *Publication) MarkRemovedByAdmin(removedAt, now time.Time) {
 type AdminAction string
 
 const (
-	AdminActionCancel         AdminAction = "cancel"
-	AdminActionMarkRemoved    AdminAction = "mark_removed"
-	AdminActionOpenDispute    AdminAction = "open_dispute"
-	AdminActionRemovePost     AdminAction = "remove_post"
-	AdminActionResolveDispute AdminAction = "resolve_dispute"
-	AdminActionRetryPayout    AdminAction = "retry_payout"
+	AdminActionCancel           AdminAction = "cancel"
+	AdminActionMarkRemoved      AdminAction = "mark_removed"
+	AdminActionOpenDispute      AdminAction = "open_dispute"
+	AdminActionRemovePost       AdminAction = "remove_post"
+	AdminActionResolveDispute   AdminAction = "resolve_dispute"
+	AdminActionRetryPayout      AdminAction = "retry_payout"
+	AdminActionCheckPublication AdminAction = "check_publication"
 )
+
+func CanCheckPublication(p *Placement, pub *Publication) bool {
+	return p.PublishAt != nil || pub != nil
+}
 
 // AdminActions — действия по состоянию размещения, публикации и роли (матрица R-1): отмена,
 // отметка снятия и повтор выплаты — только senior; спор и удаление поста — обе роли.
 func AdminActions(p *Placement, pub *Publication, d *Dispute, payoutRetryable, senior bool) []AdminAction {
 	out := []AdminAction{}
+	if CanCheckPublication(p, pub) {
+		out = append(out, AdminActionCheckPublication)
+	}
 	if senior && Allowed(P06Cancel, ActorAdmin, p.Status) {
 		out = append(out, AdminActionCancel)
 	}

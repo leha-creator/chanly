@@ -26,6 +26,17 @@ type Store struct {
 
 func New(pool *pgxpool.Pool, log *slog.Logger) *Store { return &Store{pool, log} }
 func (s *Store) q(ctx context.Context) *sqlc.Queries  { return sqlc.New(db.Conn(ctx, s.Pool)) }
+
+func (s *Store) FindConversationIDByMAX(ctx context.Context, botID, maxID string) (*uuid.UUID, error) {
+	id, err := s.q(ctx).FindConversationIDByMAX(ctx, sqlc.FindConversationIDByMAXParams{BotID: botID, MaxUserID: maxID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}
 func decode[T any](raw []byte, err error) (T, error) {
 	var v T
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -54,7 +54,30 @@ func (h *Handlers) GetSupportConversation(ctx context.Context, r api.GetSupportC
 	if _, ok := tx.D.Support.Conversations[r.Id]; !ok {
 		return nil, store.NotFound("support", nil)
 	}
-	return api.GetSupportConversation200JSONResponse(tx.D.Support.ForActor(r.Id, u.ID)), nil
+	out := tx.D.Support.ForActor(r.Id, u.ID)
+	out.LinkedUserId = supportLinkedUser(tx, out)
+	return api.GetSupportConversation200JSONResponse(out), nil
+}
+
+func supportLinkedUser(tx *store.Tx, c api.SupportConversation) *uuid.UUID {
+	if c.BotId != "100" {
+		return nil
+	}
+	maxID, err := strconv.ParseInt(c.MaxUserId, 10, 64)
+	if err != nil || maxID <= 0 {
+		return nil
+	}
+	var result *uuid.UUID
+	for userID, bound := range tx.D.MaxBotBindings {
+		if bound != maxID {
+			continue
+		}
+		if result != nil {
+			return nil
+		}
+		result = &userID
+	}
+	return result
 }
 func (h *Handlers) UpdateSupportConversation(ctx context.Context, r api.UpdateSupportConversationRequestObject) (api.UpdateSupportConversationResponseObject, error) {
 	tx, done := h.st.Begin(ctx)
@@ -258,7 +281,10 @@ func (h *Handlers) UploadSupportAttachment(ctx context.Context, r api.UploadSupp
 	}
 	a := api.SupportAttachment{Id: store.NewID(), Type: api.SupportAttachmentType(kind), Name: name, Size: int64(len(body)), Mime: http.DetectContentType(body), Status: "ready"}
 	if kind == "audio" && strings.HasPrefix(a.Mime, "video/") {
-		a.Mime = "audio/webm";if strings.HasSuffix(strings.ToLower(name),".m4a"){a.Mime="audio/mp4"}
+		a.Mime = "audio/webm"
+		if strings.HasSuffix(strings.ToLower(name), ".m4a") {
+			a.Mime = "audio/mp4"
+		}
 	}
 	tx.D.Support.Attachments[a.Id] = a
 	tx.D.Support.Files[a.Id] = body

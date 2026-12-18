@@ -82,6 +82,9 @@ UPDATE support_message SET status='unknown',reason='worker_interrupted',updated_
 -- name: SupportWaiting :one
 SELECT count(*) FROM support_conversation WHERE status='open' AND last_incoming>answered_through;
 
+-- name: FindConversationIDByMAX :one
+SELECT id FROM support_conversation WHERE bot_id = @bot_id AND max_user_id = @max_user_id;
+
 -- name: SupportAttachment :one
 SELECT * FROM support_attachment WHERE id=$1;
 

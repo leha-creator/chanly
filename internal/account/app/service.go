@@ -61,7 +61,8 @@ type Deps struct {
 	Sessions      domain.Sessions
 	Organizations domain.Organizations
 	// Admin — организации для администратора (этап «API администратора»); nil — API не подключён.
-	Admin domain.AdminOrganizations
+	Admin      domain.AdminOrganizations
+	AdminUsers domain.AdminUsers
 	// PersonalData — выгрузка и обезличивание субъекта (R-26); nil — команды не подключены.
 	PersonalData domain.PersonalData
 	// Platform — строка организации-платформы (этап «Маркировка», R-5); nil — не нужна.

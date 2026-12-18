@@ -32,7 +32,8 @@ type Handlers struct {
 	opts Options
 	log  *slog.Logger
 	// ord — статус контрагента ОРД в карточке организации администратора; nil — не подключён.
-	ord OrdCounterparty
+	ord                       OrdCounterparty
+	LinkedSupportConversation func(context.Context, uuid.UUID) (*uuid.UUID, error)
 }
 
 // New создаёт обработчики.

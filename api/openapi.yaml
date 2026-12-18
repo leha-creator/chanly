@@ -2395,6 +2395,7 @@ paths:
         `rkn_recheck_due = true` — номер РКН подтверждён больше 90 суток назад и его пора проверить снова
         (06 §6.3); канал при этом продолжает работать.
       parameters:
+        - $ref: '#/components/parameters/AdminOrganizationId'
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/ChannelStatus' }
@@ -2773,6 +2774,8 @@ paths:
         кампании, затем по времени ожидания; `urgent = true` — до начала периода меньше 6 часов или
         он уже начался (A-40). `marking` и `all` — по времени ожидания.
       parameters:
+        - $ref: '#/components/parameters/AdminOrganizationId'
+        - $ref: '#/components/parameters/AdminOrganizationSide'
         - name: status
           in: query
           schema: { type: string, enum: [moderation, marking, all], default: moderation }
@@ -2874,6 +2877,8 @@ paths:
       summary: Размещения всех организаций
       description: 'Роль: moderator, senior. Новые первыми.'
       parameters:
+        - $ref: '#/components/parameters/AdminOrganizationId'
+        - $ref: '#/components/parameters/AdminOrganizationSide'
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/PlacementStatus' }
@@ -2960,6 +2965,24 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/InvalidTransition' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/placements/{id}/check-publication:
+    post:
+      tags: [admin-placements]
+      operationId: checkAdminPlacementPublication
+      summary: Проверить публикацию в MAX
+      description: 'Роль: moderator, senior. Проверка MAX по сохранённому MID без изменения размещения.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Результат проверки
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminPublicationCheck' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /admin/placements/{id}/remove-post:
     post:
       tags: [admin-placements]
@@ -3058,6 +3081,8 @@ paths:
       description: |
         Роль: moderator, senior. `open` — ближайший срок решения первым; `resolved` и `all` — новые первыми.
       parameters:
+        - $ref: '#/components/parameters/AdminOrganizationId'
+        - $ref: '#/components/parameters/AdminOrganizationSide'
         - name: state
           in: query
           schema: { type: string, enum: [open, resolved, all], default: open }
@@ -3762,6 +3787,22 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/bank-transactions/{id}:
+    get:
+      tags: [admin-finance]
+      operationId: getAdminBankTransaction
+      description: 'Роль: senior. Поступление по ID.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Поступление
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BankTransaction' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /admin/bank-transactions/{id}/match:
     post:
       tags: [admin-payments]
@@ -4209,6 +4250,55 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/users:
+    get:
+      tags: [admin-organizations]
+      operationId: listAdminUsers
+      summary: Пользователи
+      description: 'Роль: moderator, senior. Поиск по точному email или UUID. Включает аккаунты без организации.'
+      parameters:
+        - name: query
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 320 }
+        - name: status
+          in: query
+          schema: { type: string, enum: [active, blocked] }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Пользователи
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/AdminUserListItem' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/users/{id}:
+    get:
+      tags: [admin-organizations]
+      operationId: getAdminUser
+      summary: Карточка пользователя
+      description: 'Роль: moderator, senior. Включает организации пользователя. Почта и ИНН маскируются для moderator.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Карточка пользователя
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUserDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /admin/users/{id}/block:
     post:
       tags: [admin-organizations]
@@ -4511,6 +4601,42 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
   # ---------------------------------------------------------------- admin: counters
+  /admin/organizations/{id}/summary:
+    get:
+      tags: [admin-organizations]
+      operationId: getAdminOrganizationSummary
+      description: 'Роль: moderator, senior. Счета и выплаты доступны senior.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Сводка организации
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminOrganizationSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /admin/attention:
+    get:
+      tags: [admin]
+      operationId: listAdminAttention
+      description: 'Роль: moderator, senior. Выплаты и поступления доступны senior.'
+      parameters:
+        - name: kind
+          in: query
+          schema: { $ref: '#/components/schemas/AdminAttentionKind' }
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Текущие проблемы
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAttentionPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/counters:
     get:
       tags: [admin]
@@ -5378,6 +5504,15 @@ components:
       schema: { type: string }
 
   parameters:
+    AdminOrganizationId:
+      name: organization_id
+      in: query
+      schema: { $ref: '#/components/schemas/Uuid' }
+    AdminOrganizationSide:
+      name: side
+      in: query
+      description: Сторона сделки при фильтрации по организации. Без параметра учитываются обе.
+      schema: { type: string, enum: [advertiser, blogger] }
     Id:
       name: id
       in: path
@@ -7030,6 +7165,9 @@ components:
           "bot_id": {
             "type": "string"
           },
+          "linked_user_id": {
+            "$ref": "#/components/schemas/Uuid"
+          },
           "max_user_id": {
             "type": "string"
           },
@@ -7385,6 +7523,51 @@ components:
         }
       }
 
+    AdminAttentionKind:
+      type: string
+      enum: [placement, payout, bank_transaction, ord, support]
+    AdminAttentionItem:
+      type: object
+      required: [kind, object_id, reason_code, since, status, available_actions]
+      properties:
+        kind: { $ref: '#/components/schemas/AdminAttentionKind' }
+        object_id: { $ref: '#/components/schemas/Uuid' }
+        subtype: { type: string }
+        reason_code:
+          type: string
+          enum: [publication_overdue, removal_overdue, payout_failed, payout_reconcile, payout_delayed, bank_unmatched, ord_error, support_overdue]
+        since: { type: string, format: date-time }
+        due_at: { type: string, format: date-time }
+        status: { type: string }
+        available_actions:
+          type: array
+          items: { type: string }
+    AdminAttentionPage:
+      allOf:
+        - $ref: '#/components/schemas/PageMeta'
+        - type: object
+          required: [items, calculated_at]
+          properties:
+            calculated_at: { type: string, format: date-time }
+            items:
+              type: array
+              items: { $ref: '#/components/schemas/AdminAttentionItem' }
+    AdminOrganizationSideSummary:
+      type: object
+      required: [orders, placements, disputes]
+      properties:
+        orders: { type: integer, minimum: 0 }
+        placements: { type: integer, minimum: 0 }
+        disputes: { type: integer, minimum: 0 }
+    AdminOrganizationSummary:
+      type: object
+      required: [channels, advertiser, blogger]
+      properties:
+        channels: { type: integer, minimum: 0 }
+        advertiser: { $ref: '#/components/schemas/AdminOrganizationSideSummary' }
+        blogger: { $ref: '#/components/schemas/AdminOrganizationSideSummary' }
+        invoices: { type: integer, minimum: 0 }
+        payouts: { type: integer, minimum: 0 }
     AdminCounters:
       type: object
       description: |
@@ -7469,7 +7652,14 @@ components:
     # ------------------------------------------------ admin: placements
     AdminPlacementAction:
       type: string
-      enum: [cancel, remove_post, mark_removed, open_dispute, resolve_dispute, retry_payout]
+      enum: [cancel, remove_post, mark_removed, open_dispute, resolve_dispute, retry_payout, check_publication]
+    AdminPublicationCheck:
+      type: object
+      required: [checked_at, result, reason]
+      properties:
+        checked_at: { type: string, format: date-time }
+        result: { type: string, enum: [found, missing, unknown] }
+        reason: { type: string, enum: [message_found, content_changed, message_missing, no_message_id, max_unavailable] }
     AdminPlacementListItem:
       allOf:
         - $ref: '#/components/schemas/PlacementTiming'
@@ -7941,6 +8131,22 @@ components:
         blocked_at: { type: string, format: date-time }
         last_login_at: { type: string, format: date-time }
         created_at: { type: string, format: date-time }
+    AdminUserListItem:
+      allOf:
+        - $ref: '#/components/schemas/AdminUser'
+        - type: object
+          required: [organization_count]
+          properties:
+            organization_count: { type: integer, minimum: 0 }
+    AdminUserDetail:
+      type: object
+      required: [user, organizations]
+      properties:
+        user: { $ref: '#/components/schemas/AdminUser' }
+        organizations:
+          type: array
+          items: { $ref: '#/components/schemas/AdminOrganizationListItem' }
+        support_conversation_id: { $ref: '#/components/schemas/Uuid' }
     AdminOrganization:
       allOf:
         - $ref: '#/components/schemas/AdminOrganizationListItem'

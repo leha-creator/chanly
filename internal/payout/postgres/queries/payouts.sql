@@ -112,7 +112,7 @@ WITH candidates AS (
         WHEN busy.state='in_flight' OR c.phase='cancel_requested' THEN 'running'
         WHEN op.state='rejected' AND c.next_step='create' AND op.evidence='provider_rejection' THEN 'create_failed'
         WHEN op.state='rejected' THEN 'reconcile'
-        WHEN c.task_id IS NULL AND c.create_until>0 AND c.create_until<=extract(epoch FROM now()) THEN 'reconcile'
+        WHEN c.task_id IS NULL AND c.create_until>0 AND c.create_until<=extract(epoch FROM COALESCE(sqlc.narg(attention_at)::timestamptz, now())) THEN 'reconcile'
         WHEN c.deposit_wait THEN 'deposit'
         WHEN c.task_id IS NULL AND c.create_until>0 THEN 'running'
         WHEN c.phase IS NULL THEN 'preparing'
@@ -135,14 +135,28 @@ WITH candidates AS (
         WHEN s.stage='paid' THEN 'paid'
         ELSE 'processing' END AS bucket
  FROM stages s
+), attention AS (
+ SELECT *, CASE WHEN bucket='error' THEN NULL
+                WHEN stage IN ('preparing','running','paying','settling') THEN since_at+interval '30 minutes'
+                ELSE since_at+interval '24 hours' END AS due_at
+ FROM classified
+), filtered AS (
+ SELECT * FROM attention
+ WHERE sqlc.narg(attention_at)::timestamptz IS NULL
+    OR bucket='error' OR (stage <> 'paid' AND due_at <= sqlc.narg(attention_at)::timestamptz)
 ), totals AS (
- SELECT bucket,count(*) AS n,sum(amount) AS gross FROM classified GROUP BY bucket
+ SELECT bucket,count(*) AS n,sum(amount) AS gross FROM filtered GROUP BY bucket
 ), page_rows AS (
- SELECT * FROM classified WHERE @bucket_filter::text='all' OR bucket = @bucket_filter
- ORDER BY created_at DESC,id DESC LIMIT @lim OFFSET @off
+ SELECT *, row_number() OVER (ORDER BY
+   CASE WHEN sqlc.narg(attention_at)::timestamptz IS NOT NULL THEN due_at END NULLS LAST,
+   CASE WHEN sqlc.narg(attention_at)::timestamptz IS NOT NULL THEN since_at END,
+   CASE WHEN sqlc.narg(attention_at)::timestamptz IS NULL THEN created_at END DESC,
+   CASE WHEN sqlc.narg(attention_at)::timestamptz IS NULL THEN id END DESC, id) AS position
+ FROM filtered WHERE @bucket_filter::text='all' OR bucket = @bucket_filter
+ ORDER BY position LIMIT @lim OFFSET @off::bigint
 )
 SELECT COALESCE((SELECT jsonb_agg(jsonb_build_object('queue',bucket,'count',n,'amount',gross)) FROM totals),'[]'::jsonb)::jsonb AS queues,
- COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'stage',stage,'since',since_at,'switchable',switchable,'task',task_id) ORDER BY created_at DESC,id DESC) FROM page_rows),'[]'::jsonb)::jsonb AS entries;
+ COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'stage',stage,'since',since_at,'switchable',switchable,'task',task_id,'due_at',due_at) ORDER BY position) FROM page_rows),'[]'::jsonb)::jsonb AS entries;
 
 -- name: RegistryPayouts :many
 SELECT * FROM payout WHERE id=ANY(@ids::uuid[]) ORDER BY created_at DESC,id DESC;

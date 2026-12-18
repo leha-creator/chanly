@@ -27,6 +27,9 @@ VALUES (@id, @bank_statement_id, @external_id, @operation_date, @amount, @payer_
     @payer_account, @purpose, @match_status, @invoice_id, @organization_id, @matched_by, @ignored_reason, @created_at, @created_at)
 ON CONFLICT ON CONSTRAINT bank_transaction_external_id_key DO NOTHING;
 
+-- name: GetBankTransaction :one
+SELECT * FROM bank_transaction WHERE id = @id;
+
 -- name: GetBankTransactionForUpdate :one
 SELECT * FROM bank_transaction WHERE id = @id FOR UPDATE;
 

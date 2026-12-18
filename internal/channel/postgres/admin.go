@@ -16,7 +16,7 @@ type AdminChannels struct{ s *Store }
 
 func (r *AdminChannels) ListForAdmin(ctx context.Context, f domain.AdminFilter) ([]domain.AdminChannel, error) {
 	const op = "Channel.AdminChannels.ListForAdmin"
-	p := sqlc.ListChannelsForAdminParams{RecheckDue: f.RknRecheckDue, RecheckBefore: f.RecheckBefore, Lim: int32(f.Limit)}
+	p := sqlc.ListChannelsForAdminParams{OrganizationID: f.OrganizationID, RecheckDue: f.RknRecheckDue, RecheckBefore: f.RecheckBefore, Lim: int32(f.Limit)}
 	if f.Status != nil {
 		v := string(*f.Status)
 		p.Status = &v
@@ -44,6 +44,23 @@ func (r *AdminChannels) ListForAdmin(ctx context.Context, f domain.AdminFilter) 
 	}
 	r.s.debug(ctx, op, "count", len(out))
 	return out, nil
+}
+
+func (r *AdminChannels) CountForAdminOrganization(ctx context.Context, f domain.AdminFilter, id uuid.UUID) (int, error) {
+	p := sqlc.CountChannelsForAdminOrganizationParams{OrganizationID: &id, RecheckDue: f.RknRecheckDue, RecheckBefore: f.RecheckBefore}
+	if f.Status != nil {
+		status := string(*f.Status)
+		p.Status = &status
+	}
+	if f.RknStatus != nil {
+		status := string(*f.RknStatus)
+		p.RknStatus = &status
+	}
+	count, err := r.s.q(ctx).CountChannelsForAdminOrganization(ctx, p)
+	if err != nil {
+		return 0, r.s.fail(ctx, "Channel.AdminChannels.CountForAdminOrganization", err)
+	}
+	return int(count), nil
 }
 
 func (r *AdminChannels) GetForAdmin(ctx context.Context, id uuid.UUID) (*domain.AdminChannel, error) {

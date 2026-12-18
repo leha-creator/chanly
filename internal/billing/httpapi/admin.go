@@ -243,6 +243,22 @@ func (h *Handlers) bankTransactionResponse(ctx context.Context, bt domain.BankTr
 	return items[0], nil
 }
 
+func (h *Handlers) GetAdminBankTransaction(ctx context.Context, req apigen.GetAdminBankTransactionRequestObject) (apigen.GetAdminBankTransactionResponseObject, error) {
+	ctx, _, err := h.senior(ctx, "Admin.GetBankTransaction")
+	if err != nil {
+		return nil, err
+	}
+	row, err := h.svc.AdminBankTransaction(ctx, req.Id)
+	if err != nil {
+		return nil, err
+	}
+	out, err := h.bankTransactionResponse(ctx, row)
+	if err != nil {
+		return nil, err
+	}
+	return apigen.GetAdminBankTransaction200JSONResponse(out), nil
+}
+
 func (h *Handlers) MatchBankTransaction(ctx context.Context, req apigen.MatchBankTransactionRequestObject) (apigen.MatchBankTransactionResponseObject, error) {
 	ctx, p, err := h.senior(ctx, "Admin.MatchBankTransaction")
 	if err != nil {

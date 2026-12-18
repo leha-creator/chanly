@@ -159,6 +159,24 @@ type AdminOrganizations interface {
 	Members(ctx context.Context, organizationID uuid.UUID) ([]User, error)
 }
 
+type AdminUserFilter struct {
+	Query  string
+	UserID *uuid.UUID
+	Status string
+	Offset int
+	Limit  int
+}
+
+type AdminUserItem struct {
+	User
+	OrganizationCount int
+}
+
+type AdminUsers interface {
+	ListAdminUsers(context.Context, AdminUserFilter) ([]AdminUserItem, int, error)
+	AdminUserOrganizations(context.Context, uuid.UUID) ([]AdminOrganizationItem, error)
+}
+
 // SubjectAcceptance — принятие документа субъектом (выгрузка ПДн, R-26).
 type SubjectAcceptance struct {
 	Kind       LegalDocumentKind

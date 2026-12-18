@@ -138,9 +138,10 @@ type Catalog interface {
 
 // AdminFilter — фильтры очереди администратора (R-1).
 type AdminFilter struct {
-	Status        *Status
-	RknStatus     *RknStatus
-	RknRecheckDue *bool
+	OrganizationID *uuid.UUID
+	Status         *Status
+	RknStatus      *RknStatus
+	RknRecheckDue  *bool
 	// RecheckBefore — номер подтверждён раньше этого момента: пора проверить снова (R-17).
 	RecheckBefore time.Time
 	After         *AdminCursor
@@ -179,6 +180,7 @@ type ModerationEntry struct {
 // AdminChannels — выборки администратора. Вызываются только после проверки роли (07 §4).
 type AdminChannels interface {
 	ListForAdmin(ctx context.Context, f AdminFilter) ([]AdminChannel, error)
+	CountForAdminOrganization(ctx context.Context, f AdminFilter, id uuid.UUID) (int, error)
 	GetForAdmin(ctx context.Context, id uuid.UUID) (*AdminChannel, error)
 	// GetForAdminForUpdate — канал с блокировкой строки для решения администратора.
 	GetForAdminForUpdate(ctx context.Context, id uuid.UUID) (*Channel, error)

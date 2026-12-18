@@ -85,7 +85,7 @@ func (h *Handlers) ListAdminOrders(ctx context.Context, req apigen.ListAdminOrde
 	if err != nil {
 		return nil, err
 	}
-	q := app.AdminOrderQuery{Query: deref(req.Params.Query), Offset: pg.Offset, Limit: pg.Limit}
+	q := app.AdminOrderQuery{OrganizationID: req.Params.OrganizationId, Side: string(deref(req.Params.Side)), Query: deref(req.Params.Query), Offset: pg.Offset, Limit: pg.Limit}
 	if req.Params.Status != nil {
 		q.Status = string(*req.Params.Status)
 	}
@@ -229,7 +229,7 @@ func (h *Handlers) ListAdminPlacements(ctx context.Context, req apigen.ListAdmin
 	if err != nil {
 		return nil, err
 	}
-	f := domain.AdminPlacementFilter{ChannelID: prm.ChannelId, OrderID: prm.OrderId, RemovalOverdue: deref(prm.RemovalOverdue),
+	f := domain.AdminPlacementFilter{OrganizationID: prm.OrganizationId, Side: string(deref(prm.Side)), ChannelID: prm.ChannelId, OrderID: prm.OrderId, RemovalOverdue: deref(prm.RemovalOverdue),
 		Offset: pg.Offset, Limit: pg.Limit}
 	if prm.Status != nil {
 		s := domain.Status(*prm.Status)
@@ -432,7 +432,8 @@ func (h *Handlers) ListAdminDisputes(ctx context.Context, req apigen.ListAdminDi
 	if req.Params.State != nil {
 		state = domain.DisputeState(*req.Params.State)
 	}
-	rows, total, err := h.svc.AdminDisputeList(ctx, state, deref(req.Params.Overdue), pg.Offset, pg.Limit)
+	filter := domain.AdminDisputeListFilter{State: state, OrganizationID: req.Params.OrganizationId, Side: string(deref(req.Params.Side)), Offset: pg.Offset, Limit: pg.Limit}
+	rows, total, err := h.svc.AdminDisputeList(ctx, filter, deref(req.Params.Overdue))
 	if err != nil {
 		return nil, err
 	}

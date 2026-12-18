@@ -64,6 +64,8 @@ func DefaultSettings() Settings {
 func GroupFor(role Role, event string) string {
 	group := "placements"
 	switch {
+	case role == RoleAdmin && event == "support.message_received":
+		group = "support"
 	case strings.Contains(event, "disput"):
 		group = "disputes"
 	case strings.HasPrefix(event, "channel."):

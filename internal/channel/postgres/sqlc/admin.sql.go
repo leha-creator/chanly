@@ -12,6 +12,37 @@ import (
 	"github.com/google/uuid"
 )
 
+const countChannelsForAdminOrganization = `-- name: CountChannelsForAdminOrganization :one
+SELECT count(*)::int FROM channel c
+WHERE c.status <> 'unclaimed' AND c.organization_id = $1
+  AND ($2::text IS NULL OR
+       (CASE WHEN c.profile_draft THEN 'draft' ELSE c.status END) = $2::text)
+  AND ($3::text IS NULL OR c.rkn_status = $3::text)
+  AND ($4::boolean IS NULL
+       OR coalesce(c.rkn_status = 'confirmed' AND c.rkn_checked_at < $5::timestamptz, false) = $4::boolean)
+`
+
+type CountChannelsForAdminOrganizationParams struct {
+	OrganizationID *uuid.UUID
+	Status         *string
+	RknStatus      *string
+	RecheckDue     *bool
+	RecheckBefore  time.Time
+}
+
+func (q *Queries) CountChannelsForAdminOrganization(ctx context.Context, arg CountChannelsForAdminOrganizationParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countChannelsForAdminOrganization,
+		arg.OrganizationID,
+		arg.Status,
+		arg.RknStatus,
+		arg.RecheckDue,
+		arg.RecheckBefore,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getChannelForAdmin = `-- name: GetChannelForAdmin :one
 SELECT c.id, c.organization_id, c.max_chat_id, c.title, c.max_description, c.icon_url, c.link, c.is_public, c.added_by_max_user_id, c.description, c.category_id, c.status, c.status_reason, c.status_before_disconnect, c.unclaimed_since, c.bot_is_admin, c.bot_permissions, c.bot_permissions_checked_at, c.subscribers_count, c.rkn_number, c.rkn_status, c.rkn_checked_at, c.rkn_checked_by, c.rating, c.moderated_at, c.moderated_by, c.lock_version, c.created_at, c.updated_at, c.ord_platform_ready_at, c.profile_draft, c.draft_before_disconnect, c.manual_link, o.name AS organization_name, o.inn AS organization_inn
 FROM channel c LEFT JOIN organization o ON o.id = c.organization_id
@@ -117,18 +148,20 @@ const listChannelsForAdmin = `-- name: ListChannelsForAdmin :many
 SELECT c.id, c.organization_id, c.max_chat_id, c.title, c.max_description, c.icon_url, c.link, c.is_public, c.added_by_max_user_id, c.description, c.category_id, c.status, c.status_reason, c.status_before_disconnect, c.unclaimed_since, c.bot_is_admin, c.bot_permissions, c.bot_permissions_checked_at, c.subscribers_count, c.rkn_number, c.rkn_status, c.rkn_checked_at, c.rkn_checked_by, c.rating, c.moderated_at, c.moderated_by, c.lock_version, c.created_at, c.updated_at, c.ord_platform_ready_at, c.profile_draft, c.draft_before_disconnect, c.manual_link, o.name AS organization_name, o.inn AS organization_inn
 FROM channel c LEFT JOIN organization o ON o.id = c.organization_id
 WHERE c.status <> 'unclaimed'
-  AND ($1::text IS NULL OR
-       (CASE WHEN c.profile_draft THEN 'draft' ELSE c.status END) = $1::text)
-  AND ($2::text IS NULL OR c.rkn_status = $2::text)
-  AND ($3::boolean IS NULL
-       OR coalesce(c.rkn_status = 'confirmed' AND c.rkn_checked_at < $4::timestamptz, false) = $3::boolean)
-  AND ($5::timestamptz IS NULL
-       OR (c.updated_at, c.id) > ($5::timestamptz, $6::uuid))
+  AND ($1::uuid IS NULL OR c.organization_id = $1::uuid)
+  AND ($2::text IS NULL OR
+       (CASE WHEN c.profile_draft THEN 'draft' ELSE c.status END) = $2::text)
+  AND ($3::text IS NULL OR c.rkn_status = $3::text)
+  AND ($4::boolean IS NULL
+       OR coalesce(c.rkn_status = 'confirmed' AND c.rkn_checked_at < $5::timestamptz, false) = $4::boolean)
+  AND ($6::timestamptz IS NULL
+       OR (c.updated_at, c.id) > ($6::timestamptz, $7::uuid))
 ORDER BY c.updated_at, c.id
-LIMIT $7
+LIMIT $8
 `
 
 type ListChannelsForAdminParams struct {
+	OrganizationID *uuid.UUID
 	Status         *string
 	RknStatus      *string
 	RecheckDue     *bool
@@ -148,6 +181,7 @@ type ListChannelsForAdminRow struct {
 // Название и ИНН владельца читаются из organization (модуль account) только для показа.
 func (q *Queries) ListChannelsForAdmin(ctx context.Context, arg ListChannelsForAdminParams) ([]ListChannelsForAdminRow, error) {
 	rows, err := q.db.Query(ctx, listChannelsForAdmin,
+		arg.OrganizationID,
 		arg.Status,
 		arg.RknStatus,
 		arg.RecheckDue,

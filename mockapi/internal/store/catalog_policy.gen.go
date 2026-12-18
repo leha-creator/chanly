@@ -28,6 +28,7 @@ var (
 
 // catalog — все шаблоны уведомлений (07 §6). Тексты — templates/notification/{код}.tmpl.
 var catalog = []Template{
+	{Code: "support.message_received", Roles: admin},
 	{Code: "channel.submitted", Roles: admin},
 	{Code: "order.post_submitted", Roles: admin},
 	{Code: "balance.deposited", Roles: advertiser},

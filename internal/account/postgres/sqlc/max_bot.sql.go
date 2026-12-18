@@ -200,3 +200,45 @@ func (q *Queries) SetNotificationMAXRecipient(ctx context.Context, arg SetNotifi
 	_, err := q.db.Exec(ctx, setNotificationMAXRecipient, arg.UserID, arg.MaxUserID, arg.ConnectedAt)
 	return err
 }
+
+const uniqueMAXIDForUser = `-- name: UniqueMAXIDForUser :one
+SELECT b.max_user_id FROM user_notification_max_bot b
+WHERE b.user_id = $1
+  AND NOT EXISTS (
+    SELECT 1 FROM user_notification_max_bot other
+    WHERE other.max_user_id = b.max_user_id AND other.user_id <> b.user_id
+  )
+`
+
+func (q *Queries) UniqueMAXIDForUser(ctx context.Context, userID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, uniqueMAXIDForUser, userID)
+	var max_user_id int64
+	err := row.Scan(&max_user_id)
+	return max_user_id, err
+}
+
+const uniqueUserForMAXID = `-- name: UniqueUserForMAXID :many
+SELECT user_id FROM user_notification_max_bot
+WHERE max_user_id = $1
+LIMIT 2
+`
+
+func (q *Queries) UniqueUserForMAXID(ctx context.Context, maxUserID int64) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, uniqueUserForMAXID, maxUserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -90,6 +90,11 @@ func (s *Service) AdminBankTransactions(ctx context.Context, status domain.Match
 }
 
 // BankTransactionInvoice — счёт поступления (ответ сопоставления); нет — пусто.
+func (s *Service) AdminBankTransaction(ctx context.Context, id uuid.UUID) (domain.BankTransaction, error) {
+	row, err := s.BankTransactions.Get(ctx, id)
+	return row, notFound(err, "bank transaction")
+}
+
 func (s *Service) BankTransactionInvoice(ctx context.Context, bt domain.BankTransaction) (map[uuid.UUID]domain.Invoice, error) {
 	if bt.InvoiceID == uuid.Nil {
 		return map[uuid.UUID]domain.Invoice{}, nil

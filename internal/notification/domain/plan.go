@@ -122,6 +122,10 @@ func Link(n Notice) string {
 	switch n.Role {
 	case RoleAdmin:
 		switch n.ObjectType {
+		case "support_conversation":
+			if id, err := uuid.Parse(id); err == nil && id != uuid.Nil {
+				return "/adm/support?conversation=" + id.String()
+			}
 		case "placement":
 			return "/adm/placement/" + id
 		case "channel":

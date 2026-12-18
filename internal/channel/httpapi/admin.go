@@ -25,7 +25,7 @@ func (h *Handlers) ListAdminChannels(ctx context.Context, req apigen.ListAdminCh
 		return nil, err
 	}
 	p := req.Params
-	r := app.AdminListRequest{RknRecheckDue: p.RknRecheckDue}
+	r := app.AdminListRequest{RknRecheckDue: p.RknRecheckDue, OrganizationID: p.OrganizationId}
 	if p.Status != nil {
 		s := domain.Status(*p.Status)
 		r.Status = &s
@@ -54,7 +54,7 @@ func (h *Handlers) ListAdminChannels(ctx context.Context, req apigen.ListAdminCh
 			RknRecheckDue: h.svc.RknRecheckDue(c), UpdatedAt: c.UpdatedAt,
 		})
 	}
-	return apigen.ListAdminChannels200JSONResponse{Items: items, NextCursor: opt(page.NextCursor)}, nil
+	return apigen.ListAdminChannels200JSONResponse{Items: items, NextCursor: opt(page.NextCursor), Total: page.Total}, nil
 }
 
 func (h *Handlers) GetAdminChannel(ctx context.Context, req apigen.GetAdminChannelRequestObject) (apigen.GetAdminChannelResponseObject, error) {

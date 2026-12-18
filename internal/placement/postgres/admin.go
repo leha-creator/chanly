@@ -45,6 +45,7 @@ func nonEmpty(s string) *string {
 
 func (r *Admin) Orders(ctx context.Context, f domain.AdminOrderFilter) ([]domain.AdminOrderRow, int, error) {
 	rows, err := r.s.q(ctx).ListAdminOrders(ctx, sqlc.ListAdminOrdersParams{
+		OrganizationID: f.OrganizationID, Side: f.Side,
 		Status: strPtr(f.Status), Query: nonEmpty(f.Query), ByDeadline: f.ByDeadline, Off: int32(f.Offset), Lim: int32(f.Limit),
 	})
 	if err != nil {
@@ -65,6 +66,7 @@ func (r *Admin) Orders(ctx context.Context, f domain.AdminOrderFilter) ([]domain
 
 func (r *Admin) Placements(ctx context.Context, f domain.AdminPlacementFilter) ([]domain.AdminPlacementRow, int, error) {
 	rows, err := r.s.q(ctx).ListAdminPlacements(ctx, sqlc.ListAdminPlacementsParams{
+		OrganizationID: f.OrganizationID, Side: f.Side,
 		Now: f.Now, Status: strPtr(f.Status), ChannelID: f.ChannelID, OrderID: f.OrderID, CreatedFrom: f.CreatedFrom,
 		CreatedTo: f.CreatedTo, OnlyRemovalOverdue: f.RemovalOverdue, Off: int32(f.Offset), Lim: int32(f.Limit),
 	})
@@ -83,6 +85,7 @@ func (r *Admin) Placements(ctx context.Context, f domain.AdminPlacementFilter) (
 
 func (r *Admin) Disputes(ctx context.Context, f domain.AdminDisputeListFilter) ([]domain.AdminDisputeListRow, int, error) {
 	rows, err := r.s.q(ctx).ListAdminDisputes(ctx, sqlc.ListAdminDisputesParams{
+		OrganizationID: f.OrganizationID, Side: f.Side,
 		State: string(f.State), OverdueAt: f.OverdueAt, Off: int32(f.Offset), Lim: int32(f.Limit),
 	})
 	if err != nil {

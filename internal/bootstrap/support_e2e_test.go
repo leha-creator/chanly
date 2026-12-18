@@ -26,6 +26,8 @@ func TestSupportWebhookToMAXHTTP(t *testing.T) {
 	a := newTestAppWith(t, cfg)
 	ctx := context.Background()
 	operator := a.adminClient("support-operator@example.test", accountdomain.AdminModerator)
+	senior := a.adminClient("support-senior@example.test", accountdomain.AdminSenior)
+	a.newAdvertiser("support-advertiser@example.test")
 	const incoming = "Синтетический вопрос поддержки"
 	const outgoing = "Синтетический ответ оператора"
 	const botToken = "synthetic-support-token"
@@ -78,6 +80,57 @@ func TestSupportWebhookToMAXHTTP(t *testing.T) {
 		t.Fatal("inbox lost or duplicated incoming")
 	}
 	conversation := list.Items[0]
+	for _, viewer := range []*client{operator, senior} {
+		var notices page[apigen.Notification]
+		viewer.do(http.MethodGet, "/notifications?unread=true", nil).json(t, &notices)
+		count := 0
+		for _, notice := range notices.Items {
+			if notice.Template != "support.message_received" {
+				continue
+			}
+			count++
+			if notice.ObjectId == nil || *notice.ObjectId != conversation.Id ||
+				notice.Link == nil || *notice.Link != "/adm/support?conversation="+conversation.Id.String() ||
+				notice.Group == nil || *notice.Group != "admin.support" ||
+				strings.Contains(notice.Text, incoming) || strings.Contains(notice.Text, "Synthetic user") {
+				t.Fatalf("unexpected support notification: %+v", notice)
+			}
+		}
+		if count != 1 {
+			t.Fatalf("want exactly one incoming support notification, got %d", count)
+		}
+	}
+	path := "/admin/support/conversations/" + conversation.Id.String()
+	assertAccountLink := func(want bool) {
+		t.Helper()
+		var detail apigen.SupportConversation
+		operator.do(http.MethodGet, path, nil).json(t, &detail)
+		if (detail.LinkedUserId != nil) != want {
+			t.Fatalf("support link present = %t, want %t", detail.LinkedUserId != nil, want)
+		}
+		if want {
+			var account apigen.AdminUserDetail
+			operator.do(http.MethodGet, "/admin/users/"+detail.LinkedUserId.String(), nil).json(t, &account)
+			if account.SupportConversationId == nil || *account.SupportConversationId != conversation.Id {
+				t.Fatal("account link does not point back to the conversation")
+			}
+		}
+	}
+	link := func(email string) {
+		t.Helper()
+		_, err := a.db.Pool.Exec(ctx, `INSERT INTO user_notification_max_bot(user_id,max_user_id,connected_at)
+			SELECT id,9007199254740999,$1 FROM "user" WHERE email=$2`, a.clk.Now(), email)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	assertAccountLink(false)
+	link("support-operator@example.test")
+	assertAccountLink(true)
+	a.adminClient("support-second@example.test", accountdomain.AdminModerator)
+	link("support-second@example.test")
+	assertAccountLink(false)
+
 	body := map[string]any{"text": outgoing, "attachments": []string{}, "client_key": ids.New(), "reply_to_sequence": conversation.LastSequence}
 	r = operator.do(http.MethodPost, "/admin/support/conversations/"+conversation.Id.String()+"/messages", body)
 	if r.status != 202 {
@@ -90,6 +143,9 @@ func TestSupportWebhookToMAXHTTP(t *testing.T) {
 	}
 	if calls.Load() != 1 {
 		t.Fatal("support provider call count mismatch")
+	}
+	if count := a.count(`SELECT count(*) FROM notification WHERE template='support.message_received'`); count != 2 {
+		t.Fatalf("operator reply created an extra notification: count=%d", count)
 	}
 	r = operator.do(http.MethodGet, "/admin/support/conversations/"+conversation.Id.String()+"/messages", nil)
 	var history apigen.SupportMessageList
@@ -111,6 +167,7 @@ func TestSupportWebhookToMAXHTTP(t *testing.T) {
 	if err := a.db.Pool.QueryRow(ctx, `SELECT concat(
 	 (SELECT string_agg(to_jsonb(o)::text,'') FROM outbound_request o WHERE system='max_support'),
 	 (SELECT string_agg(payload::text,'') FROM job),
+	 (SELECT string_agg(payload::text,'') FROM notification WHERE template='support.message_received'),
 	 (SELECT string_agg(to_jsonb(a)::text,'') FROM audit_log a))`).Scan(&technical); err != nil {
 		t.Fatal(err)
 	}

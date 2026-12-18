@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"strconv"
+
 	adminapp "github.com/leha-creator/chanly/internal/admin/app"
 	admindomain "github.com/leha-creator/chanly/internal/admin/domain"
 	adminhttp "github.com/leha-creator/chanly/internal/admin/httpapi"
@@ -29,8 +31,13 @@ func (m *modules) wireAdmin() {
 	log := m.in.log.With(logx.KeyModule, "admin")
 	refs := adminref.New(m.in.pool)
 	store := adminpg.New(m.in.pool, log)
+	workspace := adminpg.Workspace{Store: store, ScheduledGrace: m.placement.Config.Control.ScheduledGrace, ORDEnabled: m.cfg.ORD.Enabled}
+	if m.cfg.SupportMAX.Enabled {
+		workspace.SupportBot = strconv.FormatInt(m.cfg.SupportMAX.BotUserID, 10)
+	}
 	deps := adminapp.Deps{Store: store, Audits: store, Audit: audit.New(m.in.pool, m.in.clock, log), Tx: m.txRunner,
 		Clock: m.in.clock, Log: m.in.log, TTL: m.cfg.Billing.ApprovalTTL,
+		Workspace: workspace, PayoutAttention: bridge.PayoutAttention(m.payout),
 		Counters: []adminapp.Counter{
 			bridge.SupportCounter{Store: m.support.Repo, Enabled: m.cfg.SupportMAX.Enabled},
 			bridge.ChannelCounter(m.channel), bridge.PlacementCounter(m.placement), bridge.BillingCounter(m.billing),

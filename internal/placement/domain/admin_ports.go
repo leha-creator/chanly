@@ -13,8 +13,10 @@ import (
 
 // AdminOrderFilter — очередь модерации поста (S-17): состояние (nil — все), номер или ИНН.
 type AdminOrderFilter struct {
-	Status *OrderStatus
-	Query  string
+	OrganizationID *uuid.UUID
+	Side           string
+	Status         *OrderStatus
+	Query          string
 	// ByDeadline — сначала по началу периода публикации (moderation).
 	ByDeadline    bool
 	Offset, Limit int
@@ -36,6 +38,8 @@ type AdminOrderRow struct {
 
 // AdminPlacementFilter — размещения администратора (R-5).
 type AdminPlacementFilter struct {
+	OrganizationID *uuid.UUID
+	Side           string
 	Status         *Status
 	ChannelID      *uuid.UUID
 	OrderID        *uuid.UUID
@@ -65,9 +69,11 @@ const (
 
 // AdminDisputeListFilter — споры администратора (R-10).
 type AdminDisputeListFilter struct {
-	State         DisputeState
-	OverdueAt     *time.Time
-	Offset, Limit int
+	OrganizationID *uuid.UUID
+	Side           string
+	State          DisputeState
+	OverdueAt      *time.Time
+	Offset, Limit  int
 }
 
 // AdminDisputeListRow — строка списка споров с размещением и заказом.

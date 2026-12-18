@@ -38,6 +38,25 @@ func (q *Queries) AdminCountOrganizations(ctx context.Context, arg AdminCountOrg
 	return column_1, err
 }
 
+const adminCountUsers = `-- name: AdminCountUsers :one
+SELECT count(*)::int FROM "user" u
+WHERE ($1::text = '' OR u.email = lower($1) OR u.id = $2::uuid)
+  AND ($3::text = '' OR u.status = $3)
+`
+
+type AdminCountUsersParams struct {
+	Query  string
+	UserID *uuid.UUID
+	Status string
+}
+
+func (q *Queries) AdminCountUsers(ctx context.Context, arg AdminCountUsersParams) (int32, error) {
+	row := q.db.QueryRow(ctx, adminCountUsers, arg.Query, arg.UserID, arg.Status)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const adminGetOrganization = `-- name: AdminGetOrganization :one
 SELECT o.id, o.legal_type, o.inn, o.name, o.contact_name, o.phone, o.kpp, o.address, o.tax_regime, o.vat_rate, o.tax_document_storage_key, o.tax_document_sha256, o.signer_position, o.signer_name, o.signer_basis_name, o.signer_basis_number, o.bank_account, o.bank_name, o.bank_corr_account, o.bank_bik, o.is_platform, o.status, o.created_at, o.updated_at,
        (ap.organization_id IS NOT NULL)::boolean AS is_advertiser,
@@ -146,6 +165,120 @@ func (q *Queries) AdminListOrganizations(ctx context.Context, arg AdminListOrgan
 	items := []AdminListOrganizationsRow{}
 	for rows.Next() {
 		var i AdminListOrganizationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Inn,
+			&i.LegalType,
+			&i.Status,
+			&i.CreatedAt,
+			&i.IsAdvertiser,
+			&i.IsBlogger,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminListUsers = `-- name: AdminListUsers :many
+SELECT u.id, u.email, u.admin_role, u.status, u.last_login_at, u.created_at, u.updated_at, u.blocked_at, u.blocked_reason, u.anonymized_at,
+       (SELECT count(*)::int FROM organization_member m JOIN organization o ON o.id = m.organization_id
+        WHERE m.user_id = u.id AND NOT o.is_platform) AS organization_count
+FROM "user" u
+WHERE ($1::text = '' OR u.email = lower($1) OR u.id = $2::uuid)
+  AND ($3::text = '' OR u.status = $3)
+ORDER BY u.created_at DESC, u.id DESC
+LIMIT $5 OFFSET $4
+`
+
+type AdminListUsersParams struct {
+	Query  string
+	UserID *uuid.UUID
+	Status string
+	Off    int32
+	Lim    int32
+}
+
+type AdminListUsersRow struct {
+	User              User
+	OrganizationCount int32
+}
+
+func (q *Queries) AdminListUsers(ctx context.Context, arg AdminListUsersParams) ([]AdminListUsersRow, error) {
+	rows, err := q.db.Query(ctx, adminListUsers,
+		arg.Query,
+		arg.UserID,
+		arg.Status,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminListUsersRow{}
+	for rows.Next() {
+		var i AdminListUsersRow
+		if err := rows.Scan(
+			&i.User.ID,
+			&i.User.Email,
+			&i.User.AdminRole,
+			&i.User.Status,
+			&i.User.LastLoginAt,
+			&i.User.CreatedAt,
+			&i.User.UpdatedAt,
+			&i.User.BlockedAt,
+			&i.User.BlockedReason,
+			&i.User.AnonymizedAt,
+			&i.OrganizationCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const adminUserOrganizations = `-- name: AdminUserOrganizations :many
+SELECT o.id, o.name, o.inn, o.legal_type, o.status, o.created_at,
+       (ap.organization_id IS NOT NULL)::boolean AS is_advertiser,
+       (bp.organization_id IS NOT NULL)::boolean AS is_blogger
+FROM organization_member m
+JOIN organization o ON o.id = m.organization_id
+LEFT JOIN advertiser_profile ap ON ap.organization_id = o.id
+LEFT JOIN blogger_profile bp ON bp.organization_id = o.id
+WHERE m.user_id = $1 AND NOT o.is_platform
+ORDER BY o.created_at DESC, o.id DESC
+`
+
+type AdminUserOrganizationsRow struct {
+	ID           uuid.UUID
+	Name         string
+	Inn          string
+	LegalType    string
+	Status       string
+	CreatedAt    time.Time
+	IsAdvertiser bool
+	IsBlogger    bool
+}
+
+func (q *Queries) AdminUserOrganizations(ctx context.Context, userID uuid.UUID) ([]AdminUserOrganizationsRow, error) {
+	rows, err := q.db.Query(ctx, adminUserOrganizations, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AdminUserOrganizationsRow{}
+	for rows.Next() {
+		var i AdminUserOrganizationsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,

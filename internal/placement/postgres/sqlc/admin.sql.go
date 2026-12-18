@@ -79,16 +79,21 @@ WHERE ($1::text = 'all'
        OR ($1::text = 'open' AND d.resolution IS NULL)
        OR ($1::text = 'resolved' AND d.resolution IS NOT NULL))
   AND ($2::timestamptz IS NULL OR (d.resolution IS NULL AND d.deadline_at <= $2::timestamptz))
+  AND ($3::uuid IS NULL
+    OR ($4::text <> 'blogger' AND o.organization_id = $3)
+    OR ($4 <> 'advertiser' AND p.blogger_organization_id = $3))
 ORDER BY CASE WHEN $1::text = 'open' THEN d.deadline_at END,
     d.created_at DESC, d.id
-LIMIT $4 OFFSET $3
+LIMIT $6 OFFSET $5
 `
 
 type ListAdminDisputesParams struct {
-	State     string
-	OverdueAt *time.Time
-	Off       int32
-	Lim       int32
+	State          string
+	OverdueAt      *time.Time
+	OrganizationID *uuid.UUID
+	Side           string
+	Off            int32
+	Lim            int32
 }
 
 type ListAdminDisputesRow struct {
@@ -107,6 +112,8 @@ func (q *Queries) ListAdminDisputes(ctx context.Context, arg ListAdminDisputesPa
 	rows, err := q.db.Query(ctx, listAdminDisputes,
 		arg.State,
 		arg.OverdueAt,
+		arg.OrganizationID,
+		arg.Side,
 		arg.Off,
 		arg.Lim,
 	)
@@ -164,7 +171,10 @@ WITH q AS (
     JOIN organization org ON org.id = o.organization_id
     JOIN post_version pv ON pv.id = o.current_post_version_id
     WHERE ($4::text IS NULL OR o.status = $4::text)
-      AND ($5::text IS NULL OR o.number::text = $5::text OR org.inn = $5::text)
+      AND ($5::uuid IS NULL
+        OR ($6::text <> 'blogger' AND o.organization_id = $5)
+        OR ($6 <> 'advertiser' AND EXISTS (SELECT 1 FROM placement p WHERE p.order_id = o.id AND p.blogger_organization_id = $5)))
+      AND ($7::text IS NULL OR o.number::text = $7::text OR org.inn = $7::text)
 )
 SELECT q.id, q.number, q.organization_id, q.status, q.total_amount, q.created_at, q.campaign_name, q.publish_from, q.placements_count, q.waiting_since, count(*) OVER ()::int AS total
 FROM q
@@ -173,11 +183,13 @@ LIMIT $3 OFFSET $2
 `
 
 type ListAdminOrdersParams struct {
-	ByDeadline bool
-	Off        int32
-	Lim        int32
-	Status     *string
-	Query      *string
+	ByDeadline     bool
+	Off            int32
+	Lim            int32
+	Status         *string
+	OrganizationID *uuid.UUID
+	Side           string
+	Query          *string
 }
 
 type ListAdminOrdersRow struct {
@@ -203,6 +215,8 @@ func (q *Queries) ListAdminOrders(ctx context.Context, arg ListAdminOrdersParams
 		arg.Off,
 		arg.Lim,
 		arg.Status,
+		arg.OrganizationID,
+		arg.Side,
 		arg.Query,
 	)
 	if err != nil {
@@ -243,19 +257,24 @@ FROM placement p
 JOIN "order" o ON o.id = p.order_id
 LEFT JOIN publication pub ON pub.placement_id = p.id
 WHERE ($2::text IS NULL OR p.status = $2::text)
-  AND ($3::uuid IS NULL OR p.channel_id = $3::uuid)
-  AND ($4::uuid IS NULL OR p.order_id = $4::uuid)
-  AND ($5::timestamptz IS NULL OR p.created_at >= $5::timestamptz)
-  AND ($6::timestamptz IS NULL OR p.created_at < $6::timestamptz)
-  AND (NOT $7::boolean OR (pub.id IS NOT NULL
+  AND ($3::uuid IS NULL
+    OR ($4::text <> 'blogger' AND o.organization_id = $3)
+    OR ($4 <> 'advertiser' AND p.blogger_organization_id = $3))
+  AND ($5::uuid IS NULL OR p.channel_id = $5::uuid)
+  AND ($6::uuid IS NULL OR p.order_id = $6::uuid)
+  AND ($7::timestamptz IS NULL OR p.created_at >= $7::timestamptz)
+  AND ($8::timestamptz IS NULL OR p.created_at < $8::timestamptz)
+  AND (NOT $9::boolean OR (pub.id IS NOT NULL
        AND (pub.removal_overdue OR (pub.removed_at IS NULL AND p.status = 'published' AND p.remove_at < $1::timestamptz))))
 ORDER BY p.created_at DESC, p.id DESC
-LIMIT $9 OFFSET $8
+LIMIT $11 OFFSET $10
 `
 
 type ListAdminPlacementsParams struct {
 	Now                time.Time
 	Status             *string
+	OrganizationID     *uuid.UUID
+	Side               string
 	ChannelID          *uuid.UUID
 	OrderID            *uuid.UUID
 	CreatedFrom        *time.Time
@@ -279,6 +298,8 @@ func (q *Queries) ListAdminPlacements(ctx context.Context, arg ListAdminPlacemen
 	rows, err := q.db.Query(ctx, listAdminPlacements,
 		arg.Now,
 		arg.Status,
+		arg.OrganizationID,
+		arg.Side,
 		arg.ChannelID,
 		arg.OrderID,
 		arg.CreatedFrom,
