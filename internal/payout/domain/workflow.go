@@ -34,6 +34,7 @@ type ExecutorBinding struct {
 	OrganizationID                          uuid.UUID
 	ExecutorID                              int64
 	LookupKind, LookupValue, EmploymentKind string
+	PhoneHash                               string
 	VerifiedAt                              time.Time
 }
 

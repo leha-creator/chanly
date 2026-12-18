@@ -36,7 +36,7 @@ func Register(w *job.Worker, d *inbound.Dispatcher, svc *app.Service, opts Optio
 		if err := decode(r, &p); err != nil {
 			return err
 		}
-		return svc.RunOnboarding(ctx, p.OrganizationID, p.Action)
+		return svc.RunOnboardingJob(ctx, p)
 	}, job.HandlerOptions{})
 	w.Register(app.KindSendPayout, func(ctx context.Context, r job.Running) error {
 		p, err := decodePayout(r)

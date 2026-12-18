@@ -65,7 +65,18 @@ func (s *Service) Status(ctx context.Context, orgID uuid.UUID) (ContractorView, 
 	}
 	s.log.DebugContext(ctx, "rocketwork status read", logx.KeyOp, "Payout.Status", logx.KeyOrganizationID, orgID,
 		"status", c.Status)
-	return viewOf(c), nil
+	view := viewOf(c)
+	action, _, err := s.phoneAction(ctx, c, payee.Phone)
+	if err != nil {
+		return ContractorView{}, err
+	}
+	if action != "" {
+		view.NextAction, view.OnboardingURL = action, ""
+		if view.Status == domain.ContractorActive {
+			view.Status = domain.ContractorPending
+		}
+	}
+	return view, nil
 }
 
 // Invite начинает онбординг (S-11). Рокет Ворк в запросе не вызывается (I-13): строка invited
@@ -161,7 +172,11 @@ func (s *Service) CanAccept(ctx context.Context, orgID uuid.UUID) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	return c.CanAccept(), nil
+	if !c.CanAccept() {
+		return false, nil
+	}
+	action, _, err := s.phoneAction(ctx, c, payee.Phone)
+	return action == "", err
 }
 
 // providerWait переводит «Рокет Ворк выключен» в откладывание задания без траты попытки.

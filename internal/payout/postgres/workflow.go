@@ -30,14 +30,14 @@ func (s *Store) workflowError(ctx context.Context, op string, err error) error {
 }
 
 func bindingOf(r sqlc.RocketworkExecutorBinding) domain.ExecutorBinding {
-	return domain.ExecutorBinding{Scope: domain.ProviderScope{Environment: r.Environment, Account: r.AccountKey}, OrganizationID: r.OrganizationID, ExecutorID: r.ExecutorID, LookupKind: r.LookupKind, LookupValue: r.LookupValue, EmploymentKind: r.EmploymentKind, VerifiedAt: r.VerifiedAt}
+	return domain.ExecutorBinding{Scope: domain.ProviderScope{Environment: r.Environment, Account: r.AccountKey}, OrganizationID: r.OrganizationID, ExecutorID: r.ExecutorID, LookupKind: r.LookupKind, LookupValue: r.LookupValue, EmploymentKind: r.EmploymentKind, VerifiedAt: r.VerifiedAt, PhoneHash: r.PhoneHash}
 }
 
 func (s *Store) BindExecutor(ctx context.Context, b domain.ExecutorBinding) (domain.ExecutorBinding, error) {
 	if err := b.Validate(); err != nil {
 		return domain.ExecutorBinding{}, err
 	}
-	r, err := s.q(ctx).BindRocketworkExecutor(ctx, sqlc.BindRocketworkExecutorParams{Environment: b.Scope.Environment, AccountKey: b.Scope.Account, OrganizationID: b.OrganizationID, ExecutorID: b.ExecutorID, LookupKind: b.LookupKind, LookupValue: b.LookupValue, EmploymentKind: b.EmploymentKind, VerifiedAt: b.VerifiedAt})
+	r, err := s.q(ctx).BindRocketworkExecutor(ctx, sqlc.BindRocketworkExecutorParams{Environment: b.Scope.Environment, AccountKey: b.Scope.Account, OrganizationID: b.OrganizationID, ExecutorID: b.ExecutorID, LookupKind: b.LookupKind, LookupValue: b.LookupValue, EmploymentKind: b.EmploymentKind, VerifiedAt: b.VerifiedAt, PhoneHash: b.PhoneHash})
 	if err != nil {
 		return domain.ExecutorBinding{}, s.workflowError(ctx, "bind_executor", err)
 	}

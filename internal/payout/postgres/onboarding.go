@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/leha-creator/chanly/internal/payout/domain"
@@ -10,6 +11,18 @@ import (
 )
 
 var _ domain.OnboardingStore = (*Store)(nil)
+var _ domain.ReconnectStore = (*Store)(nil)
+
+func (s *Store) ArchiveInvite(ctx context.Context, id uuid.UUID, at time.Time) error {
+	n, err := s.q(ctx).ArchiveRocketworkInvite(ctx, sqlc.ArchiveRocketworkInviteParams{CorrelationID: id, SupersededAt: &at})
+	if err != nil {
+		return s.workflowError(ctx, "archive_invite", err)
+	}
+	if n != 1 {
+		return domain.ErrInvalidPayoutState
+	}
+	return nil
+}
 
 func onboardingOf(r sqlc.RocketworkOnboarding) (domain.Onboarding, error) {
 	o := domain.Onboarding{Scope: domain.ProviderScope{Environment: r.Environment, Account: r.AccountKey}, OrganizationID: r.OrganizationID, Action: r.Action, State: domain.OperationState(r.State), PayloadHash: r.PayloadHash, CorrelationID: r.CorrelationID, Result: r.Result, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}

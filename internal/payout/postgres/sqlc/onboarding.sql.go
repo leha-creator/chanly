@@ -12,8 +12,27 @@ import (
 	"github.com/google/uuid"
 )
 
+const archiveRocketworkInvite = `-- name: ArchiveRocketworkInvite :execrows
+UPDATE rocketwork_onboarding SET superseded_at=$2
+WHERE correlation_id=$1 AND action='invite' AND superseded_at IS NULL
+AND state IN ('prepared','confirmed','rejected')
+`
+
+type ArchiveRocketworkInviteParams struct {
+	CorrelationID uuid.UUID
+	SupersededAt  *time.Time
+}
+
+func (q *Queries) ArchiveRocketworkInvite(ctx context.Context, arg ArchiveRocketworkInviteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, archiveRocketworkInvite, arg.CorrelationID, arg.SupersededAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getRocketworkOnboarding = `-- name: GetRocketworkOnboarding :one
-SELECT environment, account_key, organization_id, action, state, payload, payload_hash, correlation_id, result, created_at, updated_at FROM rocketwork_onboarding WHERE environment=$1 AND account_key=$2 AND organization_id=$3 AND action=$4
+SELECT environment, account_key, organization_id, action, state, payload, payload_hash, correlation_id, result, created_at, updated_at, superseded_at FROM rocketwork_onboarding WHERE environment=$1 AND account_key=$2 AND organization_id=$3 AND action=$4 AND superseded_at IS NULL
 `
 
 type GetRocketworkOnboardingParams struct {
@@ -43,6 +62,7 @@ func (q *Queries) GetRocketworkOnboarding(ctx context.Context, arg GetRocketwork
 		&i.Result,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SupersededAt,
 	)
 	return i, err
 }
@@ -51,9 +71,9 @@ const prepareRocketworkOnboarding = `-- name: PrepareRocketworkOnboarding :one
 INSERT INTO rocketwork_onboarding
 (environment,account_key,organization_id,action,state,payload,payload_hash,correlation_id,created_at,updated_at)
 VALUES ($1,$2,$3,$4,'prepared',$5,$6,$7,$8,$8)
-ON CONFLICT (environment,account_key,organization_id,action) DO UPDATE SET updated_at=rocketwork_onboarding.updated_at
+ON CONFLICT (environment,account_key,organization_id,action) WHERE superseded_at IS NULL DO UPDATE SET updated_at=rocketwork_onboarding.updated_at
 WHERE rocketwork_onboarding.payload_hash=EXCLUDED.payload_hash
-RETURNING environment, account_key, organization_id, action, state, payload, payload_hash, correlation_id, result, created_at, updated_at
+RETURNING environment, account_key, organization_id, action, state, payload, payload_hash, correlation_id, result, created_at, updated_at, superseded_at
 `
 
 type PrepareRocketworkOnboardingParams struct {
@@ -91,6 +111,7 @@ func (q *Queries) PrepareRocketworkOnboarding(ctx context.Context, arg PrepareRo
 		&i.Result,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SupersededAt,
 	)
 	return i, err
 }
@@ -99,6 +120,7 @@ const transitionRocketworkOnboarding = `-- name: TransitionRocketworkOnboarding 
 UPDATE rocketwork_onboarding SET state=$1,result=$2,updated_at=$3
 WHERE environment=$4 AND account_key=$5 AND organization_id=$6
 AND action=$7 AND state=$8 AND correlation_id=$9
+AND superseded_at IS NULL
 `
 
 type TransitionRocketworkOnboardingParams struct {

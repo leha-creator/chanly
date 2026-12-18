@@ -17,6 +17,7 @@ const KindOnboardExecutor = "onboard_rocketwork_executor"
 type OnboardingPayload struct {
 	OrganizationID uuid.UUID `json:"organization_id"`
 	Action         string    `json:"action"`
+	CorrelationID  uuid.UUID `json:"correlation_id,omitempty"`
 }
 
 // RequestOnboarding queues an explicitly selected action. Repeated requests
@@ -55,15 +56,20 @@ func (s *Service) RequestOnboarding(ctx context.Context, org uuid.UUID, action s
 		if _, _, err := s.Store.InsertContractor(ctx, domain.NewContractor(ids.New(), org, s.Clock.Now())); err != nil {
 			return err
 		}
-		_, err := store.PrepareOnboarding(ctx, domain.Onboarding{Scope: *s.Config.ProviderScope, OrganizationID: org, Action: action, Input: input, CorrelationID: ids.New(), CreatedAt: s.Clock.Now()})
+		o, err := store.PrepareOnboarding(ctx, domain.Onboarding{Scope: *s.Config.ProviderScope, OrganizationID: org, Action: action, Input: input, CorrelationID: ids.New(), CreatedAt: s.Clock.Now()})
 		if err != nil {
 			return err
 		}
-		return s.Jobs.Enqueue(ctx, job.Job{Kind: KindOnboardExecutor, DedupeKey: KindOnboardExecutor + ":" + org.String() + ":" + action, Payload: OnboardingPayload{org, action}, MaxAttempts: EnsureAttempts})
+		return s.Jobs.Enqueue(ctx, job.Job{Kind: KindOnboardExecutor, DedupeKey: KindOnboardExecutor + ":" + org.String() + ":" + action, Payload: OnboardingPayload{OrganizationID: org, Action: action, CorrelationID: o.CorrelationID}, MaxAttempts: EnsureAttempts})
 	})
 }
 
 func (s *Service) RunOnboarding(ctx context.Context, org uuid.UUID, action string) error {
+	return s.RunOnboardingJob(ctx, OnboardingPayload{OrganizationID: org, Action: action})
+}
+
+func (s *Service) RunOnboardingJob(ctx context.Context, payload OnboardingPayload) error {
+	org, action := payload.OrganizationID, payload.Action
 	if !s.Config.ProviderEnabled || s.Config.ProviderScope == nil {
 		return domain.ErrProviderDisabled
 	}
@@ -79,9 +85,15 @@ func (s *Service) RunOnboarding(ctx context.Context, org uuid.UUID, action strin
 	if err != nil {
 		return err
 	}
+	if payload.CorrelationID != o.CorrelationID && (payload.CorrelationID != uuid.Nil || o.Input.Reconnect) {
+		return nil
+	}
 	c, err := s.Store.ContractorByOrg(ctx, org, false)
 	if err != nil {
 		return err
+	}
+	if o.Input.Reconnect && c.Status == domain.ContractorBlocked {
+		return nil
 	}
 	if o.State == domain.OperationConfirmed {
 		return s.schedulePoll(ctx, c)
@@ -92,7 +104,13 @@ func (s *Service) RunOnboarding(ctx context.Context, org uuid.UUID, action strin
 	if o.State == domain.OperationInFlight || o.State == domain.OperationUncertain {
 		// A successful lookup establishes registration/invitation completion,
 		// but cannot prove profile edits or a new permissions request succeeded.
-		pc, readErr := s.resolveContractor(ctx, c)
+		var pc domain.ProviderContractor
+		var readErr error
+		if o.Input.Reconnect {
+			pc, readErr = s.resolveIdentity(ctx, c, o.Input.Phone)
+		} else {
+			pc, readErr = s.resolveContractor(ctx, c)
+		}
 		if readErr == nil && (action == "invite" || action == "register" || (action == "rebind" && pc.Status == domain.ContractorActive)) {
 			o.Result = "verified_by_lookup"
 			o.UpdatedAt = s.Clock.Now()
@@ -111,11 +129,47 @@ func (s *Service) RunOnboarding(ctx context.Context, org uuid.UUID, action strin
 		return err
 	}
 	if payee.INN != o.Input.INN || payee.Phone != o.Input.Phone {
+		if action == "invite" {
+			o.Result, o.UpdatedAt = "phone_changed", s.Clock.Now()
+			_, err = store.TransitionOnboarding(ctx, o, domain.OperationRejected)
+			return err
+		}
 		return domain.ErrInvalidPayout
+	}
+	if o.Input.Reconnect {
+		pc, lookupErr := s.resolveIdentity(ctx, c, o.Input.Phone)
+		switch {
+		case lookupErr == nil:
+			return s.confirmExisting(ctx, store, o, c, pc)
+		case errors.Is(lookupErr, domain.ErrProviderNotFound):
+			// Only a definitive 404 permits a new invitation.
+		case errors.Is(lookupErr, domain.ErrWebhookFormat), errors.Is(lookupErr, domain.ErrInvalidPayout), errors.Is(lookupErr, domain.ErrConcurrentUpdate):
+			o.Result, o.UpdatedAt = "identity_conflict", s.Clock.Now()
+			_, err = store.TransitionOnboarding(ctx, o, domain.OperationRejected)
+			return err
+		default:
+			return lookupErr
+		}
 	}
 	o.UpdatedAt = s.Clock.Now()
 	claimed := false
 	err = s.Tx.InTx(ctx, func(ctx context.Context) error {
+		if action == "invite" {
+			current, err := s.Organizations.ForPayout(ctx, org)
+			if err != nil {
+				return err
+			}
+			if current.Phone != o.Input.Phone || current.INN != o.Input.INN {
+				return domain.ErrInvalidPayout
+			}
+			locked, err := s.Store.ContractorByOrg(ctx, org, true)
+			if err != nil {
+				return err
+			}
+			if locked.Status == domain.ContractorBlocked {
+				return domain.ErrInvalidPayoutState
+			}
+		}
 		var err error
 		claimed, err = store.TransitionOnboarding(ctx, o, domain.OperationInFlight)
 		return err
@@ -150,6 +204,17 @@ func (s *Service) RunOnboarding(ctx context.Context, org uuid.UUID, action strin
 			return job.Permanent(callErr)
 		}
 		return job.Postpone(fmt.Errorf("onboarding outcome uncertain"), time.Hour)
+	}
+	if o.Input.Reconnect {
+		if result == "executor_exists" {
+			pc, err := s.resolveIdentity(ctx, c, o.Input.Phone)
+			if err == nil {
+				_, err = s.applyContractor(ctx, c.ID, pc)
+				return err
+			}
+			s.contractorError(ctx, c.ID, "executor lookup failed")
+		}
+		return s.schedule(ctx, job.Job{Kind: KindPollContractor, DedupeKey: PollContractorKey(c.ID), Payload: ContractorPayload{ContractorID: c.ID}, RunAt: s.Clock.Now(), MaxAttempts: PollAttempts})
 	}
 	return s.schedulePoll(ctx, c)
 }

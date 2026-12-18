@@ -14,14 +14,14 @@ import (
 
 const bindRocketworkExecutor = `-- name: BindRocketworkExecutor :one
 INSERT INTO rocketwork_executor_binding
-(environment, account_key, organization_id, executor_id, lookup_kind, lookup_value, employment_kind, verified_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-ON CONFLICT (environment,account_key,organization_id) DO UPDATE SET verified_at=EXCLUDED.verified_at
+(environment, account_key, organization_id, executor_id, lookup_kind, lookup_value, employment_kind, verified_at, phone_hash)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+ON CONFLICT (environment,account_key,organization_id) DO UPDATE SET verified_at=EXCLUDED.verified_at, phone_hash=EXCLUDED.phone_hash
 WHERE rocketwork_executor_binding.executor_id=EXCLUDED.executor_id
 AND rocketwork_executor_binding.lookup_kind=EXCLUDED.lookup_kind
 AND rocketwork_executor_binding.lookup_value=EXCLUDED.lookup_value
 AND rocketwork_executor_binding.employment_kind=EXCLUDED.employment_kind
-RETURNING environment, account_key, organization_id, executor_id, lookup_kind, lookup_value, employment_kind, verified_at
+RETURNING environment, account_key, organization_id, executor_id, lookup_kind, lookup_value, employment_kind, verified_at, phone_hash
 `
 
 type BindRocketworkExecutorParams struct {
@@ -33,6 +33,7 @@ type BindRocketworkExecutorParams struct {
 	LookupValue    string
 	EmploymentKind string
 	VerifiedAt     time.Time
+	PhoneHash      string
 }
 
 func (q *Queries) BindRocketworkExecutor(ctx context.Context, arg BindRocketworkExecutorParams) (RocketworkExecutorBinding, error) {
@@ -45,6 +46,7 @@ func (q *Queries) BindRocketworkExecutor(ctx context.Context, arg BindRocketwork
 		arg.LookupValue,
 		arg.EmploymentKind,
 		arg.VerifiedAt,
+		arg.PhoneHash,
 	)
 	var i RocketworkExecutorBinding
 	err := row.Scan(
@@ -56,12 +58,13 @@ func (q *Queries) BindRocketworkExecutor(ctx context.Context, arg BindRocketwork
 		&i.LookupValue,
 		&i.EmploymentKind,
 		&i.VerifiedAt,
+		&i.PhoneHash,
 	)
 	return i, err
 }
 
 const getRocketworkBinding = `-- name: GetRocketworkBinding :one
-SELECT environment, account_key, organization_id, executor_id, lookup_kind, lookup_value, employment_kind, verified_at FROM rocketwork_executor_binding WHERE environment=$1 AND account_key=$2 AND organization_id=$3
+SELECT environment, account_key, organization_id, executor_id, lookup_kind, lookup_value, employment_kind, verified_at, phone_hash FROM rocketwork_executor_binding WHERE environment=$1 AND account_key=$2 AND organization_id=$3
 `
 
 type GetRocketworkBindingParams struct {
@@ -82,6 +85,7 @@ func (q *Queries) GetRocketworkBinding(ctx context.Context, arg GetRocketworkBin
 		&i.LookupValue,
 		&i.EmploymentKind,
 		&i.VerifiedAt,
+		&i.PhoneHash,
 	)
 	return i, err
 }

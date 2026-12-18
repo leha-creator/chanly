@@ -205,7 +205,12 @@ func (h *Handlers) RequestRocketworkAction(ctx context.Context, req apigen.Reque
 	if req.Body == nil {
 		return nil, apperr.Validation("body", "required")
 	}
-	v, err := h.svc.OnboardingFromCabinet(ctx, org, user, string(req.Body.Action), domain.RegistrationNames{FirstName: deref(req.Body.FirstName), LastName: deref(req.Body.LastName), SecondName: deref(req.Body.SecondName)})
+	var v app.ContractorView
+	if req.Body.Action == "reconnect" {
+		v, err = h.svc.ReconnectFromCabinet(ctx, org, user, deref(req.Body.Phone))
+	} else {
+		v, err = h.svc.OnboardingFromCabinet(ctx, org, user, string(req.Body.Action), domain.RegistrationNames{FirstName: deref(req.Body.FirstName), LastName: deref(req.Body.LastName), SecondName: deref(req.Body.SecondName)})
+	}
 	if err != nil {
 		return nil, toAPIError(err)
 	}

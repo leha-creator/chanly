@@ -1,8 +1,8 @@
 -- name: BindRocketworkExecutor :one
 INSERT INTO rocketwork_executor_binding
-(environment, account_key, organization_id, executor_id, lookup_kind, lookup_value, employment_kind, verified_at)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-ON CONFLICT (environment,account_key,organization_id) DO UPDATE SET verified_at=EXCLUDED.verified_at
+(environment, account_key, organization_id, executor_id, lookup_kind, lookup_value, employment_kind, verified_at, phone_hash)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+ON CONFLICT (environment,account_key,organization_id) DO UPDATE SET verified_at=EXCLUDED.verified_at, phone_hash=EXCLUDED.phone_hash
 WHERE rocketwork_executor_binding.executor_id=EXCLUDED.executor_id
 AND rocketwork_executor_binding.lookup_kind=EXCLUDED.lookup_kind
 AND rocketwork_executor_binding.lookup_value=EXCLUDED.lookup_value

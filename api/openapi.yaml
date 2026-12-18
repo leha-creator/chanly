@@ -2363,7 +2363,8 @@ paths:
               type: object
               required: [action]
               properties:
-                action: { type: string, enum: [invite, register, update, rebind] }
+                action: { type: string, enum: [invite, register, update, rebind, reconnect] }
+                phone: { type: string, maxLength: 16, description: 'Для reconnect обязателен текущий телефон из профиля. При несовпадении запрос отклоняется.' }
                 first_name: { type: string, maxLength: 100 }
                 last_name: { type: string, maxLength: 100 }
                 second_name: { type: string, maxLength: 100 }
@@ -6808,7 +6809,7 @@ components:
       type: object
       required: [status, required]
       properties:
-        next_action: { type: string, description: 'invite, complete_registration, grant_fns_permissions, add_requisites, contact_support или none' }
+        next_action: { type: string, description: 'invite, reconnect, reconnecting, accept_invitation, complete_registration, grant_fns_permissions, add_requisites, contact_support или none' }
         status: { $ref: '#/components/schemas/RocketworkContractorStatus' }
         required: { type: boolean, description: Нужен ли Рокет Ворк (не нужен юрлицу) }
         onboarding_url: { type: string, format: uri }

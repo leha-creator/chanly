@@ -1087,6 +1087,7 @@ type RocketworkExecutorBinding struct {
 	LookupValue    string
 	EmploymentKind string
 	VerifiedAt     time.Time
+	PhoneHash      string
 }
 
 type RocketworkOnboarding struct {
@@ -1101,6 +1102,7 @@ type RocketworkOnboarding struct {
 	Result         string
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	SupersededAt   *time.Time
 }
 
 type RocketworkOperation struct {

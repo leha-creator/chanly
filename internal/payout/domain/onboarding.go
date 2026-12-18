@@ -24,6 +24,7 @@ type OnboardingInput struct {
 	Names                  RegistrationNames `json:"names"`
 	ExecutorID             int64             `json:"executor_id"`
 	WithFrameworkAgreement bool              `json:"with_framework_agreement"`
+	Reconnect              bool              `json:"reconnect,omitempty"`
 }
 
 func (i OnboardingInput) Snapshot(action string) ([]byte, string, error) {
@@ -69,6 +70,11 @@ type OnboardingStore interface {
 	PrepareOnboarding(context.Context, Onboarding) (Onboarding, error)
 	Onboarding(context.Context, ProviderScope, uuid.UUID, string) (Onboarding, error)
 	TransitionOnboarding(context.Context, Onboarding, OperationState) (bool, error)
+}
+type ReconnectStore interface {
+	OnboardingStore
+	ArchiveInvite(context.Context, uuid.UUID, time.Time) error
+	ExecutorBinding(context.Context, ProviderScope, uuid.UUID) (ExecutorBinding, error)
 }
 type OnboardingProvider interface {
 	ExecuteOnboarding(context.Context, string, OnboardingInput) (string, error)

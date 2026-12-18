@@ -194,6 +194,12 @@ func (s *Service) beforeWorkflowWrite(ctx context.Context, p domain.Payout, term
 	}
 	pc, err := s.resolveContractor(ctx, c)
 	if err != nil {
+		if errors.Is(err, domain.ErrProviderNotFound) || errors.Is(err, domain.ErrWebhookFormat) || errors.Is(err, domain.ErrInvalidPayout) {
+			view, statusErr := s.Status(ctx, c.OrganizationID)
+			if statusErr == nil && (view.NextAction == "reconnect" || view.NextAction == "reconnecting" || view.NextAction == "accept_invitation" || view.NextAction == "contact_support") {
+				return s.workflowWait("executor identity awaiting verification")
+			}
+		}
 		return err
 	}
 	if _, err = s.applyContractor(ctx, c.ID, pc); err != nil {

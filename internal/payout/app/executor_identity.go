@@ -11,6 +11,12 @@ import (
 // resolveContractor performs only a read. A missing executor never sends an
 // invitation or updates provider data; onboarding owns those separate actions.
 func (s *Service) resolveContractor(ctx context.Context, c domain.Contractor) (domain.ProviderContractor, error) {
+	return s.resolveIdentity(ctx, c, "")
+}
+
+// A phone lookup must prove the same identity as a regular INN lookup.
+// The durable binding always remains keyed by INN.
+func (s *Service) resolveIdentity(ctx context.Context, c domain.Contractor, phone string) (domain.ProviderContractor, error) {
 	store, ok := s.Store.(domain.WorkflowStore)
 	if !ok || s.Config.ProviderScope == nil {
 		return domain.ProviderContractor{}, domain.ErrProviderDisabled
@@ -37,12 +43,28 @@ func (s *Service) resolveContractor(ctx context.Context, c domain.Contractor) (d
 	} else if !errors.Is(err, domain.ErrNotFound) {
 		return domain.ProviderContractor{}, err
 	}
+	if phone != "" {
+		if phone != payee.Phone {
+			return domain.ProviderContractor{}, domain.ErrInvalidPayout
+		}
+		r.LookupKind, r.LookupValue = "phone", phone
+	}
 	resolved, err := reader.ResolveExecutor(ctx, r)
 	if err != nil {
 		return domain.ProviderContractor{}, err
 	}
+	if (c.Registered() && c.ExternalID != strconv.FormatInt(resolved.ExecutorID, 10)) || resolved.Reason == "employment_mismatch" {
+		return domain.ProviderContractor{}, domain.ErrInvalidPayout
+	}
 	err = s.Tx.InTx(ctx, func(ctx context.Context) error {
-		_, err := store.BindExecutor(ctx, domain.ExecutorBinding{Scope: *s.Config.ProviderScope, OrganizationID: c.OrganizationID, ExecutorID: resolved.ExecutorID, LookupKind: r.LookupKind, LookupValue: r.LookupValue, EmploymentKind: kind, VerifiedAt: s.Clock.Now()})
+		current, err := s.Organizations.ForPayout(ctx, c.OrganizationID)
+		if err != nil {
+			return err
+		}
+		if current.Phone != payee.Phone || current.INN != payee.INN || current.LegalType != payee.LegalType {
+			return domain.ErrInvalidPayout
+		}
+		_, err = store.BindExecutor(ctx, domain.ExecutorBinding{Scope: *s.Config.ProviderScope, OrganizationID: c.OrganizationID, ExecutorID: resolved.ExecutorID, LookupKind: "inn", LookupValue: payee.INN, EmploymentKind: kind, VerifiedAt: s.Clock.Now(), PhoneHash: phoneHash(c.OrganizationID, payee.Phone)})
 		return err
 	})
 	if err != nil {
