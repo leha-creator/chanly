@@ -26,6 +26,10 @@ func TestCatalogDeliveryLinks(t *testing.T) {
 				switch role {
 				case domain.RoleAdmin:
 					want = "/adm/" + objectType + "/" + id.String()
+					if tpl.Code == "support.message_received" {
+						objectType = "support_conversation"
+						want = "/adm/support?conversation=" + id.String()
+					}
 				case domain.RoleAdvertiser:
 					want = "/adv/order/" + id.String()
 					if objectType == "balance" || objectType == "closing_acts" {
