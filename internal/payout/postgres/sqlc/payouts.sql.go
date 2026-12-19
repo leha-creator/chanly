@@ -124,7 +124,8 @@ func (q *Queries) AdminPayoutTotals(ctx context.Context) ([]AdminPayoutTotalsRow
 
 const adminRegistry = `-- name: AdminRegistry :one
 WITH candidates AS (
- SELECT p.id, p.created_at, p.amount, p.status, p.method, p.sent_at, p.completed_at,
+ SELECT stopped.payout_key IS NOT NULL AS preparation_failed,
+        p.id, p.created_at, p.amount, p.status, p.method, p.sent_at, p.completed_at,
         p.external_id, p.reconciliation_required, w.task_id, w.phase, w.observed_status,
         COALESCE(r.manual, false) OR COALESCE((w.terms->>'create_only_until')::bigint,0) <> 0 AS manual,
         COALESCE((w.terms->>'create_only_until')::bigint,0) AS create_until,
@@ -145,6 +146,16 @@ WITH candidates AS (
  JOIN "order" ord ON ord.id=pl.order_id
  JOIN channel ch ON ch.id=pl.channel_id
  LEFT JOIN rocketwork_workflow w ON w.payout_id=p.id
+ LEFT JOIN (
+   SELECT DISTINCT split_part(j.dedupe_key, ':', 2) AS payout_key
+   FROM job j
+   WHERE j.kind IN ('send_payout','poll_payout') AND j.status='failed'
+     AND NOT EXISTS (
+       SELECT 1 FROM job live WHERE live.status IN ('pending','running')
+       AND live.dedupe_key IN ('send_payout:'||split_part(j.dedupe_key, ':', 2),
+                               'poll_payout:'||split_part(j.dedupe_key, ':', 2))
+     )
+ ) stopped ON stopped.payout_key=p.id::text
  LEFT JOIN payout_review_mode r ON r.payout_id=p.id
  LEFT JOIN rocketwork_operation orig ON orig.payout_id=p.id AND orig.action='sign_act'
  WHERE NOT EXISTS (SELECT 1 FROM payout newer WHERE newer.placement_id=p.placement_id AND newer.attempt>p.attempt)
@@ -156,7 +167,7 @@ WITH candidates AS (
         OR ord.number::text = $10 OR EXISTS (SELECT 1 FROM payout history
            LEFT JOIN rocketwork_workflow hw ON hw.payout_id=history.id
            WHERE history.placement_id=p.placement_id AND (history.id::text=lower($10) OR hw.task_id::text = $10)))
-), stages AS (
+), stages AS MATERIALIZED (
  SELECT c.id,c.created_at,c.amount,c.task_id,
    CASE WHEN c.status='failed' THEN 'failed'
         WHEN c.status='succeeded' AND c.phase='documents' THEN 'receipt'
@@ -172,13 +183,7 @@ WITH candidates AS (
         WHEN c.task_id IS NULL AND c.create_until>0 AND c.create_until<=extract(epoch FROM COALESCE($11::timestamptz, now())) THEN 'reconcile'
         WHEN c.deposit_wait THEN 'deposit'
         WHEN c.task_id IS NULL AND c.create_until>0 THEN 'running'
-        WHEN c.phase IS NULL AND EXISTS (
-          SELECT 1 FROM job j WHERE j.dedupe_key IN ('send_payout:'||c.id::text,'poll_payout:'||c.id::text)
-          AND j.kind IN ('send_payout','poll_payout') AND j.status='failed'
-        ) AND NOT EXISTS (
-          SELECT 1 FROM job j WHERE j.dedupe_key IN ('send_payout:'||c.id::text,'poll_payout:'||c.id::text)
-          AND j.kind IN ('send_payout','poll_payout') AND j.status IN ('pending','running')
-        ) THEN 'preparation_failed'
+        WHEN c.phase IS NULL AND c.preparation_failed THEN 'preparation_failed'
         WHEN c.phase IS NULL THEN 'preparing'
         WHEN c.observed_status='draft' THEN 'agreement'
         WHEN c.observed_status='inwork' AND c.needs_act THEN 'executor_act'
