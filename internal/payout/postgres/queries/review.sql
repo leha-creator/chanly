@@ -27,3 +27,11 @@ UPDATE payout_review_mode SET manual=true WHERE payout_id=$1 AND NOT manual;
 SELECT coalesce((SELECT last_error FROM job
 WHERE dedupe_key=$1 AND status IN ('pending','running') AND kind='send_payout'
 AND last_error LIKE 'rocketwork deposit is insufficient: deposit %' LIMIT 1),'')::text;
+
+-- name: PayoutPreparationFailure :one
+SELECT coalesce((SELECT CASE WHEN j.last_error LIKE '%: act row' THEN 'act_row' ELSE 'failed' END
+FROM job j WHERE j.dedupe_key IN ('send_payout:' || (sqlc.arg(payout_id)::uuid)::text,'poll_payout:' || (sqlc.arg(payout_id)::uuid)::text)
+AND j.kind IN ('send_payout','poll_payout') AND j.status='failed'
+AND NOT EXISTS (SELECT 1 FROM job live WHERE live.dedupe_key IN ('send_payout:' || (sqlc.arg(payout_id)::uuid)::text,'poll_payout:' || (sqlc.arg(payout_id)::uuid)::text)
+  AND live.kind IN ('send_payout','poll_payout') AND live.status IN ('pending','running'))
+ORDER BY j.updated_at DESC LIMIT 1),'')::text;

@@ -146,6 +146,22 @@ func (q *Queries) PayoutDepositWait(ctx context.Context, dedupeKey *string) (str
 	return column_1, err
 }
 
+const payoutPreparationFailure = `-- name: PayoutPreparationFailure :one
+SELECT coalesce((SELECT CASE WHEN j.last_error LIKE '%: act row' THEN 'act_row' ELSE 'failed' END
+FROM job j WHERE j.dedupe_key IN ('send_payout:' || ($1::uuid)::text,'poll_payout:' || ($1::uuid)::text)
+AND j.kind IN ('send_payout','poll_payout') AND j.status='failed'
+AND NOT EXISTS (SELECT 1 FROM job live WHERE live.dedupe_key IN ('send_payout:' || ($1::uuid)::text,'poll_payout:' || ($1::uuid)::text)
+  AND live.kind IN ('send_payout','poll_payout') AND live.status IN ('pending','running'))
+ORDER BY j.updated_at DESC LIMIT 1),'')::text
+`
+
+func (q *Queries) PayoutPreparationFailure(ctx context.Context, payoutID uuid.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, payoutPreparationFailure, payoutID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const setReviewDefault = `-- name: SetReviewDefault :execrows
 UPDATE payout_review_default SET manual=$1,revision=revision+1 WHERE singleton AND revision=$2 AND manual<>$1
 `

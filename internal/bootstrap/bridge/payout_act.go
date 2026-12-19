@@ -31,6 +31,6 @@ func (s PayoutActSource) ForAct(ctx context.Context, p domain.Payout) (domain.Ac
 		return domain.ActData{}, fmt.Errorf("%w: act publication incomplete", domain.ErrInvalidPayout)
 	}
 	return domain.ActData{OrganizationID: org.ID, LegalType: domain.LegalType(org.LegalType), TaxRegime: org.TaxRegime,
-		OfferAcceptedAt: accepted, OrderNumber: pl.OrderNumber, PublicationURL: pl.PublicationURL,
+		OfferAcceptedAt: accepted, OrderNumber: pl.OrderNumber, PublicationURL: pl.PublicationURL, PrivateChannelTitle: pl.PrivateChannelTitle,
 		TopHours: pl.TopHours, DurationHours: pl.DurationHours, PublishedAt: *pl.PublishedAt, RemovedAt: *pl.RemovedAt}, nil
 }

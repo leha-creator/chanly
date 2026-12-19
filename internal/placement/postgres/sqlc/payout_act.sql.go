@@ -14,8 +14,9 @@ import (
 
 const getPlacementForPayoutAct = `-- name: GetPlacementForPayoutAct :one
 SELECT p.blogger_organization_id, p.top_hours, p.duration_hours, o.number AS order_number,
-       pub.url, pub.published_at, pub.removed_at, p.remove_at
+       c.is_public, c.title, pub.url, pub.published_at, pub.removed_at, p.remove_at
 FROM placement p JOIN "order" o ON o.id = p.order_id
+JOIN channel c ON c.id=p.channel_id
 JOIN publication pub ON pub.placement_id = p.id
 WHERE p.id = $1 AND p.status = 'accepted'
 `
@@ -25,6 +26,8 @@ type GetPlacementForPayoutActRow struct {
 	TopHours              int32
 	DurationHours         int32
 	OrderNumber           int64
+	IsPublic              bool
+	Title                 *string
 	Url                   *string
 	PublishedAt           time.Time
 	RemovedAt             *time.Time
@@ -39,6 +42,8 @@ func (q *Queries) GetPlacementForPayoutAct(ctx context.Context, id uuid.UUID) (G
 		&i.TopHours,
 		&i.DurationHours,
 		&i.OrderNumber,
+		&i.IsPublic,
+		&i.Title,
 		&i.Url,
 		&i.PublishedAt,
 		&i.RemovedAt,

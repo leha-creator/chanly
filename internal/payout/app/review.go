@@ -87,7 +87,18 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 	w, err := store.Workflow(ctx, id, false)
 	if errors.Is(err, domain.ErrNotFound) {
 		if !p.Status.Final() {
-			r.Note = "Ожидается подготовка условий сделки."
+			failure, e := store.PreparationFailure(ctx, id)
+			if e != nil {
+				return r, e
+			}
+			switch failure {
+			case "act_row":
+				r.Note = "Не удалось сформировать акт. Проверьте ссылку на публикацию и данные канала. Автоматические попытки остановлены."
+			case "failed":
+				r.Note = "Ошибка подготовки условий сделки. Автоматические попытки остановлены. Проверьте задание отправки выплаты."
+			default:
+				r.Note = "Ожидается подготовка условий сделки."
+			}
 			r.CanEnableManual = !r.Manual && s.canSwitch(p, w)
 			if err = r.depositWait(ctx, store); err != nil {
 				return r, err

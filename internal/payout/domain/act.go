@@ -3,11 +3,11 @@ package domain
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/leha-creator/chanly/internal/platform/actref"
 )
 
 // ActTemplates names the three templates configured in the customer's RW account.
@@ -41,14 +41,14 @@ type ActVariables struct {
 
 // ActData is read from the owning modules; examples or current env dates are never substituted.
 type ActData struct {
-	OrganizationID          uuid.UUID
-	LegalType               LegalType
-	TaxRegime               string
-	OfferAcceptedAt         time.Time
-	OrderNumber             int64
-	PublicationURL          string
-	TopHours, DurationHours int
-	PublishedAt, RemovedAt  time.Time
+	OrganizationID                      uuid.UUID
+	LegalType                           LegalType
+	TaxRegime                           string
+	OfferAcceptedAt                     time.Time
+	OrderNumber                         int64
+	PublicationURL, PrivateChannelTitle string
+	TopHours, DurationHours             int
+	PublishedAt, RemovedAt              time.Time
 }
 
 type ActSource interface {
@@ -63,8 +63,7 @@ func (a ActVariables) Validate() error {
 		return fmt.Errorf("%w: act acceptance date", ErrInvalidPayout)
 	}
 	for _, row := range a.Table {
-		u, err := url.Parse(row.Publication)
-		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || row.OrderNumber == "" || row.Format == "" || row.Period == "" || row.Cost == "" {
+		if !actref.Valid(row.Publication) || row.OrderNumber == "" || row.Format == "" || row.Period == "" || row.Cost == "" {
 			return fmt.Errorf("%w: act row", ErrInvalidPayout)
 		}
 	}
@@ -103,8 +102,14 @@ func (t AgreementTerms) WithAct(p Payout, data ActData, templates ActTemplates, 
 	t.PeriodFrom, t.PeriodTo = data.PublishedAt.In(moscow).Format(time.DateOnly), data.RemovedAt.In(moscow).Format(time.DateOnly)
 	t.TaxRetention = t.TaxRetention && npd
 	t.ActRequired = true
+	publication := data.PublicationURL
+	if publication == "" && data.PrivateChannelTitle != "" {
+		publication = actref.Private(data.PrivateChannelTitle, p.PlacementID)
+	} else if !actref.ValidURL(publication) {
+		return t, fmt.Errorf("%w: act row", ErrInvalidPayout)
+	}
 	t.Variables = &ActVariables{ExecutorID: data.OrganizationID.String(), OfferAcceptedOn: data.OfferAcceptedAt.In(moscow).Format(time.DateOnly),
-		Table: []ActRow{{OrderNumber: fmt.Sprint(data.OrderNumber), Publication: data.PublicationURL,
+		Table: []ActRow{{OrderNumber: fmt.Sprint(data.OrderNumber), Publication: publication,
 			Format: fmt.Sprintf("%d/%d", data.TopHours, data.DurationHours),
 			Period: data.PublishedAt.In(moscow).Format("02.01.2006 15:04") + " — " + data.RemovedAt.In(moscow).Format("02.01.2006 15:04"),
 			Cost:   fmt.Sprintf("%d.%02d", p.Amount/100, p.Amount%100)}}}

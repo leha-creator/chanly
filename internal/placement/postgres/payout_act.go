@@ -8,11 +8,11 @@ import (
 )
 
 type PayoutActDetails struct {
-	BloggerOrgID            uuid.UUID
-	OrderNumber             int64
-	PublicationURL          string
-	TopHours, DurationHours int
-	PublishedAt, RemovedAt  *time.Time
+	BloggerOrgID                        uuid.UUID
+	OrderNumber                         int64
+	PublicationURL, PrivateChannelTitle string
+	TopHours, DurationHours             int
+	PublishedAt, RemovedAt              *time.Time
 }
 
 func (r *Placements) ForPayoutAct(ctx context.Context, id uuid.UUID) (PayoutActDetails, error) {
@@ -20,12 +20,15 @@ func (r *Placements) ForPayoutAct(ctx context.Context, id uuid.UUID) (PayoutActD
 	if err != nil {
 		return PayoutActDetails{}, r.s.fail(ctx, "Placement.ForPayoutAct", err)
 	}
-	var link string
+	var link, privateTitle string
+	if !row.IsPublic && row.Title != nil {
+		privateTitle = *row.Title
+	}
 	if row.Url != nil {
 		link = *row.Url
 	}
 	return PayoutActDetails{BloggerOrgID: row.BloggerOrganizationID, OrderNumber: row.OrderNumber,
-		PublicationURL: link, TopHours: int(row.TopHours), DurationHours: int(row.DurationHours),
+		PublicationURL: link, PrivateChannelTitle: privateTitle, TopHours: int(row.TopHours), DurationHours: int(row.DurationHours),
 		PublishedAt: &row.PublishedAt, RemovedAt: serviceEnd(row.RemovedAt, row.RemoveAt)}, nil
 }
 

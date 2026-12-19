@@ -64,3 +64,7 @@ func (s *Store) AddStepApproval(ctx context.Context, a domain.StepApproval) erro
 	}
 	return nil
 }
+
+func (s *Store) PreparationFailure(ctx context.Context, id uuid.UUID) (string, error) {
+	return s.q(ctx).PayoutPreparationFailure(ctx, id)
+}

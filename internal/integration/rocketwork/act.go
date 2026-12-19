@@ -3,8 +3,9 @@ package rocketwork
 import (
 	"fmt"
 	"math"
-	"net/url"
 	"time"
+
+	"github.com/leha-creator/chanly/internal/platform/actref"
 )
 
 type ActVariables struct {
@@ -50,8 +51,7 @@ func (a ActVariables) validate(amount int64) error {
 	}
 	var total int64
 	for _, row := range a.Table {
-		u, err := url.Parse(row.Publication)
-		if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || row.OrderNumber == "" || row.Format == "" || row.Period == "" {
+		if !actref.Valid(row.Publication) || row.OrderNumber == "" || row.Format == "" || row.Period == "" {
 			return fmt.Errorf("%w: act row", ErrFormat)
 		}
 		cost, err := rublesToKopecks(row.Cost)

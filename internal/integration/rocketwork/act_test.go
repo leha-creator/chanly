@@ -140,3 +140,15 @@ func TestConfiguredActRejectsWrongTotalsAndMissingFacts(t *testing.T) {
 		}
 	}
 }
+
+func TestPrivateActReference(t *testing.T) {
+	terms := configuredActTerms()
+	terms.Variables.Table[0].Publication = "Закрытый канал MAX «Сад», размещение 12345678-1234-1234-1234-123456789012"
+	if err := terms.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	terms.Variables.Table[0].Publication = "Закрытый канал MAX «Сад», размещение "
+	if terms.Validate() == nil {
+		t.Fatal("missing placement accepted")
+	}
+}

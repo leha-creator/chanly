@@ -79,3 +79,21 @@ func TestActRefusesUnconfirmedOrIncompleteFacts(t *testing.T) {
 		t.Fatalf("explicit tax policy ignored: %v", err)
 	}
 }
+
+func TestPrivateChannelAct(t *testing.T) {
+	base, p, data, templates, at := actFixture()
+	p.PlacementID = uuid.New()
+	data.PublicationURL = ""
+	data.PrivateChannelTitle = "Хитрая дача 🏠"
+	terms, err := base.WithAct(p, data, templates, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := terms.Variables.Table[0].Publication; got != "Закрытый канал MAX «Хитрая дача 🏠», размещение "+p.PlacementID.String() {
+		t.Fatal(got)
+	}
+	data.PublicationURL = "http://bad.example"
+	if _, err = base.WithAct(p, data, templates, at); err == nil {
+		t.Fatal("invalid link accepted")
+	}
+}

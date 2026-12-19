@@ -115,6 +115,13 @@ WITH candidates AS (
         WHEN c.task_id IS NULL AND c.create_until>0 AND c.create_until<=extract(epoch FROM COALESCE(sqlc.narg(attention_at)::timestamptz, now())) THEN 'reconcile'
         WHEN c.deposit_wait THEN 'deposit'
         WHEN c.task_id IS NULL AND c.create_until>0 THEN 'running'
+        WHEN c.phase IS NULL AND EXISTS (
+          SELECT 1 FROM job j WHERE j.dedupe_key IN ('send_payout:'||c.id::text,'poll_payout:'||c.id::text)
+          AND j.kind IN ('send_payout','poll_payout') AND j.status='failed'
+        ) AND NOT EXISTS (
+          SELECT 1 FROM job j WHERE j.dedupe_key IN ('send_payout:'||c.id::text,'poll_payout:'||c.id::text)
+          AND j.kind IN ('send_payout','poll_payout') AND j.status IN ('pending','running')
+        ) THEN 'preparation_failed'
         WHEN c.phase IS NULL THEN 'preparing'
         WHEN c.observed_status='draft' THEN 'agreement'
         WHEN c.observed_status='inwork' AND c.needs_act THEN 'executor_act'
@@ -129,7 +136,7 @@ WITH candidates AS (
  LEFT JOIN payout_step_approval a ON a.payout_id=c.id AND a.action=c.next_step
  LEFT JOIN rocketwork_operation busy ON busy.payout_id=c.id AND busy.state IN ('uncertain','in_flight')
 ), classified AS (
- SELECT s.*, CASE WHEN s.stage IN ('create_failed','reconcile','failed') THEN 'error'
+ SELECT s.*, CASE WHEN s.stage IN ('preparation_failed','create_failed','reconcile','failed') THEN 'error'
         WHEN s.stage IN ('bank','deposit','create','sign_act','resume_sign_act','pay') THEN 'action'
         WHEN s.stage IN ('agreement','executor_act') THEN 'blogger'
         WHEN s.stage='paid' THEN 'paid'

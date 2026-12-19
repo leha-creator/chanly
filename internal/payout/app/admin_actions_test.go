@@ -91,3 +91,24 @@ func TestAdminRegistryQueuesAcrossPages(t *testing.T) {
 		}
 	}
 }
+
+func TestStoppedPreparation(t *testing.T) {
+	ctx := context.Background()
+	e, _, p := workflowEnv(t)
+	for _, tc := range []struct{ state, stage, note string }{
+		{"failed", "preparation_failed", "Не удалось сформировать акт. Проверьте ссылку на публикацию и данные канала. Автоматические попытки остановлены."},
+		{"pending", "preparing", "Ожидается подготовка условий сделки."},
+	} {
+		if _, err := e.d.Pool.Exec(ctx, "UPDATE job SET status=$2,last_error='payout: invalid payout: act row' WHERE dedupe_key=$1", "send_payout:"+p.ID.String(), tc.state); err != nil {
+			t.Fatal(err)
+		}
+		rows, _, err := e.svc.AdminPage(ctx, domain.AdminFilter{Limit: 10})
+		if err != nil || len(rows) != 1 || rows[0].Registry.Stage != tc.stage {
+			t.Fatalf("%v %v", rows, err)
+		}
+		r, err := e.svc.ReviewPayout(ctx, p.ID)
+		if err != nil || r.Note != tc.note {
+			t.Fatalf("%s %v", r.Note, err)
+		}
+	}
+}
