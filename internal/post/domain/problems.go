@@ -49,7 +49,7 @@ type ProblemContext struct {
 	Requisites Requisites
 }
 
-// Problems проверяет черновик (S-05, R-13). body — сериализованный текст с UTM-метками.
+// Problems проверяет черновик (S-05, R-13). body — сериализованный текст с разметкой.
 // Пустой список — пост можно оформлять.
 func Problems(d Draft, body string, pc ProblemContext) []Problem {
 	var out []Problem

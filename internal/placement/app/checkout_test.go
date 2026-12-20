@@ -33,8 +33,8 @@ func TestCheckout(t *testing.T) {
 		view.Version.Status != domain.VersionPendingModeration || view.CampaignName != "Осень" {
 		t.Fatalf("order %+v version %+v", view.Order, view.Version)
 	}
-	if !strings.Contains(view.Version.Body, "utm_campaign=order_1001") {
-		t.Fatalf("version body without order UTM: %q", view.Version.Body)
+	if strings.Contains(view.Version.Body, "utm_") {
+		t.Fatalf("version body with unexpected UTM: %q", view.Version.Body)
 	}
 	// 06 §3: 11 500,00 + 23 000,00 + (10 000,01 + 1 500,00).
 	if view.Order.TotalAmount != 1_150_000+2_300_000+1_150_001 || len(view.Placements) != 3 || view.Counts[domain.StatusCreated] != 3 {

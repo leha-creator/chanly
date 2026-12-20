@@ -69,7 +69,7 @@ func toReport(r domain.Report) apigen.OrderReport {
 		out.Rows = append(out.Rows, apigen.OrderReportRow{PlacementId: row.PlacementID, Channel: channelRef(row.Channel),
 			Status: apigen.PlacementStatus(row.Status), SpentAmount: apigen.Money(row.Spent),
 			RefundedAmount: apigen.Money(row.Refunded), HeldAmount: apigen.Money(row.Held), PublishedAt: utcPtr(row.PublishedAt),
-			RemovedAt: utcPtr(row.RemovedAt), Views: row.Views, PublicationUrl: opt(row.PublicationURL), UtmCampaign: &campaign,
+			RemovedAt: utcPtr(row.RemovedAt), Views: row.Views, PublicationUrl: opt(row.PublicationURL), UtmCampaign: opt(campaign),
 			CpvAmount: moneyPtr(row.CPV)})
 	}
 	return out

@@ -20,7 +20,7 @@ type PreviewView struct {
 	Problems        []domain.Problem
 }
 
-// Preview сериализует сохранённый черновик с заглушкой UTM (R-12), собирает пример
+// Preview сериализует сохранённый черновик, собирает пример
 // итогового текста с условным erid и проверяет черновик (R-13). Изображения — готовые
 // производные для канала; недостающие ставятся к построению и дают media_processing (R-6).
 func (s *Service) Preview(ctx context.Context, orgID, campaignID uuid.UUID) (PreviewView, error) {
@@ -39,7 +39,7 @@ func (s *Service) Preview(ctx context.Context, orgID, campaignID uuid.UUID) (Pre
 		return PreviewView{}, err
 	}
 
-	body := domain.Serialize(d.Doc, &domain.PreviewUTM)
+	body := domain.Serialize(d.Doc)
 	sample, _ := domain.FinalText(body, domain.Marking{Carrier: d.TokenCarrier, Position: d.TokenPosition,
 		Name: req.Name, INN: req.INN}, domain.SampleErid, math.MaxInt)
 	problems := domain.Problems(d, body, domain.ProblemContext{

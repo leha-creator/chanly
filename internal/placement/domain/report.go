@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -73,8 +74,31 @@ type ReportInput struct {
 	HoldActive bool
 }
 
-// UTMCampaign — значение utm_campaign заказа (A-21).
-func UTMCampaign(orderNumber int64) string { return fmt.Sprintf("order_%d", orderNumber) }
+// commonUTM возвращает только общие для всех ссылок метки сохранённой версии.
+func commonUTM(links []string) UTMMarks {
+	var result UTMMarks
+	for i, link := range links {
+		u, err := url.Parse(link)
+		if err != nil {
+			return UTMMarks{}
+		}
+		q := u.Query()
+		if i == 0 {
+			result = UTMMarks{Source: q.Get("utm_source"), Medium: q.Get("utm_medium"), Campaign: q.Get("utm_campaign")}
+			continue
+		}
+		if result.Source != q.Get("utm_source") {
+			result.Source = ""
+		}
+		if result.Medium != q.Get("utm_medium") {
+			result.Medium = ""
+		}
+		if result.Campaign != q.Get("utm_campaign") {
+			result.Campaign = ""
+		}
+	}
+	return result
+}
 
 // CPV — стоимость просмотра в копейках с округлением вниз; без просмотров — nil (D-28).
 func CPV(spent money.Kopecks, views *int) *money.Kopecks {
@@ -124,12 +148,12 @@ func NewReportRow(in ReportInput) ReportRow {
 }
 
 // BuildReport собирает отчёт: строки в порядке ввода, итог — суммы строк.
-func BuildReport(o Order, campaignName string, links []string, source, medium string, in []ReportInput) Report {
+func BuildReport(o Order, campaignName string, links []string, in []ReportInput) Report {
 	if links == nil {
 		links = []string{}
 	}
 	r := Report{Order: o, CampaignName: campaignName, Links: links, Rows: make([]ReportRow, 0, len(in)),
-		UTM: UTMMarks{Source: source, Medium: medium, Campaign: UTMCampaign(o.Number)}}
+		UTM: commonUTM(links)}
 	for _, x := range in {
 		row := NewReportRow(x)
 		r.Rows = append(r.Rows, row)

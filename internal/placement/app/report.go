@@ -60,7 +60,7 @@ func (s *Service) OrderReport(ctx context.Context, orgID, orderID uuid.UUID) (do
 		}
 		in = append(in, x)
 	}
-	r := domain.BuildReport(o, c.Name, v.Links, v.UTMSource, v.UTMMedium, in)
+	r := domain.BuildReport(o, c.Name, v.Links, in)
 	s.log.DebugContext(ctx, "order report built", logx.KeyOp, op, KeyOrderID, o.ID, "rows", len(r.Rows),
 		"views", r.Totals.Views, "spent_amount", int64(r.Totals.Spent))
 	return r, nil

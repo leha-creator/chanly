@@ -68,7 +68,7 @@ type Version struct {
 }
 
 // NewVersion — версия number из черновика поста в pending_moderation (R-18).
-// body — сериализованный текст с UTM-метками заказа; проблемы черновика проверяет app.
+// body — сериализованный текст с исходными параметрами ссылок; проблемы черновика проверяет app.
 func NewVersion(id uuid.UUID, p Post, number int, req Requisites, body string, media []VersionMedia,
 	userID uuid.UUID, now time.Time) (Version, error) {
 	if number < 1 || !req.Complete() || len(media) != len(p.Draft.MediaIDs) {

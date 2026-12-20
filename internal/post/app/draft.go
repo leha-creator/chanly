@@ -100,7 +100,7 @@ func (s *Service) SaveDraft(ctx context.Context, orgID, userID, campaignID uuid.
 		return DraftView{}, err
 	}
 	s.log.InfoContext(ctx, "post draft saved", logx.KeyOp, op, KeyPostID, saved.ID, "media_count", len(saved.Draft.MediaIDs),
-		"body_length", domain.Length(domain.Serialize(saved.Draft.Doc, nil)), "links_autolinked", autolinked)
+		"body_length", domain.Length(domain.Serialize(saved.Draft.Doc)), "links_autolinked", autolinked)
 	return s.draftView(ctx, saved)
 }
 

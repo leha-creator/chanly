@@ -45,32 +45,19 @@ func TestSerializeElements(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := domain.Serialize(tt.doc, nil); got != tt.want {
+			if got := domain.Serialize(tt.doc); got != tt.want {
 				t.Fatalf("got  %q\nwant %q", got, tt.want)
 			}
 		})
 	}
 }
 
-func TestSerializeUTM(t *testing.T) {
-	utm := domain.UTMForOrder(42)
-	all := "utm_source=max&utm_medium=channel_ad&utm_campaign=order_42"
-	tests := []struct{ href, want string }{
-		{"https://a.test", "https://a.test?" + all},
-		{"https://a.test/p?z=1&a=2", "https://a.test/p?z=1&a=2&" + all},
-		{"https://a.test/?utm_source=tg&x=1", "https://a.test/?utm_source=tg&x=1&utm_medium=channel_ad&utm_campaign=order_42"},
-		{"https://a.test/p#frag", "https://a.test/p?" + all + "#frag"},
-		{"https://a.test/p?x=1#frag", "https://a.test/p?x=1&" + all + "#frag"},
-	}
-	for _, tt := range tests {
-		got := domain.Serialize(doc(p(txt("a", link(tt.href)))), &utm)
-		want := `<a href="` + domain.EscapeHTML(tt.want) + `">a</a>`
-		if got != want {
-			t.Errorf("%s:\ngot  %s\nwant %s", tt.href, got, want)
+func TestSerializePreservesLinks(t *testing.T) {
+	for _, href := range []string{"https://a.test", "https://a.test/?x=1&utm_source=tg#top", "https://a.test/?utm_campaign=a%2Bb&x=2"} {
+		got := domain.Serialize(doc(p(txt("a", link(href)))))
+		if got != `<a href="`+domain.EscapeHTML(href)+`">a</a>` {
+			t.Errorf("changed link: %s", got)
 		}
-	}
-	if domain.PreviewUTM.Campaign != "order_0000000000" {
-		t.Fatalf("preview utm %q", domain.PreviewUTM.Campaign)
 	}
 }
 
@@ -88,17 +75,11 @@ func TestLength(t *testing.T) {
 			t.Errorf("Length(%q) = %d, want %d", s, got, want)
 		}
 	}
-	// Разметка и UTM-метки учитываются.
-	d := doc(p(txt("ссылка", link("https://a.test"))))
-	if domain.Length(domain.Serialize(d, &domain.PreviewUTM)) <= domain.Length(domain.Serialize(d, nil)) {
-		t.Fatal("utm must increase length")
-	}
 }
 
 // TestSerializeGolden сверяет сериализацию составных документов с эталонами
 // testdata/serialize/*.golden; -update перезаписывает эталоны.
 func TestSerializeGolden(t *testing.T) {
-	utm := domain.UTMForOrder(1001)
 	cases := map[string]domain.Doc{
 		"post": doc(
 			domain.Block{Type: domain.BlockHeading, Content: []domain.Text{txt("Осенняя распродажа")}},
@@ -114,7 +95,7 @@ func TestSerializeGolden(t *testing.T) {
 	}
 	for name, d := range cases {
 		t.Run(name, func(t *testing.T) {
-			got := domain.Serialize(d, &utm)
+			got := domain.Serialize(d)
 			path := filepath.Join("testdata", "serialize", name+".golden")
 			if *update {
 				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

@@ -216,7 +216,7 @@ func TestLegacyPlateSnapshotsStayImmutable(t *testing.T) {
 	}
 	snapshots := []app.VersionView{}
 	for i, status := range []domain.VersionStatus{domain.VersionPendingModeration, domain.VersionApproved, domain.VersionReady} {
-		v, err := domain.NewVersion(ids.New(), p, i+1, domain.Requisites{Name: posttest.Name, INN: "7707083893"}, domain.Serialize(p.Draft.Doc, nil), media, e.user, e.clk.Now())
+		v, err := domain.NewVersion(ids.New(), p, i+1, domain.Requisites{Name: posttest.Name, INN: "7707083893"}, domain.Serialize(p.Draft.Doc), media, e.user, e.clk.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

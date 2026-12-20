@@ -115,14 +115,14 @@ func TestNotificationsEndToEnd(t *testing.T) {
 	r.json(t, &report)
 	campaign := "order_" + strconv.FormatInt(report.OrderNumber, 10)
 	if len(report.Rows) != 1 || report.Rows[0].Views == nil || *report.Rows[0].Views != 1500 || report.Rows[0].PublicationURL == "" ||
-		report.Totals.Views != 1500 || report.Totals.HeldAmount == 0 || report.UTM.Campaign != campaign || report.UTM.Source != "max" ||
-		len(report.Links) != 1 || !strings.Contains(report.Links[0], "utm_campaign="+campaign) {
+		report.Totals.Views != 1500 || report.Totals.HeldAmount == 0 || report.UTM.Campaign != "" || report.UTM.Source != "" ||
+		len(report.Links) != 1 || strings.Contains(report.Links[0], "utm_") {
 		t.Fatalf("report: %s", r.body)
 	}
 	csv := adv.do(http.MethodGet, "/orders/"+orderID+"/report.csv", nil)
 	if csv.status != http.StatusOK || !strings.HasPrefix(csv.header.Get("Content-Type"), "text/csv") ||
 		!strings.Contains(csv.header.Get("Content-Disposition"), "report.csv") ||
-		!bytes.Contains(csv.body, []byte(";1500;")) || !bytes.Contains(csv.body, []byte(campaign)) {
+		!bytes.Contains(csv.body, []byte(";1500;")) || bytes.Contains(csv.body, []byte(campaign)) {
 		t.Fatalf("csv: %d %v %s", csv.status, csv.header, csv.body)
 	}
 	if r := blg.do(http.MethodGet, "/orders/"+orderID+"/report", nil); r.status == http.StatusOK {

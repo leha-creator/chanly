@@ -78,7 +78,7 @@ func (p *Post) SaveDraft(in DraftInput, albumLimit int, now time.Time) error {
 		}
 		seen[id] = true
 	}
-	if Length(Serialize(in.Doc, nil)) > SaveLimit {
+	if Length(Serialize(in.Doc)) > SaveLimit {
 		return ErrDraftTooLong
 	}
 	d := Draft{Doc: in.Doc, MediaIDs: slices.Clone(in.MediaIDs), TokenCarrier: CarrierText, TokenPosition: PositionBelow}

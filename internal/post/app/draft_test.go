@@ -111,13 +111,13 @@ func TestPreviewProblems(t *testing.T) {
 	if err != nil || len(pv.Problems) != 0 || len(pv.MediaURLs) != 1 {
 		t.Fatalf("after build: %v %v %v", codes(pv.Problems), pv.MediaURLs, err)
 	}
-	if !strings.Contains(pv.Body, "utm_campaign=order_0000000000") || !strings.HasSuffix(pv.FinalTextSample, "erid: "+domain.SampleErid) ||
+	if strings.Contains(pv.Body, "utm_") || !strings.HasSuffix(pv.FinalTextSample, "erid: "+domain.SampleErid) ||
 		strings.Contains(pv.FinalTextSample, "Реклама.") || pv.BodyLimit != 3800 {
 		t.Fatalf("body %q\nsample %q", pv.Body, pv.FinalTextSample)
 	}
-	plain := domain.Length(domain.Serialize(doc("Скидки https://shop.example.test"), nil))
-	if pv.BodyLength <= plain {
-		t.Fatalf("body length with utm %d must exceed %d", pv.BodyLength, plain)
+	wantBody := `Скидки <a href="https://shop.example.test">https://shop.example.test</a>`
+	if pv.Body != wantBody || pv.BodyLength != domain.Length(wantBody) {
+		t.Fatalf("unexpected preview %q, length %d", pv.Body, pv.BodyLength)
 	}
 
 	// media без изображений, link без ссылок.

@@ -1,2 +1,2 @@
 &lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; ещё
-<b><code>код</code></b> и <a href="https://a.test/?q=1&amp;r=2&amp;utm_source=max&amp;utm_medium=channel_ad&amp;utm_campaign=order_1001#top"><i>ссылка с запросом</i></a>
+<b><code>код</code></b> и <a href="https://a.test/?q=1&amp;r=2#top"><i>ссылка с запросом</i></a>

@@ -32,8 +32,8 @@ func TestCreativeContent(t *testing.T) {
 		t.Fatalf("after publish: %+v %v", cc, err)
 	}
 	for _, u := range cc.URLs {
-		if !strings.Contains(u, "utm_campaign=order_42") {
-			t.Fatalf("link without UTM: %s", u)
+		if strings.Contains(u, "utm_") {
+			t.Fatalf("link with unexpected UTM: %s", u)
 		}
 	}
 }

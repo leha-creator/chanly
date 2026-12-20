@@ -122,7 +122,7 @@ func TestPostEndToEnd(t *testing.T) {
 		t.Fatalf("after jobs: %v %v", p.codes(), p.MediaURLs)
 	}
 	if !strings.HasSuffix(p.FinalTextSample, "\n\nerid: erid_sample") || strings.Contains(p.FinalTextSample, "Реклама.") ||
-		!strings.Contains(p.Body, "utm_campaign=order_0000000000") || !strings.Contains(p.Body, "<h1>Осень</h1>") {
+		strings.Contains(p.Body, "utm_") || !strings.Contains(p.Body, "<h1>Осень</h1>") {
 		t.Fatalf("preview text:\n%s\n%s", p.Body, p.FinalTextSample)
 	}
 	// Плашка на каждом изображении альбома; JPEG повёрнут (800×1200), прозрачный PNG остался PNG.
@@ -160,7 +160,7 @@ func TestPostEndToEnd(t *testing.T) {
 		t.Fatalf("draft media after delete: %+v", draft.Media)
 	}
 
-	// Версия — как её создаст оформление заказа: номер заказа в UTM, публикация производных.
+	// Версия — как её создаст оформление заказа: публикация производных.
 	save([]string{jpegID}, "media", "below")
 	a.settle()
 	var orgID, userID uuid.UUID
@@ -173,7 +173,7 @@ func TestPostEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(v.Body, "utm_campaign=order_1001") || v.Number != 1 {
+	if strings.Contains(v.Body, "utm_") || v.Number != 1 {
 		t.Fatalf("version body %q", v.Body)
 	}
 	a.settle()

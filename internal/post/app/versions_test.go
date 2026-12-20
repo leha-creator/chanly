@@ -41,7 +41,7 @@ func TestCreateVersion(t *testing.T) {
 				t.Fatal(err)
 			}
 			if v.Number != 1 || v.Status != domain.VersionPendingModeration || v.AdvertiserName != posttest.Name ||
-				v.AdvertiserINN != "7707083893" || !strings.Contains(v.Body, "utm_campaign=order_42") || len(v.Media) != 1 {
+				v.AdvertiserINN != "7707083893" || strings.Contains(v.Body, "utm_") || len(v.Media) != 1 {
 				t.Fatalf("%+v", v)
 			}
 			d, err := e.store.Derivatives().Get(context.Background(), v.Media[0].DerivativeID)

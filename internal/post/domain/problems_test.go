@@ -51,7 +51,7 @@ func TestProblems(t *testing.T) {
 			d, c := with(tt.f)
 			body := tt.body
 			if body == "" {
-				body = domain.Serialize(d.Doc, &domain.PreviewUTM)
+				body = domain.Serialize(d.Doc)
 			}
 			got := domain.Codes(domain.Problems(d, body, c))
 			if len(got) == 0 {

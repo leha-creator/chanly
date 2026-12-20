@@ -18,7 +18,7 @@ func BodyPlainText(body string) string {
 	return strings.TrimSpace(unescaper.Replace(tagRe.ReplaceAllString(body, "")))
 }
 
-// BodyLinkURLs — адреса ссылок body по порядку без повторов (уже с UTM-метками версии).
+// BodyLinkURLs — адреса ссылок body по порядку без повторов.
 func BodyLinkURLs(body string) []string {
 	seen := map[string]bool{}
 	out := []string{}

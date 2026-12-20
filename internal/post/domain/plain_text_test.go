@@ -16,7 +16,7 @@ func TestPlainTextAndLinkURLs(t *testing.T) {
 		t.Fatalf("BodyPlainText:\n got %q\nwant %q", got, want)
 	}
 	if got := BodyLinkURLs(string(post)); !slices.Equal(got, []string{
-		"https://shop.example.test/sale?utm_source=max&utm_medium=channel_ad&utm_campaign=order_1001",
+		"https://shop.example.test/sale",
 	}) {
 		t.Fatalf("BodyLinkURLs: %v", got)
 	}
@@ -29,7 +29,7 @@ func TestPlainTextAndLinkURLs(t *testing.T) {
 		t.Fatalf("BodyPlainText special: %q", got)
 	}
 	links := BodyLinkURLs(string(special) + "\n" + string(special))
-	if !slices.Equal(links, []string{"https://a.test/?q=1&r=2&utm_source=max&utm_medium=channel_ad&utm_campaign=order_1001#top"}) {
+	if !slices.Equal(links, []string{"https://a.test/?q=1&r=2#top"}) {
 		t.Fatalf("BodyLinkURLs special (deduplicated): %v", links)
 	}
 	if got := BodyLinkURLs("без ссылок"); len(got) != 0 {

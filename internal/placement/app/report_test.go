@@ -23,7 +23,7 @@ func TestOrderReportAfterRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(r.Rows) != 1 || r.UTM.Campaign != domain.UTMCampaign(r.Order.Number) || r.Links == nil {
+	if len(r.Rows) != 1 || r.UTM.Campaign != "" || r.Links == nil {
 		t.Fatalf("report %+v", r)
 	}
 	row := r.Rows[0]

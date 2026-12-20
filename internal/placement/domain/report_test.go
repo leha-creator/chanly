@@ -47,7 +47,7 @@ func reportFixture() Report {
 	cancelled.TotalAmount = 500_000
 
 	o := Order{Number: 1001}
-	return BuildReport(o, "Осень", []string{"https://shop.test/?utm_campaign=order_1001"}, "max", "channel_ad", []ReportInput{
+	return BuildReport(o, "Осень", []string{"https://shop.test/?utm_source=max&utm_medium=channel_ad&utm_campaign=order_1001"}, []ReportInput{
 		{Placement: *paid, Channel: ChannelRef{Title: "Кухня; рецепты", Link: "https://max.ru/kitchen"}},
 		{Placement: *disputed, Channel: ChannelRef{Title: "Бизнес"}, Publication: pub, HoldActive: true},
 		{Placement: *cancelled, Channel: ChannelRef{Title: "Отменён"}},
@@ -75,7 +75,7 @@ func TestBuildReport(t *testing.T) {
 	if r.UTM != (UTMMarks{Source: "max", Medium: "channel_ad", Campaign: "order_1001"}) || len(r.Links) != 1 {
 		t.Fatalf("utm %+v links %v", r.UTM, r.Links)
 	}
-	if empty := BuildReport(Order{Number: 7}, "", nil, "max", "channel_ad", nil); empty.Links == nil || empty.Totals.CPV != nil {
+	if empty := BuildReport(Order{Number: 7}, "", nil, nil); empty.Links == nil || empty.Totals.CPV != nil {
 		t.Fatalf("empty report %+v", empty)
 	}
 }
@@ -108,5 +108,19 @@ func TestSafeCell(t *testing.T) {
 		if got := safeCell(in); got != want {
 			t.Errorf("safeCell(%q) = %q", in, got)
 		}
+	}
+}
+
+func TestReportUsesOnlySharedLinkParameters(t *testing.T) {
+	links := []string{
+		"https://a.test/?utm_source=partner&utm_campaign=sale%2B1&utm_medium=feed",
+		"https://b.test/?utm_campaign=sale%2B1&utm_source=partner#offers",
+	}
+	got := BuildReport(Order{Number: 42}, "", links, nil)
+	if got.UTM != (UTMMarks{Source: "partner", Campaign: "sale+1"}) {
+		t.Fatalf("unexpected shared UTM: %+v", got.UTM)
+	}
+	if marks := commonUTM(append(links, "https://c.test/")); marks != (UTMMarks{}) {
+		t.Fatalf("unexpected UTM for untagged link: %+v", marks)
 	}
 }

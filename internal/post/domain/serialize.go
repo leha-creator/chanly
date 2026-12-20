@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
 	"unicode/utf16"
@@ -32,37 +31,14 @@ var unescaper = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&qu
 // EscapeHTML экранирует `& < > "`.
 func EscapeHTML(s string) string { return escaper.Replace(s) }
 
-// Постоянные UTM-метки ссылок поста (A-21); utm_campaign — номер заказа.
-const (
-	UTMSource = "max"
-	UTMMedium = "channel_ad"
-)
-
-// UTM — метки ссылок поста (A-21). Campaign — значение utm_campaign.
-type UTM struct {
-	Campaign string
-}
-
-// UTMForOrder — метки с настоящим номером заказа: utm_campaign=order_{номер}.
-func UTMForOrder(orderNumber int64) UTM { return UTM{Campaign: fmt.Sprintf("order_%d", orderNumber)} }
-
-// PreviewUTM — метки предпросмотра: заглушка номера заказа фиксированной ширины,
-// чтобы длина не была занижена (R-12).
-var PreviewUTM = UTM{Campaign: "order_0000000000"}
-
-func (u UTM) params() [][2]string {
-	return [][2]string{{"utm_source", UTMSource}, {"utm_medium", UTMMedium}, {"utm_campaign", u.Campaign}}
-}
-
 // Serialize превращает нормализованный документ в текст формата html MAX (05 §2.5):
 // блоки через "\n", метки вложены в порядке MarkOrder, спецсимволы экранированы.
-// utm != nil — к адресам ссылок дописываются недостающие UTM-метки (R-12).
-func Serialize(doc Doc, utm *UTM) string {
+func Serialize(doc Doc) string {
 	blocks := make([]string, 0, len(doc.Blocks))
 	for _, b := range doc.Blocks {
 		var sb strings.Builder
 		for _, t := range b.Content {
-			sb.WriteString(serializeText(t, utm))
+			sb.WriteString(serializeText(t))
 		}
 		s := sb.String()
 		if tag, ok := blockTags[b.Type]; ok {
@@ -74,7 +50,7 @@ func Serialize(doc Doc, utm *UTM) string {
 }
 
 // serializeText оборачивает текст метками изнутри наружу: последняя по MarkOrder — ближе всех к тексту.
-func serializeText(t Text, utm *UTM) string {
+func serializeText(t Text) string {
 	s := EscapeHTML(t.Text)
 	for i := len(MarkOrder) - 1; i >= 0; i-- {
 		for _, m := range t.Marks {
@@ -82,11 +58,7 @@ func serializeText(t Text, utm *UTM) string {
 				continue
 			}
 			if m.Type == MarkLink {
-				href := m.Href
-				if utm != nil {
-					href = AddQueryParams(href, utm.params())
-				}
-				s = `<a href="` + EscapeHTML(href) + `">` + s + "</a>"
+				s = `<a href="` + EscapeHTML(m.Href) + `">` + s + "</a>"
 				continue
 			}
 			tag := markTags[m.Type]

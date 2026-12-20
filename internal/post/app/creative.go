@@ -16,7 +16,7 @@ type CreativeContent struct {
 	OrganizationID uuid.UUID
 	// Text — текст body без разметки.
 	Text string
-	// URLs — адреса ссылок body по порядку, с UTM-метками заказа.
+	// URLs — адреса ссылок body по порядку, с исходными параметрами ссылок.
 	URLs []string
 	// ImageURLs — публичные ссылки изображений по порядку; пусто — производная ещё не опубликована.
 	ImageURLs []string

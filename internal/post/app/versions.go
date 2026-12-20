@@ -50,8 +50,7 @@ func (s *Service) CreateVersion(ctx context.Context, orgID, campaignID, userID u
 		if err != nil {
 			return err
 		}
-		utm := domain.UTMForOrder(orderNumber)
-		body := domain.Serialize(d.Doc, &utm)
+		body := domain.Serialize(d.Doc)
 		problems := domain.Problems(d, body, domain.ProblemContext{
 			BodyLimit: s.Config.BodyLimit, FinalTextLimit: s.Config.FinalTextLimit, AlbumLimit: s.Config.AlbumLimit,
 			MediaReady: ready, Requisites: req,
