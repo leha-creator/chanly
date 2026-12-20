@@ -113,7 +113,7 @@ func TestApprovedVersionGetsErid(t *testing.T) {
 		t.Fatal(err)
 	}
 	if body.KKTUCodes[0] != kktu || body.Form != domain.FormTextBlock || len(body.URLs) != 1 ||
-		!strings.Contains(body.URLs[0], "utm_campaign=order_") || body.TextData[0] != "Скидки в магазине" ||
+		body.URLs[0] != "https://shop.example.test/sale" || body.TextData[0] != "Скидки в магазине" ||
 		body.ContractIDs[0] != c.ContractID.String() || body.Description != "Скидки в магазине" {
 		t.Fatalf("creative request: %+v", body)
 	}

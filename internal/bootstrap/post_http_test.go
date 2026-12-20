@@ -153,7 +153,7 @@ func TestCampaignPostHTTP(t *testing.T) {
 		Problems        []any  `json:"problems"`
 	}
 	r.json(t, &pv)
-	if !strings.Contains(pv.Body, "order_0000000000") || !strings.Contains(pv.FinalTextSample, "Реклама.") || len(pv.Problems) != 0 {
+	if !strings.Contains(pv.Body, `href="https://shop.example.test/sale"`) || !strings.Contains(pv.FinalTextSample, "Реклама.") || len(pv.Problems) != 0 {
 		t.Fatalf("preview %s", r.body)
 	}
 	if r := c.do(http.MethodGet, "/campaigns?limit=5", nil); r.status != http.StatusOK || !strings.Contains(string(r.body), "Новое") {
