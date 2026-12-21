@@ -1,6 +1,7 @@
 package rocketwork_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,44 +43,45 @@ func TestLegacyTermsHashInputDoesNotAcquireActFields(t *testing.T) {
 func TestConfiguredActWireMatchesProviderExample(t *testing.T) {
 	terms := configuredActTerms()
 	validate := contractValidator(t)
-	client, _ := newClient(t, func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]any
-		decoder := json.NewDecoder(r.Body)
-		decoder.UseNumber()
-		if err := decoder.Decode(&body); err != nil {
-			t.Fatal(err)
-		}
-		if err := validate("/components/schemas/TaskCreateParams", body); err != nil {
-			t.Error(err)
-		}
-		if body["document_name"] != "Акт СМЗ" || body["document_number"] != "CH-synthetic-1" || body["document_date"] != "2026-11-16" || body["tax_retention"] != true || body["amount_gross"] != json.Number("26500.00") || body["category"] != "выплата" {
-			t.Errorf("wrong act wire fields")
-		}
-		vars := body["metadata"].(map[string]any)["task_variables"].(map[string]any)
-		rows := vars["table"].([]any)
-		if vars["id_ispolnitelya"] != "org-synthetic" || vars["data_akcepta"] != "2026-10-24" || len(rows) != 3 {
-			t.Error("act variables or money changed")
-		}
-		for _, row := range rows {
-			fields := row.(map[string]any)
-			if len(fields) != 4 || fields["nomer_zakaza"] == nil || fields["kanal_max_ssylka_na_pub"] == nil ||
-				fields["format"] == nil || fields["data_i_srok_razmeshcheniya"] == nil {
-				t.Error("unexpected СМЗ table columns")
-			}
-		}
-		service := body["services"].([]any)[0].(map[string]any)
-		if service["unit_price_cents"] != json.Number("2650000") || service["total_price_cents"] != json.Number("2650000") {
-			t.Error("lost service amount")
-		}
-		if body["autopayable"] != false || body["autosignable"] != false || body["autocomplete"] != false {
-			t.Error("act payload bypassed the durable workflow")
-		}
-		executor := syntheticExecutor()
-		executor["employment_kind"] = "selfemployed"
-		writeJSON(w, 200, map[string]any{"task": map[string]any{"id": 7, "type": "OneTime", "external_id": terms.ExternalID, "status": "inwork", "amount_gross": "26500.00", "executor": executor, "current_employment_kind": "selfemployed"}})
-	})
-	if _, err := client.CreateTask(context.Background(), terms); err != nil {
+	wire, err := terms.CreateWire()
+	if err != nil {
 		t.Fatal(err)
+	}
+	var body map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(wire))
+	decoder.UseNumber()
+	if err := decoder.Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if err := validate("/components/schemas/TaskCreateParams", body); err != nil {
+		t.Fatal(err)
+	}
+	if body["type"] != "OneTime" || body["document_name"] != "Акт СМЗ" || body["document_number"] != "CH-synthetic-1" || body["document_date"] != "2026-11-16" || body["tax_retention"] != true || body["amount_gross"] != json.Number("26500.00") || body["category"] != "выплата" {
+		t.Error("wrong act wire fields")
+	}
+	vars := body["metadata"].(map[string]any)["task_variables"].(map[string]any)
+	rows := vars["table"].([]any)
+	if vars["id_ispolnitelya"] != "org-synthetic" || vars["data_akcepta"] != "2026-10-24" || len(rows) != 3 {
+		t.Error("act variables or money changed")
+	}
+	for i, row := range rows {
+		fields := row.(map[string]any)
+		if len(fields) != 5 || fields["nomer_zakaza"] == nil || fields["kanal_max_ssylka_na_pub"] == nil ||
+			fields["format"] == nil || fields["data_i_srok_razmeshcheniya"] == nil ||
+			fields["stoimost_uslug"] != terms.Variables.Table[i].Cost {
+			t.Errorf("unexpected СМЗ table columns or cost in row %d", i+1)
+		}
+	}
+	services := body["services"].([]any)
+	if len(services) != 1 {
+		t.Fatalf("expected one aggregate service, got %d", len(services))
+	}
+	service := services[0].(map[string]any)
+	if service["unit_price_cents"] != json.Number("2650000") || service["total_price_cents"] != json.Number("2650000") {
+		t.Error("lost service amount")
+	}
+	if body["autopayable"] != false || body["autosignable"] != false || body["autocomplete"] != false {
+		t.Error("act payload bypassed the durable workflow")
 	}
 	if terms.Variables.Table[0].Cost != "7500.00" || terms.Validate() != nil {
 		t.Fatal("wire conversion mutated the approved act")

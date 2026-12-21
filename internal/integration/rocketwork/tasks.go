@@ -90,7 +90,10 @@ type taskServiceDTO struct {
 }
 
 func (t TaskTerms) wire() taskCreateDTO {
-	metadata := t.actMetadata()
+	var metadata *actMetadata
+	if t.Variables != nil {
+		metadata = &actMetadata{TaskVariables: t.Variables}
+	}
 	return taskCreateDTO{Category: t.Category, Metadata: metadata, Type: "OneTime", ExternalID: t.ExternalID, ExecutorINN: t.ExecutorINN, EmploymentKind: t.EmploymentKind, AmountGross: kopecksJSON(t.AmountKopecks), Title: t.Title, Description: t.Description, DocumentName: t.DocumentName, DocumentNumber: t.DocumentNumber, DocumentDate: t.DocumentDate, PeriodFrom: t.PeriodFrom, PeriodTo: t.PeriodTo, ActRequired: t.ActRequired, TaxRetention: t.TaxRetention, Autosignable: t.Autosignable, Autocomplete: t.Autocomplete, Autopayable: t.Autopayable, Services: []taskServiceDTO{{Description: t.Description, Quantity: 1, UnitPrice: t.AmountKopecks, TotalPrice: t.AmountKopecks}}}
 }
 
