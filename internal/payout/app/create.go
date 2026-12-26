@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -17,6 +18,7 @@ import (
 
 // PayoutRequest — создать выплату по принятому размещению (R-4).
 type PayoutRequest struct {
+	AcceptedAt   time.Time
 	PlacementID  uuid.UUID
 	BloggerOrgID uuid.UUID
 	Amount       money.Kopecks
@@ -32,12 +34,23 @@ func (s *Service) Create(ctx context.Context, r PayoutRequest) (uuid.UUID, error
 	}
 	latest, err := s.Store.LatestPayout(ctx, r.PlacementID, true)
 	switch {
-	case err == nil && latest.Status != domain.StatusFailed:
+	// После перехода на выплаты за период старые попытки разбираются отдельно.
+	// Повтор события приёмки не должен перезапускать неудавшуюся выплату.
+	case err == nil && (latest.Status != domain.StatusFailed || s.monthly(r.BloggerOrgID)):
 		s.log.DebugContext(ctx, "payout already exists", logx.KeyOp, op, KeyPlacementID, r.PlacementID, KeyPayoutID, latest.ID,
 			"status", latest.Status)
 		return latest.ID, nil
 	case err != nil && !errors.Is(err, domain.ErrNotFound):
 		return uuid.Nil, err
+	}
+	if store, ok := s.Store.(domain.PeriodStore); ok {
+		reserved, lookupErr := store.ReservedPeriod(ctx, r.PlacementID)
+		if lookupErr != nil {
+			return uuid.Nil, lookupErr
+		}
+		if reserved != uuid.Nil {
+			return reserved, nil
+		}
 	}
 	payee, err := s.Organizations.ForPayout(ctx, r.BloggerOrgID)
 	if err != nil {
@@ -56,6 +69,9 @@ func (s *Service) Create(ctx context.Context, r PayoutRequest) (uuid.UUID, error
 	p, err := domain.NewPayout(ids.New(), r.PlacementID, r.BloggerOrgID, method, contractorID, r.Amount, now)
 	if err != nil {
 		return uuid.Nil, err
+	}
+	if method == domain.MethodRocketwork && latest.ID == uuid.Nil && s.monthly(r.BloggerOrgID) {
+		return s.accumulatePeriod(ctx, p, r.AcceptedAt)
 	}
 	if latest.ID != uuid.Nil {
 		p.Attempt = latest.Attempt + 1

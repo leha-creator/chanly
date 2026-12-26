@@ -23,7 +23,22 @@ func (s *Service) preparePayoutWorkflow(ctx context.Context, p domain.Payout) (d
 	terms.Amount = p.Amount
 	terms.ExecutorID = b.ExecutorID
 	terms.EmploymentKind = b.EmploymentKind
-	if s.Config.ActTemplates != nil {
+	if p.IsPeriod() {
+		if s.Config.ActTemplates == nil {
+			return domain.Workflow{}, domain.ErrInvalidPayout
+		}
+		batch, err := s.loadPayoutPeriod(ctx, p)
+		if err != nil {
+			return domain.Workflow{}, err
+		}
+		if len(batch.Lines) == 0 || (batch.Lines[0].Facts.LegalType == domain.SelfEmployed) != (b.EmploymentKind == "selfemployed") {
+			return domain.Workflow{}, domain.ErrInvalidPayout
+		}
+		terms, err = terms.WithPeriodAct(p, batch, *s.Config.ActTemplates, s.Clock.Now())
+		if err != nil {
+			return domain.Workflow{}, err
+		}
+	} else if s.Config.ActTemplates != nil {
 		if s.ActSource == nil {
 			return domain.Workflow{}, fmt.Errorf("%w: act source missing", domain.ErrInvalidPayout)
 		}

@@ -152,13 +152,8 @@ func (s *Service) lockRejectedAttempt(ctx context.Context, store domain.Workflow
 	if latest.ID != id {
 		return domain.Payout{}, domain.Workflow{}, domain.ErrPayoutNotRetryable
 	}
-	info, err := s.Placements.Info(ctx, p.PlacementID)
-	if err != nil {
+	if err := s.checkPayoutPlacements(ctx, p); err != nil {
 		return domain.Payout{}, domain.Workflow{}, err
 	}
-	if info.Status != domain.PlacementStatusAccepted || info.BloggerOrgID != p.BloggerOrganizationID || info.PayoutAmount != amount {
-		return domain.Payout{}, domain.Workflow{}, domain.ErrPlacementState
-	}
-
 	return p, current, nil
 }

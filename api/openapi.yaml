@@ -6920,10 +6920,29 @@ components:
       required: [publish_at]
       properties:
         publish_at: { type: string, format: date-time }
+    PayoutPeriodLine:
+      type: object
+      required: [placement_id, amount, order_number, channel_title]
+      properties:
+        order_number: { type: integer, format: int64 }
+        channel_title: { type: string }
+        placement_id: { $ref: '#/components/schemas/Uuid' }
+        amount: { $ref: '#/components/schemas/Money' }
+    PayoutPeriod:
+      type: object
+      description: 'Месяц приёмки по Москве. Сумма выплаты относится ко всем строкам. Верхнеуровневые placement_id, order_number и channel относятся к первому размещению реестра.'
+      required: [month, items]
+      properties:
+        month: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+        items:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/PayoutPeriodLine' }
     Payout:
       type: object
       required: [id, placement_id, order_number, channel, amount, status, method, attempt, created_at]
       properties:
+        period: { $ref: '#/components/schemas/PayoutPeriod' }
         workflow: { $ref: '#/components/schemas/RocketworkWorkflow' }
         reconciliation_required: { type: boolean }
         id: { $ref: '#/components/schemas/Uuid' }
@@ -6974,6 +6993,10 @@ components:
       type: object
       required: [received_amount, in_progress_amount, count]
       properties:
+        accruing_periods:
+          type: array
+          description: 'Начисления до закрытия месяца. Суммы в копейках, каждая строка входит в in_progress_amount один раз.'
+          items: { $ref: '#/components/schemas/PayoutPeriod' }
         received_amount:
           allOf: [{ $ref: '#/components/schemas/Money' }]
           description: Выплачено (succeeded)

@@ -87,6 +87,17 @@ func statusOf(v app.ContractorView) apigen.RocketworkStatus {
 	}
 }
 
+func periodOf(period *domain.PeriodBreakdown) *apigen.PayoutPeriod {
+	if period == nil {
+		return nil
+	}
+	out := &apigen.PayoutPeriod{Month: period.Month, Items: make([]apigen.PayoutPeriodLine, 0, len(period.Items))}
+	for _, item := range period.Items {
+		out.Items = append(out.Items, apigen.PayoutPeriodLine{PlacementId: item.PlacementID, Amount: int64(item.Amount), OrderNumber: item.OrderNumber, ChannelTitle: item.ChannelTitle})
+	}
+	return out
+}
+
 func payoutOf(it app.PayoutItem) apigen.Payout {
 	p := it.Payout
 	reconcile := p.ReconciliationRequired
@@ -94,6 +105,7 @@ func payoutOf(it app.PayoutItem) apigen.Payout {
 		reconcile = false
 	}
 	out := apigen.Payout{
+		Period:                 periodOf(it.Period),
 		ReconciliationRequired: &reconcile,
 		Id:                     p.ID, PlacementId: p.PlacementID, OrderNumber: it.Brief.OrderNumber,
 		Channel: apigen.ChannelRef{Id: it.Brief.ChannelID, Title: it.Brief.ChannelTitle},
@@ -157,7 +169,15 @@ func (h *Handlers) GetBloggerPayoutSummary(ctx context.Context, _ apigen.GetBlog
 		return nil, toAPIError(err)
 	}
 	h.log.DebugContext(ctx, "payout summary read", logx.KeyOp, "Payout.Summary", logx.KeyOrganizationID, org)
-	return apigen.GetBloggerPayoutSummary200JSONResponse{ReceivedAmount: int64(s.Received),
+	var open *[]apigen.PayoutPeriod
+	if len(s.Accruing) > 0 {
+		periods := make([]apigen.PayoutPeriod, 0, len(s.Accruing))
+		for _, p := range s.Accruing {
+			periods = append(periods, *periodOf(&p))
+		}
+		open = &periods
+	}
+	return apigen.GetBloggerPayoutSummary200JSONResponse{AccruingPeriods: open, ReceivedAmount: int64(s.Received),
 		InProgressAmount: int64(s.InProgress), Count: s.Count}, nil
 }
 

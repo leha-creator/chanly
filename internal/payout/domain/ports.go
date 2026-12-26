@@ -73,6 +73,7 @@ type Cursor struct {
 
 // Summary — итоги выплат организации для blg/payouts.
 type Summary struct {
+	Accruing []PeriodBreakdown
 	Received   money.Kopecks
 	InProgress money.Kopecks
 	Count      int

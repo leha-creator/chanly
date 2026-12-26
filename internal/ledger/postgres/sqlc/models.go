@@ -869,6 +869,24 @@ type Payout struct {
 	ReconciliationRequired bool
 }
 
+type PayoutPeriod struct {
+	ID             uuid.UUID
+	OrganizationID uuid.UUID
+	AnchorID       uuid.UUID
+	StartsAt       time.Time
+	EndsAt         time.Time
+	AllowAutomatic bool
+	ClosedAt       *time.Time
+}
+
+type PayoutPeriodItem struct {
+	PlacementID uuid.UUID
+	PeriodID    uuid.UUID
+	Amount      int64
+	AcceptedAt  time.Time
+	Facts       []byte
+}
+
 type PayoutReviewDefault struct {
 	Singleton bool
 	Manual    bool

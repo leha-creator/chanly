@@ -163,7 +163,7 @@ type PlacementPayouts struct{ Svc *payoutapp.Service }
 var _ placementdomain.Payouts = PlacementPayouts{}
 
 func (p PlacementPayouts) Create(ctx context.Context, r placementdomain.PayoutRequest) (uuid.UUID, error) {
-	return p.Svc.Create(ctx, payoutapp.PayoutRequest{PlacementID: r.PlacementID, BloggerOrgID: r.BloggerOrgID, Amount: r.Amount})
+	return p.Svc.Create(ctx, payoutapp.PayoutRequest{PlacementID: r.PlacementID, BloggerOrgID: r.BloggerOrgID, Amount: r.Amount, AcceptedAt: r.AcceptedAt})
 }
 
 // NoPayouts — заглушка до подключения модуля выплат (I-1): принятие размещения выплату не создаёт.

@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/google/uuid"
 
@@ -48,10 +47,7 @@ func (s *Service) complete(ctx context.Context, id uuid.UUID, pp domain.Provider
 		if err := s.Store.UpdatePayout(ctx, &p); err != nil {
 			return err
 		}
-		if err := s.Ledger.Payout(ctx, p); err != nil {
-			return fmt.Errorf("%s: ledger: %w", op, err)
-		}
-		return s.Placements.MarkPaid(ctx, p.PlacementID, p.ID)
+		return s.settlePlacements(ctx, p)
 	})
 	if errors.Is(err, domain.ErrPlacementState) {
 		s.log.ErrorContext(ctx, "payout placement state mismatch", logx.KeyOp, op, KeyPayoutID, id, KeyPlacementID, p.PlacementID)
@@ -78,7 +74,7 @@ func (s *Service) complete(ctx context.Context, id uuid.UUID, pp domain.Provider
 	s.log.InfoContext(ctx, "payout succeeded", logx.KeyOp, op, KeyPayoutID, p.ID, KeyPlacementID, p.PlacementID,
 		KeyAttempt, p.Attempt, KeyAmount, int64(p.Amount), "provider_fee", int64(p.ProviderFee), KeyExternalID, p.ExternalID,
 		"method", p.Method)
-	s.notify(ctx, domain.Notice{Template: domain.NoticePayoutSucceeded, OrganizationID: p.BloggerOrganizationID, ObjectID: p.ID, PlacementID: p.PlacementID,
+	s.notify(ctx, domain.Notice{Template: domain.NoticePayoutSucceeded, OrganizationID: p.BloggerOrganizationID, ObjectID: p.ID, PlacementID: noticePlacement(p),
 		Data: map[string]any{"amount": int64(p.Amount), "receipt_url": p.ReceiptURL}})
 	s.resolve(ctx, AlertDepositInsufficient, payoutObject(p.ID))
 	return nil
@@ -115,7 +111,7 @@ func (s *Service) fail(ctx context.Context, id uuid.UUID, code domain.FailureCod
 	} else {
 		s.log.WarnContext(ctx, "payout failed", args...)
 	}
-	s.notify(ctx, domain.Notice{Template: domain.NoticePayoutFailed, OrganizationID: p.BloggerOrganizationID, ObjectID: p.ID, PlacementID: p.PlacementID,
+	s.notify(ctx, domain.Notice{Template: domain.NoticePayoutFailed, OrganizationID: p.BloggerOrganizationID, ObjectID: p.ID, PlacementID: noticePlacement(p),
 		Data: map[string]any{"reason": string(code)}})
 	return nil
 }

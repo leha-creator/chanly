@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math"
+	"sort"
 	"time"
 
 	"github.com/google/uuid"
@@ -21,11 +23,43 @@ const (
 
 // PayoutItem — строка blg/payouts: попытка, заказ и канал.
 type PayoutItem struct {
+	Period       *domain.PeriodBreakdown
 	Registry     *domain.RegistryEntry
 	ManualReview *bool
 	Workflow     *WorkflowView
 	domain.Payout
 	Brief domain.PlacementBrief
+}
+
+func (s *Service) attachPeriods(ctx context.Context, items []PayoutItem) error {
+	var ids []uuid.UUID
+	for _, it := range items {
+		if it.IsPeriod() {
+			ids = append(ids, it.PlacementID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	store, ok := s.Store.(domain.PeriodStore)
+	if !ok {
+		return domain.ErrProviderDisabled
+	}
+	periods, err := store.PeriodBreakdowns(ctx, ids, uuid.Nil)
+	if err != nil {
+		return err
+	}
+	for i := range items {
+		if !items[i].IsPeriod() {
+			continue
+		}
+		b, ok := periods[items[i].PlacementID]
+		if !ok {
+			return domain.ErrInvalidPayout
+		}
+		items[i].Period = &b
+	}
+	return nil
 }
 
 // PayoutPage — страница выплат; NextCursor пуст на последней странице.
@@ -95,6 +129,9 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, cursor string, limi
 		}
 		page.Items = append(page.Items, PayoutItem{Payout: p, Brief: briefs[p.PlacementID], Workflow: view})
 	}
+	if err := s.attachPeriods(ctx, page.Items); err != nil {
+		return PayoutPage{}, err
+	}
 	sum, err := s.Store.Summary(ctx, orgID)
 	if err != nil {
 		return PayoutPage{}, err
@@ -106,5 +143,32 @@ func (s *Service) List(ctx context.Context, orgID uuid.UUID, cursor string, limi
 
 // Summary — итоги blg/payouts: получено и в работе (getBloggerPayoutSummary).
 func (s *Service) Summary(ctx context.Context, orgID uuid.UUID) (domain.Summary, error) {
-	return s.Store.Summary(ctx, orgID)
+	periods, ok := s.Store.(domain.PeriodStore)
+	if !ok {
+		return s.Store.Summary(ctx, orgID)
+	}
+	var out domain.Summary
+	err := s.Tx.InTx(ctx, func(ctx context.Context) error {
+		// Hold open periods through the totals read to avoid double counting at close.
+		open, err := periods.PeriodBreakdowns(ctx, nil, orgID)
+		if err != nil {
+			return err
+		}
+		out, err = s.Store.Summary(ctx, orgID)
+		if err != nil {
+			return err
+		}
+		for _, period := range open {
+			out.Accruing = append(out.Accruing, period)
+			for _, item := range period.Items {
+				if item.Amount <= 0 || item.Amount > math.MaxInt64-out.InProgress {
+					return domain.ErrInvalidPayout
+				}
+				out.InProgress += item.Amount
+			}
+		}
+		sort.Slice(out.Accruing, func(i, j int) bool { return out.Accruing[i].Month > out.Accruing[j].Month })
+		return nil
+	})
+	return out, err
 }

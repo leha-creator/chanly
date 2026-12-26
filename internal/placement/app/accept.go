@@ -158,7 +158,7 @@ func (s *Service) settle(ctx context.Context, op string, o domain.Order, p *doma
 	if d.PayoutAmount > 0 && s.Payouts != nil {
 		var err error
 		if payoutID, err = s.Payouts.Create(ctx, domain.PayoutRequest{PlacementID: p.ID, BloggerOrgID: p.BloggerOrgID,
-			Amount: d.PayoutAmount}); err != nil {
+			Amount: d.PayoutAmount, AcceptedAt: p.StatusChangedAt}); err != nil {
 			return uuid.Nil, err
 		}
 	}

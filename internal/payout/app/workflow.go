@@ -181,12 +181,8 @@ func (s *Service) saveWorkflowDocuments(ctx context.Context, store domain.Workfl
 }
 
 func (s *Service) beforeWorkflowWrite(ctx context.Context, p domain.Payout, terms *domain.AgreementTerms) error {
-	info, err := s.Placements.Info(ctx, p.PlacementID)
-	if err != nil {
+	if err := s.checkPayoutPlacements(ctx, p); err != nil {
 		return err
-	}
-	if info.Status != domain.PlacementStatusAccepted || info.BloggerOrgID != p.BloggerOrganizationID || info.PayoutAmount != p.Amount {
-		return domain.ErrPlacementState
 	}
 	c, err := s.Store.ContractorByID(ctx, p.ContractorID, false)
 	if err != nil {
@@ -546,12 +542,10 @@ func (s *Service) claimWorkflowOperation(ctx context.Context, store domain.Workf
 		if (w.Phase == "cancel_requested") != (o.Action == "cancel") {
 			return domain.ErrInvalidPayoutState
 		}
-		info, err := s.Placements.Info(ctx, p.PlacementID)
-		if err != nil {
-			return err
-		}
-		if o.Action != "cancel" && (info.Status != domain.PlacementStatusAccepted || info.BloggerOrgID != p.BloggerOrganizationID || info.PayoutAmount != p.Amount) {
-			return domain.ErrPlacementState
+		if o.Action != "cancel" {
+			if err := s.checkPayoutPlacements(ctx, p); err != nil {
+				return err
+			}
 		}
 		claimed, err = store.TransitionOperation(ctx, o, domain.OperationInFlight)
 		if err != nil || !claimed {

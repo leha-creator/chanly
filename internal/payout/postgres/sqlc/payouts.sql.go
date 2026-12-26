@@ -164,7 +164,12 @@ WITH candidates AS (
    AND (NOT $6::bool OR p.created_at >= $7)
    AND (NOT $8::bool OR p.created_at < $9)
    AND ($10::text='' OR strpos(lower(org.name),lower($10))>0 OR strpos(lower(ch.title),lower($10))>0
-        OR ord.number::text = $10 OR EXISTS (SELECT 1 FROM payout history
+        OR ord.number::text = $10 OR EXISTS (
+           SELECT 1 FROM payout_period h JOIN payout_period_item i ON i.period_id=h.id
+           JOIN placement pl2 ON pl2.id=i.placement_id JOIN "order" ord2 ON ord2.id=pl2.order_id
+           JOIN channel ch2 ON ch2.id=pl2.channel_id WHERE h.anchor_id=p.placement_id
+           AND (ord2.number::text = $10 OR strpos(lower(ch2.title),lower($10))>0))
+        OR EXISTS (SELECT 1 FROM payout history
            LEFT JOIN rocketwork_workflow hw ON hw.payout_id=history.id
            WHERE history.placement_id=p.placement_id AND (history.id::text=lower($10) OR hw.task_id::text = $10)))
 ), stages AS MATERIALIZED (
@@ -603,7 +608,9 @@ func (q *Queries) ListPayouts(ctx context.Context, arg ListPayoutsParams) ([]Pay
 }
 
 const listPlacementPayouts = `-- name: ListPlacementPayouts :many
-SELECT id, placement_id, blogger_organization_id, method, rocketwork_contractor_id, amount, attempt, status, external_id, provider_fee, receipt_url, bank_reference, failure_code, failure_message, sent_at, completed_at, idempotency_key, lock_version, created_by, created_at, updated_at, reconciliation_required FROM payout WHERE placement_id = $1 ORDER BY attempt DESC
+SELECT p.id, p.placement_id, p.blogger_organization_id, p.method, p.rocketwork_contractor_id, p.amount, p.attempt, p.status, p.external_id, p.provider_fee, p.receipt_url, p.bank_reference, p.failure_code, p.failure_message, p.sent_at, p.completed_at, p.idempotency_key, p.lock_version, p.created_by, p.created_at, p.updated_at, p.reconciliation_required FROM payout p WHERE p.placement_id = COALESCE(
+    (SELECT h.anchor_id FROM payout_period_item i JOIN payout_period h ON h.id=i.period_id WHERE i.placement_id = $1::uuid), $1::uuid)
+ORDER BY p.attempt DESC
 `
 
 // Попытки выплаты размещения для карточки администратора, новые сверху.

@@ -49,12 +49,18 @@ func (s *Service) Retry(ctx context.Context, payoutID, adminID uuid.UUID, reason
 		if latest.ID != p.ID {
 			return fmt.Errorf("%w: attempt %d is not the latest (%d)", domain.ErrPayoutNotRetryable, p.Attempt, latest.Attempt)
 		}
-		info, err := s.Placements.Info(ctx, p.PlacementID)
-		if err != nil {
-			return err
-		}
-		if info.Status != domain.PlacementStatusAccepted {
-			return fmt.Errorf("%w: placement is %s", domain.ErrPayoutNotRetryable, info.Status)
+		if p.IsPeriod() {
+			if err := s.checkPayoutPlacements(ctx, p); err != nil {
+				return err
+			}
+		} else {
+			info, err := s.Placements.Info(ctx, p.PlacementID)
+			if err != nil {
+				return err
+			}
+			if info.Status != domain.PlacementStatusAccepted {
+				return fmt.Errorf("%w: placement is %s", domain.ErrPayoutNotRetryable, info.Status)
+			}
 		}
 		c, err := s.Store.ContractorByOrg(ctx, p.BloggerOrganizationID, false)
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
@@ -65,6 +71,11 @@ func (s *Service) Retry(ctx context.Context, payoutID, adminID uuid.UUID, reason
 		}
 		if err := s.Store.InsertPayout(ctx, next); err != nil {
 			return err
+		}
+		if next.IsPeriod() {
+			if err := s.preparePeriod(ctx, next, false); err != nil {
+				return err
+			}
 		}
 		if err := s.Jobs.Enqueue(ctx, job.Job{Kind: KindSendPayout, DedupeKey: SendKey(next.ID),
 			Payload: PayoutPayload{PayoutID: next.ID}, MaxAttempts: SendAttempts}); err != nil {

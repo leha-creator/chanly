@@ -128,6 +128,9 @@ func (s *Service) briefsWithWorkflows(ctx context.Context, rows []domain.Payout,
 		}
 		out = append(out, item)
 	}
+	if err := s.attachPeriods(ctx, out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 

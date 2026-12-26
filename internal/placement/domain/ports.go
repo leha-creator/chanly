@@ -385,6 +385,7 @@ func CallPriorityFrom(ctx context.Context) CallPriority {
 
 // PayoutRequest — создать выплату блогеру по принятому размещению (R-4).
 type PayoutRequest struct {
+	AcceptedAt   time.Time
 	PlacementID  uuid.UUID
 	BloggerOrgID uuid.UUID
 	Amount       money.Kopecks

@@ -70,7 +70,7 @@ func (a ActVariables) Validate() error {
 	return nil
 }
 
-// WithAct freezes one accepted placement per payout, preserving the existing immediate payout model.
+// WithAct freezes the facts of one placement, also used to build a period row.
 func (t AgreementTerms) WithAct(p Payout, data ActData, templates ActTemplates, at time.Time) (AgreementTerms, error) {
 	if err := templates.Validate(); err != nil {
 		return t, err
@@ -96,7 +96,6 @@ func (t AgreementTerms) WithAct(p Payout, data ActData, templates ActTemplates, 
 	default:
 		return t, fmt.Errorf("%w: act payee", ErrInvalidPayout)
 	}
-	moscow := time.FixedZone("MSK", 3*60*60)
 	t.SignatureForm, t.Category = "online", "выплата"
 	t.DocumentNumber, t.DocumentDate = "CH-"+p.ID.String(), at.In(moscow).Format(time.DateOnly)
 	t.PeriodFrom, t.PeriodTo = data.PublishedAt.In(moscow).Format(time.DateOnly), data.RemovedAt.In(moscow).Format(time.DateOnly)

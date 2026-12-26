@@ -15,6 +15,8 @@ import (
 const acceptedUnpaid = `-- name: AcceptedUnpaid :many
 SELECT p.id, p.status_changed_at FROM placement p
 WHERE p.status = 'accepted' AND p.status_changed_at < $1
+AND NOT EXISTS (SELECT 1 FROM payout_period_item i JOIN payout_period h ON h.id=i.period_id
+                WHERE i.placement_id=p.id AND h.ends_at >= $1)
 ORDER BY p.status_changed_at LIMIT 1000
 `
 

@@ -107,7 +107,12 @@ WITH candidates AS (
    AND (NOT @has_from::bool OR p.created_at >= @from_at)
    AND (NOT @has_to::bool OR p.created_at < @to_at)
    AND (@needle::text='' OR strpos(lower(org.name),lower(@needle))>0 OR strpos(lower(ch.title),lower(@needle))>0
-        OR ord.number::text = @needle OR EXISTS (SELECT 1 FROM payout history
+        OR ord.number::text = @needle OR EXISTS (
+           SELECT 1 FROM payout_period h JOIN payout_period_item i ON i.period_id=h.id
+           JOIN placement pl2 ON pl2.id=i.placement_id JOIN "order" ord2 ON ord2.id=pl2.order_id
+           JOIN channel ch2 ON ch2.id=pl2.channel_id WHERE h.anchor_id=p.placement_id
+           AND (ord2.number::text = @needle OR strpos(lower(ch2.title),lower(@needle))>0))
+        OR EXISTS (SELECT 1 FROM payout history
            LEFT JOIN rocketwork_workflow hw ON hw.payout_id=history.id
            WHERE history.placement_id=p.placement_id AND (history.id::text=lower(@needle) OR hw.task_id::text = @needle)))
 ), stages AS MATERIALIZED (
@@ -188,4 +193,6 @@ GROUP BY status ORDER BY status;
 
 -- name: ListPlacementPayouts :many
 -- Попытки выплаты размещения для карточки администратора, новые сверху.
-SELECT * FROM payout WHERE placement_id = @placement_id ORDER BY attempt DESC;
+SELECT p.* FROM payout p WHERE p.placement_id = COALESCE(
+    (SELECT h.anchor_id FROM payout_period_item i JOIN payout_period h ON h.id=i.period_id WHERE i.placement_id = @placement_id::uuid), @placement_id::uuid)
+ORDER BY p.attempt DESC;

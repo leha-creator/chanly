@@ -136,6 +136,9 @@ func (p Payout) NextAttempt(id, contractorID, adminID uuid.UUID, now time.Time) 
 	if err != nil {
 		return Payout{}, err
 	}
+	if p.IsPeriod() {
+		next.IdempotencyKey = PeriodKey(next.ID)
+	}
 	next.Attempt = p.Attempt + 1
 	next.CreatedBy = adminID
 	return next, nil

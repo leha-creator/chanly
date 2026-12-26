@@ -26,6 +26,7 @@ import (
 const (
 	KindEnsureContractor = "ensure_contractor"
 	KindPollContractor   = "poll_contractor"
+	KindClosePeriod      = "close_payout_period"
 	KindSendPayout       = "send_payout"
 	KindPollPayout       = "poll_payout"
 	KindCheckDeposit     = "check_rocketwork_deposit"
@@ -94,6 +95,8 @@ func organizationObject(orgID uuid.UUID) string  { return "organization:" + orgI
 
 // Config — параметры модуля (07 §8).
 type Config struct {
+	MonthlyOrgs           []string
+	MonthlyAutomatic      bool
 	ActTemplates          *domain.ActTemplates
 	WithdrawalDestination *domain.WithdrawalDestination
 	AgreementTemplate     *domain.AgreementTerms
@@ -262,6 +265,12 @@ func (s *Service) notify(ctx context.Context, n domain.Notice) {
 			data[k] = v
 		}
 		n.Data = data
+	}
+	if n.PlacementID == uuid.Nil && (n.Template == domain.NoticePayoutSent || n.Template == domain.NoticePayoutSucceeded || n.Template == domain.NoticePayoutFailed) {
+		if n.Data == nil {
+			n.Data = map[string]any{}
+		}
+		n.Data["monthly"] = true
 	}
 	if err := s.Notifier.Notify(ctx, n); err != nil {
 		s.log.WarnContext(ctx, "payout notice failed", logx.KeyOp, "Payout.Notify", "template", n.Template, logx.KeyError, err.Error())

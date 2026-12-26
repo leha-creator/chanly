@@ -25,6 +25,9 @@ func (s *Service) Send(ctx context.Context, payoutID uuid.UUID, attempt int) err
 	if err != nil {
 		return err
 	}
+	if p.IsPeriod() && s.Config.ProviderScope == nil {
+		return domain.ErrProviderDisabled
+	}
 	if s.Config.ProviderScope != nil && p.Method == domain.MethodRocketwork {
 		return s.DrivePayout(ctx, payoutID)
 	}
@@ -117,7 +120,7 @@ func (s *Service) sent(ctx context.Context, log *slog.Logger, p domain.Payout, p
 		return err
 	}
 	log.InfoContext(ctx, "payout sent", KeyExternalID, pp.ExternalID, KeyAmount, int64(p.Amount))
-	s.notify(ctx, domain.Notice{Template: domain.NoticePayoutSent, OrganizationID: p.BloggerOrganizationID, ObjectID: p.ID, PlacementID: p.PlacementID,
+	s.notify(ctx, domain.Notice{Template: domain.NoticePayoutSent, OrganizationID: p.BloggerOrganizationID, ObjectID: p.ID, PlacementID: noticePlacement(p),
 		Data: map[string]any{"amount": int64(p.Amount)}})
 	s.resolve(ctx, AlertDepositInsufficient, payoutObject(p.ID))
 	if _, err := s.apply(ctx, p.ID, pp); err != nil {

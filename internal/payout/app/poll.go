@@ -23,6 +23,9 @@ func (s *Service) PollPayout(ctx context.Context, payoutID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	if p.IsPeriod() && s.Config.ProviderScope == nil {
+		return domain.ErrProviderDisabled
+	}
 	if s.Config.ProviderScope != nil && p.Method == domain.MethodRocketwork {
 		return s.DrivePayout(ctx, payoutID)
 	}

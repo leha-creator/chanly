@@ -38,6 +38,13 @@ func Register(w *job.Worker, d *inbound.Dispatcher, svc *app.Service, opts Optio
 		}
 		return svc.RunOnboardingJob(ctx, p)
 	}, job.HandlerOptions{})
+	w.Register(app.KindClosePeriod, func(ctx context.Context, r job.Running) error {
+		p, err := decodePayout(r)
+		if err != nil {
+			return err
+		}
+		return svc.ClosePeriod(ctx, p.PayoutID)
+	}, job.HandlerOptions{ObjectRef: payoutRef})
 	w.Register(app.KindSendPayout, func(ctx context.Context, r job.Running) error {
 		p, err := decodePayout(r)
 		if err != nil {

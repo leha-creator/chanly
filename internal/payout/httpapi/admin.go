@@ -92,7 +92,7 @@ func (h *Handlers) refs(ctx context.Context, items []app.PayoutItem) (adminref.R
 func adminPayoutOf(r adminref.Refs, it app.PayoutItem) apigen.AdminPayout {
 	base := payoutOf(it)
 	o := r.Org(it.BloggerOrganizationID)
-	out := apigen.AdminPayout{ManualReview: it.ManualReview, Id: base.Id, PlacementId: base.PlacementId, OrderNumber: base.OrderNumber, Channel: base.Channel,
+	out := apigen.AdminPayout{Period: base.Period, ManualReview: it.ManualReview, Id: base.Id, PlacementId: base.PlacementId, OrderNumber: base.OrderNumber, Channel: base.Channel,
 		Workflow: base.Workflow, ReconciliationRequired: base.ReconciliationRequired,
 		Amount: base.Amount, Status: base.Status, Method: base.Method, Attempt: base.Attempt, ReceiptUrl: base.ReceiptUrl,
 		FailureCode: base.FailureCode, FailureMessage: base.FailureMessage, CreatedAt: base.CreatedAt.UTC(),
@@ -240,9 +240,13 @@ func (h *Handlers) ExportAdminPayouts(ctx context.Context, req apigen.ExportAdmi
 	_ = w.Write(csvHeader)
 	for _, it := range items {
 		o := refs.Org(it.BloggerOrganizationID)
-		_ = w.Write([]string{mskTime(&it.CreatedAt), csvSafe(o.Name), logx.MaskINN(o.INN), strconv.FormatInt(it.Brief.OrderNumber, 10),
-			csvSafe(it.Brief.ChannelTitle), strconv.Itoa(it.Attempt), string(it.Method), rubles(it.Amount), string(it.Status),
-			string(it.FailureCode), csvSafe(it.BankReference), mskTime(it.CompletedAt), it.ID.String(), it.PlacementID.String()})
+		order, channel, placement := strconv.FormatInt(it.Brief.OrderNumber, 10), it.Brief.ChannelTitle, it.PlacementID.String()
+		if it.Period != nil {
+			order, channel, placement = "", fmt.Sprintf("За %s · размещений: %d", it.Period.Month, len(it.Period.Items)), ""
+		}
+		_ = w.Write([]string{mskTime(&it.CreatedAt), csvSafe(o.Name), logx.MaskINN(o.INN), order,
+			csvSafe(channel), strconv.Itoa(it.Attempt), string(it.Method), rubles(it.Amount), string(it.Status),
+			string(it.FailureCode), csvSafe(it.BankReference), mskTime(it.CompletedAt), it.ID.String(), placement})
 	}
 	w.Flush()
 	if err := w.Error(); err != nil {

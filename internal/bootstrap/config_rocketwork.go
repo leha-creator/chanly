@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	payoutapp "github.com/leha-creator/chanly/internal/payout/app"
 	payoutdomain "github.com/leha-creator/chanly/internal/payout/domain"
 	"github.com/leha-creator/chanly/internal/platform/money"
@@ -24,38 +26,40 @@ const (
 
 // RocketWorkConfig — Рокет Ворк и выплаты блогерам (05 §4, 06 §2.3, этап «Выплаты блогерам»).
 type RocketWorkConfig struct {
-	ActTemplatesEnabled        bool   `env:"ROCKETWORK_ACT_TEMPLATES_ENABLED"`
-	ActTemplateSelfEmployed    string `env:"ROCKETWORK_ACT_TEMPLATE_SELFEMPLOYED"`
-	ActTemplateEntrepreneur    string `env:"ROCKETWORK_ACT_TEMPLATE_ENTREPRENEUR"`
-	ActTemplateEntrepreneurNPD string `env:"ROCKETWORK_ACT_TEMPLATE_ENTREPRENEUR_NPD"`
-	CheckGatewayURL            string `env:"ROCKETWORK_CHECK_GATEWAY_URL"`
-	CheckGatewayToken          string `env:"ROCKETWORK_CHECK_GATEWAY_TOKEN"`
-	ControlDatabaseURL         string `env:"ROCKETWORK_CONTROL_DATABASE_URL"`
-	PolicyDatabaseURL          string `env:"ROCKETWORK_POLICY_DATABASE_URL"`
-	ArmingID                   string `env:"ROCKETWORK_CHECK_ARMING_ID"`
-	AccessMode                 string `env:"ROCKETWORK_ACCESS_MODE"`
-	Purpose                    string `env:"ROCKETWORK_PURPOSE"`
-	ProductionApproved         bool   `env:"ROCKETWORK_PRODUCTION_APPROVED"`
-	DevLiveApproved            bool   `env:"ROCKETWORK_DEV_LIVE_APPROVED"`
-	WithdrawalCompanyINN       string `env:"ROCKETWORK_WITHDRAWAL_COMPANY_INN"`
-	WithdrawalBIC              string `env:"ROCKETWORK_WITHDRAWAL_BIC"`
-	WithdrawalAccount          string `env:"ROCKETWORK_WITHDRAWAL_ACCOUNT"`
-	WithdrawalExecutorID       int64  `env:"ROCKETWORK_WITHDRAWAL_EXECUTOR_ID"`
-	TaskTitle                  string `env:"ROCKETWORK_TASK_TITLE"`
-	TaskDescription            string `env:"ROCKETWORK_TASK_DESCRIPTION"`
-	WorkflowEnabled            bool   `env:"ROCKETWORK_WORKFLOW_ENABLED"`
-	Target                     string `env:"ROCKETWORK_TARGET"`
-	AccountKey                 string `env:"ROCKETWORK_ACCOUNT_KEY"`
-	ContractMode               string `env:"ROCKETWORK_CONTRACT_MODE"`
-	DocumentName               string `env:"ROCKETWORK_DOCUMENT_NAME"`
-	DocumentNumber             string `env:"ROCKETWORK_DOCUMENT_NUMBER"`
-	DocumentDate               string `env:"ROCKETWORK_DOCUMENT_DATE"`
-	PeriodFrom                 string `env:"ROCKETWORK_PERIOD_FROM"`
-	PeriodTo                   string `env:"ROCKETWORK_PERIOD_TO"`
-	ActRequired                *bool  `env:"ROCKETWORK_ACT_REQUIRED"`
-	TaxRetention               *bool  `env:"ROCKETWORK_TAX_RETENTION"`
-	MaxCommission              *int64 `env:"ROCKETWORK_MAX_COMMISSION_KOPECKS"`
-	CommissionUnlimited        bool   `env:"ROCKETWORK_COMMISSION_UNLIMITED"`
+	MonthlyOrgs                []string `env:"PAYOUT_MONTHLY_ORGS" envSeparator:","`
+	MonthlyAutomatic           bool     `env:"PAYOUT_MONTHLY_AUTOMATIC"`
+	ActTemplatesEnabled        bool     `env:"ROCKETWORK_ACT_TEMPLATES_ENABLED"`
+	ActTemplateSelfEmployed    string   `env:"ROCKETWORK_ACT_TEMPLATE_SELFEMPLOYED"`
+	ActTemplateEntrepreneur    string   `env:"ROCKETWORK_ACT_TEMPLATE_ENTREPRENEUR"`
+	ActTemplateEntrepreneurNPD string   `env:"ROCKETWORK_ACT_TEMPLATE_ENTREPRENEUR_NPD"`
+	CheckGatewayURL            string   `env:"ROCKETWORK_CHECK_GATEWAY_URL"`
+	CheckGatewayToken          string   `env:"ROCKETWORK_CHECK_GATEWAY_TOKEN"`
+	ControlDatabaseURL         string   `env:"ROCKETWORK_CONTROL_DATABASE_URL"`
+	PolicyDatabaseURL          string   `env:"ROCKETWORK_POLICY_DATABASE_URL"`
+	ArmingID                   string   `env:"ROCKETWORK_CHECK_ARMING_ID"`
+	AccessMode                 string   `env:"ROCKETWORK_ACCESS_MODE"`
+	Purpose                    string   `env:"ROCKETWORK_PURPOSE"`
+	ProductionApproved         bool     `env:"ROCKETWORK_PRODUCTION_APPROVED"`
+	DevLiveApproved            bool     `env:"ROCKETWORK_DEV_LIVE_APPROVED"`
+	WithdrawalCompanyINN       string   `env:"ROCKETWORK_WITHDRAWAL_COMPANY_INN"`
+	WithdrawalBIC              string   `env:"ROCKETWORK_WITHDRAWAL_BIC"`
+	WithdrawalAccount          string   `env:"ROCKETWORK_WITHDRAWAL_ACCOUNT"`
+	WithdrawalExecutorID       int64    `env:"ROCKETWORK_WITHDRAWAL_EXECUTOR_ID"`
+	TaskTitle                  string   `env:"ROCKETWORK_TASK_TITLE"`
+	TaskDescription            string   `env:"ROCKETWORK_TASK_DESCRIPTION"`
+	WorkflowEnabled            bool     `env:"ROCKETWORK_WORKFLOW_ENABLED"`
+	Target                     string   `env:"ROCKETWORK_TARGET"`
+	AccountKey                 string   `env:"ROCKETWORK_ACCOUNT_KEY"`
+	ContractMode               string   `env:"ROCKETWORK_CONTRACT_MODE"`
+	DocumentName               string   `env:"ROCKETWORK_DOCUMENT_NAME"`
+	DocumentNumber             string   `env:"ROCKETWORK_DOCUMENT_NUMBER"`
+	DocumentDate               string   `env:"ROCKETWORK_DOCUMENT_DATE"`
+	PeriodFrom                 string   `env:"ROCKETWORK_PERIOD_FROM"`
+	PeriodTo                   string   `env:"ROCKETWORK_PERIOD_TO"`
+	ActRequired                *bool    `env:"ROCKETWORK_ACT_REQUIRED"`
+	TaxRetention               *bool    `env:"ROCKETWORK_TAX_RETENTION"`
+	MaxCommission              *int64   `env:"ROCKETWORK_MAX_COMMISSION_KOPECKS"`
+	CommissionUnlimited        bool     `env:"ROCKETWORK_COMMISSION_UNLIMITED"`
 	// Mode — fake | disabled | live; пусто — fake вне production и disabled в production.
 	Mode string `env:"ROCKETWORK_MODE"`
 	// BaseURL — адрес API; пусто — https://api.rocketwork.ru из OpenAPI.
@@ -134,6 +138,7 @@ func (c Config) RocketWorkWebhookSecret() []byte {
 func (c Config) PayoutAppConfig() payoutapp.Config {
 	r := c.RocketWork
 	result := payoutapp.Config{
+		MonthlyOrgs: r.MonthlyOrgs, MonthlyAutomatic: r.MonthlyAutomatic,
 		ProviderEnabled: c.RocketWorkMode() != RocketWorkDisabled,
 		PollFast:        r.PollFast, PollSlow: r.PollSlow, ContractorPollMaxAge: r.ContractorPollMaxAge,
 		DepositTolerance: money.Kopecks(r.DepositTolerance), NPDAnnualLimit: money.Kopecks(r.NPDAnnualLimit),
@@ -207,6 +212,17 @@ func (c Config) validateRocketWork(add func(field, reason string)) {
 	r := c.RocketWork
 	mode := c.RocketWorkMode()
 	c.validateRocketWorkIsolation(add)
+	if len(r.MonthlyOrgs) > 0 {
+		if c.PayoutAppConfig().ProviderScope == nil || !r.ActTemplatesEnabled {
+			add("PAYOUT_MONTHLY_ORGS", "requires the Rocket Work workflow and act templates")
+		}
+		for _, id := range r.MonthlyOrgs {
+			u, err := uuid.Parse(id)
+			if err != nil || u == uuid.Nil || u.String() != id {
+				add("PAYOUT_MONTHLY_ORGS", "expected canonical organization UUIDs separated by commas")
+			}
+		}
+	}
 	if mode == RocketWorkLive {
 		origin := r.BaseURL
 		if origin == "" {
