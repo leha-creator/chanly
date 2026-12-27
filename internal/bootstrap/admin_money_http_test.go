@@ -229,6 +229,17 @@ func TestAdminPayoutsHTTP(t *testing.T) {
 	expectStatus(t, mod.do(http.MethodGet, path, nil), http.StatusForbidden, "moderator details")
 	expectStatus(t, mod.do(http.MethodPost, path+"/approve", map[string]any{"action": "pay", "reason": "test", "token": "fake"}), http.StatusForbidden, "moderator approval")
 	expectStatus(t, mod.do(http.MethodPut, "/admin/payouts/review-mode", map[string]any{"mode": "automatic", "reason": "test", "revision": 1}), http.StatusForbidden, "moderator mode")
+	expectStatus(t, mod.do(http.MethodGet, "/admin/payouts/schedule", nil), http.StatusForbidden, "moderator schedule")
+	expectStatus(t, mod.do(http.MethodPut, "/admin/payouts/schedule", map[string]any{"mode": "monthly", "reason": "test", "revision": 1}), http.StatusForbidden, "moderator change")
+	var schedule struct {
+		Monthly  bool
+		Revision int64
+		Mode     string
+	}
+	s1.do(http.MethodGet, "/admin/payouts/schedule", nil).json(t, &schedule)
+	if schedule.Monthly || schedule.Mode != "individual" || schedule.Revision != 1 {
+		t.Fatalf("unexpected initial schedule: %+v", schedule)
+	}
 
 	var list page[struct {
 		ID      string `json:"id"`

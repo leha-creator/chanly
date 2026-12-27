@@ -3468,6 +3468,47 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/schedule:
+    get:
+      tags: [admin-payouts]
+      operationId: getPayoutSchedule
+      summary: Периодичность выплат
+      description: 'Роль: senior. Без параметров — общий режим. Допустим один из двух идентификаторов.'
+      parameters:
+        - { name: organization_id, in: query, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: placement_id, in: query, schema: { $ref: '#/components/schemas/Uuid' } }
+      responses:
+        '200':
+          description: Данные для администратора
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PayoutSchedule' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+    put:
+      tags: [admin-payouts]
+      operationId: setPayoutSchedule
+      summary: Изменить периодичность выплат
+      description: 'Роль: senior. Без параметров — общий режим. Допустим один из двух идентификаторов.'
+      parameters:
+        - { name: organization_id, in: query, schema: { $ref: '#/components/schemas/Uuid' } }
+        - { name: placement_id, in: query, schema: { $ref: '#/components/schemas/Uuid' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PayoutScheduleInput' }
+            example: { mode: individual, revision: 1, reason: Отдельная выплата }
+      responses:
+        '204': { description: Решение сохранено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/payouts/review-mode:
     get:
       tags: [admin-payouts]
@@ -7836,6 +7877,35 @@ components:
         text: { type: string, minLength: 1, maxLength: 2000 }
 
     # ------------------------------------------------ admin: payouts
+    PayoutSchedule:
+      type: object
+      required: [mode, monthly, inherited_monthly, available, revision, locked]
+      properties:
+        mode: { type: string, enum: [inherit, individual, monthly] }
+        monthly: { type: boolean }
+        inherited_monthly: { type: boolean }
+        organization_name: { type: string }
+        overrides: { type: integer, description: 'Число блогеров с собственным расписанием.' }
+        open_periods:
+          type: array
+          description: 'Незакрытые начисления выбранного блогера.'
+          items: { $ref: '#/components/schemas/PayoutPeriod' }
+        available: { type: boolean, description: 'Настроены рабочий процесс и шаблоны актов Рокет Ворк.' }
+        revision: { type: integer, format: int64 }
+        locked: { type: boolean, description: 'Размещение уже оплачивается отдельно, входит в закрытый период или недоступно.' }
+        period_id: { $ref: '#/components/schemas/Uuid' }
+        amount: { $ref: '#/components/schemas/Money' }
+    PayoutScheduleInput:
+      type: object
+      required: [mode, revision, reason]
+      properties:
+        mode: { type: string, enum: [inherit, individual, monthly] }
+        revision: { type: integer, format: int64, minimum: 1 }
+        reason: { type: string, minLength: 1, maxLength: 500 }
+        period_id:
+          type: string
+          format: uuid
+          description: 'Подтверждение вывода строки из открытого периода с созданием отдельной выплаты на ручном согласовании.'
     PayoutReviewMode:
       type: object
       required: [manual, revision]

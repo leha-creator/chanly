@@ -254,6 +254,14 @@ func (unimplemented) SetPayoutReviewMode(context.Context, apigen.SetPayoutReview
 	return nil, apperr.NotImplemented("setPayoutReviewMode")
 }
 
+func (unimplemented) GetPayoutSchedule(context.Context, apigen.GetPayoutScheduleRequestObject) (apigen.GetPayoutScheduleResponseObject, error) {
+	return nil, apperr.NotImplemented("getPayoutSchedule")
+}
+
+func (unimplemented) SetPayoutSchedule(context.Context, apigen.SetPayoutScheduleRequestObject) (apigen.SetPayoutScheduleResponseObject, error) {
+	return nil, apperr.NotImplemented("setPayoutSchedule")
+}
+
 func (unimplemented) GetAdminPayoutSummary(context.Context, apigen.GetAdminPayoutSummaryRequestObject) (apigen.GetAdminPayoutSummaryResponseObject, error) {
 	return nil, apperr.NotImplemented("getAdminPayoutSummary")
 }

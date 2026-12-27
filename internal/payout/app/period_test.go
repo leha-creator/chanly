@@ -14,7 +14,8 @@ import (
 	"github.com/leha-creator/chanly/internal/platform/money"
 )
 
-func TestPeriodWorkflowSingleDealAndAtomicSettlement(t *testing.T) {
+func setupScheduledBlogger(t *testing.T) (*env, *taskProvider, domain.Payout, func(money.Kopecks) (uuid.UUID, uuid.UUID)) {
+	t.Helper()
 	ctx := context.Background()
 	e, provider, initial := workflowEnv(t)
 	org := initial.BloggerOrganizationID
@@ -29,7 +30,13 @@ func TestPeriodWorkflowSingleDealAndAtomicSettlement(t *testing.T) {
 		data := domain.ActData{OrganizationID: po.BloggerOrganizationID, LegalType: domain.SelfEmployed, TaxRegime: "npd", OfferAcceptedAt: po.CreatedAt.Add(-72 * time.Hour), OrderNumber: 77, PublicationURL: "https://max.ru/published/77", TopHours: 1, DurationHours: 24, PublishedAt: po.CreatedAt.Add(-25 * time.Hour), RemovedAt: po.CreatedAt.Add(-time.Hour)}
 		return data, nil
 	})
-	accept := func(amount money.Kopecks) (periodID uuid.UUID) {
+	if _, err := e.d.Pool.Exec(ctx, "INSERT INTO blogger_profile(organization_id,created_at,updated_at) VALUES($1,now(),now()) ON CONFLICT DO NOTHING", org); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.ChangeSchedule(ctx, e.admin, domain.ScheduleScope{OrganizationID: org}, domain.ScheduleMonthly, 1, uuid.Nil, "проверка выплат за период"); err != nil {
+		t.Fatal(err)
+	}
+	accept := func(amount money.Kopecks) (periodID, lineID uuid.UUID) {
 		e.t.Helper()
 		p := ledgertest.NewPlacement(e.t, e.d.Pool, e.advertiser, amount)
 		e.placements.set(domain.PlacementInfo{ID: p.ID, Status: domain.PlacementStatusAccepted, BloggerOrgID: org, PayoutAmount: amount})
@@ -49,8 +56,16 @@ func TestPeriodWorkflowSingleDealAndAtomicSettlement(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return periodID
+		return periodID, p.ID
 	}
+
+	return e, provider, initial, accept
+}
+func TestPeriodWorkflowSingleDealAndAtomicSettlement(t *testing.T) {
+	ctx := context.Background()
+	e, provider, initial, acceptLine := setupScheduledBlogger(t)
+	org := initial.BloggerOrganizationID
+	accept := func(amount money.Kopecks) uuid.UUID { id, _ := acceptLine(amount); return id }
 	id := accept(12300)
 	if err := e.tx.InTx(ctx, func(ctx context.Context) error {
 		got, err := e.svc.Create(ctx, app.PayoutRequest{PlacementID: initial.PlacementID, BloggerOrgID: org, Amount: initial.Amount, AcceptedAt: e.clk.Now()})
@@ -124,5 +139,89 @@ func TestPeriodWorkflowSingleDealAndAtomicSettlement(t *testing.T) {
 	}
 	if e.count("SELECT count(*) FROM ledger_transaction WHERE payout_id=$1 AND placement_id IS NULL", p.ID) != 1 {
 		t.Fatal("expected a single ledger entry")
+	}
+}
+
+func TestScheduleDetachAnchorAndLastItem(t *testing.T) {
+	ctx := context.Background()
+	e, _, initial, accept := setupScheduledBlogger(t)
+	org := initial.BloggerOrganizationID
+	e.clk.Set(time.Now())
+	blog := domain.ScheduleScope{OrganizationID: org}
+	registry := domain.ScheduleScope{}
+	change := func(scope domain.ScheduleScope, mode string, rev int64, period uuid.UUID) error {
+		return e.svc.ChangeSchedule(ctx, e.admin, scope, mode, rev, period, "перепроверка графика")
+	}
+	if err := change(registry, domain.ScheduleMonthly, 1, uuid.Nil); err == nil {
+		t.Fatal("stale revision accepted")
+	}
+	if err := change(blog, domain.ScheduleIndividual, 2, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := change(registry, domain.ScheduleMonthly, 3, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	a, err := e.svc.PayoutSchedule(ctx, blog)
+	if err != nil || a.Monthly || !a.InheritedMonthly || a.Revision != 4 {
+		t.Fatalf("blogger exception lost: %+v %v", a, err)
+	}
+	if err := change(blog, domain.ScheduleInherit, 4, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	batch, first := accept(12300)
+	next, second := accept(9876)
+	if next != batch {
+		t.Fatal("missing second line")
+	}
+
+	if err := change(registry, domain.ScheduleIndividual, 5, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	// Global changes leave existing items alone. Explicit separation only.
+	for index, id := range []uuid.UUID{first, second} {
+		line := domain.ScheduleScope{PlacementID: id}
+		a, err = e.svc.PayoutSchedule(ctx, line)
+		if err != nil || a.PeriodID != batch || a.Locked || !a.Monthly {
+			t.Fatalf("unexpected open line: %+v %v", a, err)
+		}
+		rev := int64(6 + index)
+		if err := change(line, domain.ScheduleIndividual, rev, uuid.Nil); err == nil {
+			t.Fatal("unconfirmed split")
+		}
+		if err := change(line, domain.ScheduleIndividual, rev, batch); err != nil {
+			t.Fatal(err)
+		}
+		if err := change(line, domain.ScheduleIndividual, rev+1, batch); err == nil {
+			t.Fatal("duplicate split")
+		}
+		if e.count("SELECT count(*) FROM payout WHERE placement_id=$1", id) != 1 {
+			t.Fatal("duplicate payout")
+		}
+		paid, err := e.svc.Store.LatestPayout(ctx, id, false)
+		if err != nil || paid.IsPeriod() || paid.Amount != a.Amount || e.jobs(app.SendKey(paid.ID)) != 1 {
+			t.Fatal("missing individual payout", err)
+		}
+		manual, err := e.svc.Store.(domain.WorkflowStore).ManualReview(ctx, paid.ID)
+		if err != nil || !manual {
+			t.Fatal("detached payout was not held", err)
+		}
+		if index == 0 && e.count("SELECT count(*) FROM payout_period WHERE anchor_id=$1", second) != 1 {
+			t.Fatal("stale anchor")
+		}
+	}
+	if e.count("SELECT count(*) FROM payout_period WHERE id=$1", batch) != 0 {
+		t.Fatal("empty header left")
+	}
+	if err := e.svc.ClosePeriod(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if e.count("SELECT count(*) FROM payout WHERE id=$1", batch) != 0 {
+		t.Fatal("paid empty period")
+	}
+	if err := change(registry, domain.ScheduleMonthly, 8, uuid.Nil); err != nil {
+		t.Fatal(err)
+	}
+	if reopened, _ := accept(2550); reopened == batch {
+		t.Fatal("reused cancelled period")
 	}
 }

@@ -898,6 +898,22 @@ type PayoutReviewMode struct {
 	Manual   bool
 }
 
+type PayoutScheduleDefault struct {
+	Singleton bool
+	Monthly   bool
+	Revision  int64
+}
+
+type PayoutScheduleExclusion struct {
+	PlacementID uuid.UUID
+	Separate    bool
+}
+
+type PayoutScheduleOrg struct {
+	OrganizationID uuid.UUID
+	Monthly        *bool
+}
+
 type PayoutStepApproval struct {
 	PayoutID       uuid.UUID
 	Action         string

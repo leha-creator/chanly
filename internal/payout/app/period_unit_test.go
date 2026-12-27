@@ -115,8 +115,7 @@ func TestPeriodKeepsIndividualPayoutOnReplay(t *testing.T) {
 			}}
 			store.manual = true
 			ports := &monthlyPorts{}
-			svc := New(Deps{Log: logx.Discard(), Store: store, Organizations: store, Jobs: ports,
-				Config: Config{MonthlyOrgs: []string{org.String()}}})
+			svc := New(Deps{Log: logx.Discard(), Store: store, Organizations: store, Jobs: ports})
 			id, err := svc.Create(context.Background(), req)
 			if err != nil || id != store.prior.ID || len(store.attempts) != 0 || len(ports.scheduled) != 0 {
 				t.Fatalf("replayed acceptance: id=%v err=%v attempts=%d jobs=%d", id, err, len(store.attempts), len(ports.scheduled))
@@ -145,7 +144,7 @@ func TestPeriodCloseAndSettlementWithoutTransport(t *testing.T) {
 		MonthlyOrgs: []string{org.String()}, ProviderEnabled: true, MonthlyAutomatic: true, ProviderScope: &domain.ProviderScope{Environment: "local-emulator", Account: "synthetic"},
 		ActTemplates: &domain.ActTemplates{SelfEmployed: "Акт СМЗ", Entrepreneur: "Акт ИП", EntrepreneurNPD: "Акт ИП на НПД"}, AgreementTemplate: &domain.AgreementTerms{Currency: "RUB", Title: "Synthetic placement", Description: "Synthetic service", SignatureForm: "manual", DocumentNumber: "synthetic-1", DocumentDate: "2026-11-09", ActRequired: true, TaxRetention: false, MaxCommission: 100},
 	}})
-	if svc.monthly(uuid.New()) || !svc.monthly(org) {
+	if svc.automaticPilot(uuid.New()) || !svc.automaticPilot(org) {
 		t.Fatal("organization opt-in mismatch")
 	}
 	if err := svc.ClosePeriod(ctx, store.b.ID); err == nil || store.b.Closed {

@@ -20,7 +20,8 @@ func noticePlacement(p domain.Payout) uuid.UUID {
 	return p.PlacementID
 }
 
-func (s *Service) monthly(org uuid.UUID) bool {
+// Only explicitly allowlisted pilots can use the separate automatic approval flag.
+func (s *Service) automaticPilot(org uuid.UUID) bool {
 	return slices.Contains(s.Config.MonthlyOrgs, org.String())
 }
 
@@ -38,7 +39,7 @@ func (s *Service) accumulatePeriod(ctx context.Context, p domain.Payout, accepte
 		return uuid.Nil, domain.ErrInvalidPayout
 	}
 	from, to := domain.MonthWindow(accepted)
-	b := domain.Period{ID: p.ID, OrganizationID: p.BloggerOrganizationID, Start: from, End: to, AllowAutomatic: s.Config.MonthlyAutomatic}
+	b := domain.Period{ID: p.ID, OrganizationID: p.BloggerOrganizationID, Start: from, End: to, AllowAutomatic: s.Config.MonthlyAutomatic && s.automaticPilot(p.BloggerOrganizationID)}
 	line := domain.PeriodLine{PlacementID: p.PlacementID, Amount: p.Amount, AcceptedAt: accepted, Facts: facts}
 	id, first, err := store.Accumulate(ctx, b, line)
 	if err != nil {
@@ -70,6 +71,10 @@ func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
 		return domain.ErrProviderDisabled
 	}
 	preview, err := store.LoadPeriod(ctx, id, false)
+	// Removing the final line cancels the empty header, including on replay.
+	if errors.Is(err, domain.ErrNotFound) {
+		return nil
+	}
 	if err != nil || preview.Closed {
 		return err
 	}
@@ -97,6 +102,9 @@ func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
 	}
 	return s.Tx.InTx(ctx, func(ctx context.Context) error {
 		b, err := store.LoadPeriod(ctx, id, true)
+		if errors.Is(err, domain.ErrNotFound) {
+			return nil
+		}
 		if err != nil {
 			return err
 		}
@@ -159,7 +167,7 @@ func (s *Service) preparePeriod(ctx context.Context, p domain.Payout, allowAutom
 		return domain.ErrProviderDisabled
 	}
 	// The pilot requires senior approval even when individual payouts are automatic.
-	if !allowAutomatic || !s.Config.MonthlyAutomatic || !s.monthly(p.BloggerOrganizationID) {
+	if !allowAutomatic || !s.Config.MonthlyAutomatic || !s.automaticPilot(p.BloggerOrganizationID) {
 		manual, err := store.ManualReview(ctx, p.ID)
 		if err != nil {
 			return err

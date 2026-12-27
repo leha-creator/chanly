@@ -26,21 +26,20 @@ type PayoutRequest struct {
 
 // Create создаёт выплату в транзакции вызывающего (I-10): переход в accepted, проводка
 // settlement и выплата фиксируются вместе. Способ — по типу лица (R-3); для rocketwork —
-// задание send_payout (I-13). Живая выплата уже есть — её идентификатор без новой строки.
+// задание send_payout (I-13). Выплата уже есть — её идентификатор без новой строки.
 func (s *Service) Create(ctx context.Context, r PayoutRequest) (uuid.UUID, error) {
 	const op = "Payout.Create"
 	if r.Amount <= 0 {
 		return uuid.Nil, fmt.Errorf("%w: amount %d", domain.ErrInvalidPayout, r.Amount)
 	}
 	latest, err := s.Store.LatestPayout(ctx, r.PlacementID, true)
-	switch {
-	// После перехода на выплаты за период старые попытки разбираются отдельно.
-	// Повтор события приёмки не должен перезапускать неудавшуюся выплату.
-	case err == nil && (latest.Status != domain.StatusFailed || s.monthly(r.BloggerOrgID)):
+	// Перезапуск неудачной попытки — отдельная операция Retry с проверками и аудитом.
+	if err == nil {
 		s.log.DebugContext(ctx, "payout already exists", logx.KeyOp, op, KeyPlacementID, r.PlacementID, KeyPayoutID, latest.ID,
 			"status", latest.Status)
 		return latest.ID, nil
-	case err != nil && !errors.Is(err, domain.ErrNotFound):
+	}
+	if !errors.Is(err, domain.ErrNotFound) {
 		return uuid.Nil, err
 	}
 	if store, ok := s.Store.(domain.PeriodStore); ok {
@@ -70,16 +69,40 @@ func (s *Service) Create(ctx context.Context, r PayoutRequest) (uuid.UUID, error
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if method == domain.MethodRocketwork && latest.ID == uuid.Nil && s.monthly(r.BloggerOrgID) {
-		return s.accumulatePeriod(ctx, p, r.AcceptedAt)
+	if method == domain.MethodRocketwork {
+		monthly, err := s.scheduleAtAcceptance(ctx, r)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		if monthly {
+			return s.accumulatePeriod(ctx, p, r.AcceptedAt)
+		}
 	}
-	if latest.ID != uuid.Nil {
-		p.Attempt = latest.Attempt + 1
-	}
+	return s.insertIndividual(ctx, p, payee.LegalType == domain.SelfEmployed, false)
+}
+
+// insertIndividual records review requirements in the transaction before the send job is visible.
+func (s *Service) insertIndividual(ctx context.Context, p domain.Payout, selfEmployed, requireReview bool) (uuid.UUID, error) {
+	const op = "Payout.InsertIndividual"
 	if err := s.Store.InsertPayout(ctx, p); err != nil {
 		return uuid.Nil, err
 	}
-	if method == domain.MethodRocketwork {
+	if p.Method == domain.MethodRocketwork {
+		if requireReview {
+			workflow, ok := s.Store.(domain.WorkflowStore)
+			if !ok {
+				return uuid.Nil, domain.ErrProviderDisabled
+			}
+			manual, err := workflow.ManualReview(ctx, p.ID)
+			if err != nil {
+				return uuid.Nil, err
+			}
+			if !manual {
+				if err := workflow.EnableManualReview(ctx, p.ID); err != nil {
+					return uuid.Nil, err
+				}
+			}
+		}
 		if err := s.Jobs.Enqueue(ctx, job.Job{Kind: KindSendPayout, DedupeKey: SendKey(p.ID),
 			Payload: PayoutPayload{PayoutID: p.ID}, MaxAttempts: SendAttempts}); err != nil {
 			return uuid.Nil, err
@@ -88,7 +111,7 @@ func (s *Service) Create(ctx context.Context, r PayoutRequest) (uuid.UUID, error
 	s.log.InfoContext(ctx, "payout created", logx.KeyOp, op, KeyPayoutID, p.ID, KeyPlacementID, p.PlacementID,
 		logx.KeyOrganizationID, p.BloggerOrganizationID, "method", p.Method, KeyAmount, int64(p.Amount), KeyAttempt, p.Attempt,
 		KeyIdempotencyKey, p.IdempotencyKey)
-	if payee.LegalType == domain.SelfEmployed {
+	if selfEmployed {
 		s.checkNPD(ctx, p)
 	}
 	return p.ID, nil

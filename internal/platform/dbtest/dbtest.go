@@ -162,9 +162,14 @@ func (d *DB) Truncate(ctx context.Context) error {
 	_, err = d.Owner.Exec(ctx, "TRUNCATE "+strings.Join(tables, ", ")+" RESTART IDENTITY CASCADE")
 	if err == nil {
 		for _, name := range tables {
-			if name == "payout_review_default" {
+			switch name {
+			case "payout_review_default":
 				_, err = d.Owner.Exec(ctx, "INSERT INTO payout_review_default(manual) VALUES(true)")
-				break
+			case "payout_schedule_default":
+				_, err = d.Owner.Exec(ctx, "INSERT INTO payout_schedule_default(monthly) VALUES(false)")
+			}
+			if err != nil {
+				return err
 			}
 		}
 	}
