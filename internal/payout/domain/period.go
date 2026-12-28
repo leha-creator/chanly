@@ -87,7 +87,7 @@ func (b Period) ValidatePayout(p Payout) error {
 	if err != nil {
 		return err
 	}
-	if !p.IsPeriod() || p.Method != MethodRocketwork || p.PlacementID != b.Anchor || p.BloggerOrganizationID != b.OrganizationID || total != p.Amount || p.CreatedAt.Before(b.End) {
+	if !p.IsPeriod() || p.Method != MethodFor(b.Lines[0].Facts.LegalType) || p.PlacementID != b.Anchor || p.BloggerOrganizationID != b.OrganizationID || total != p.Amount || p.CreatedAt.Before(b.End) {
 		return fmt.Errorf("%w: payout period mismatch", ErrInvalidPayout)
 	}
 	return nil

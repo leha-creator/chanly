@@ -33,7 +33,7 @@ func (s *Service) PayoutSchedule(ctx context.Context, scope domain.ScheduleScope
 		return domain.Schedule{}, domain.ErrInvalidPayout
 	}
 	state, err := store.Schedule(ctx, scope)
-	state.Available = s.canGroup()
+	state.Available = state.Bank || s.canGroup()
 	return state, err
 }
 
@@ -60,7 +60,7 @@ func (s *Service) ChangeSchedule(ctx context.Context, admin uuid.UUID, scope dom
 		if period != uuid.Nil && mode != domain.ScheduleIndividual {
 			return domain.ErrInvalidPayoutState
 		}
-		if (mode == domain.ScheduleMonthly || (mode == domain.ScheduleInherit && before.InheritedMonthly)) && !s.canGroup() {
+		if (mode == domain.ScheduleMonthly || (mode == domain.ScheduleInherit && before.InheritedMonthly)) && !before.Bank && !s.canGroup() {
 			return domain.ErrProviderDisabled
 		}
 
@@ -105,14 +105,16 @@ func (s *Service) separateAccrual(ctx context.Context, store domain.ScheduleStor
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if domain.MethodFor(payee.LegalType) != domain.MethodRocketwork {
-		return uuid.Nil, domain.ErrInvalidPayoutState
+	method := domain.MethodFor(payee.LegalType)
+	var contractor uuid.UUID
+	if method == domain.MethodRocketwork {
+		c, err := s.Store.ContractorByOrg(ctx, old.OrganizationID, false)
+		if err != nil {
+			return uuid.Nil, err
+		}
+		contractor = c.ID
 	}
-	c, err := s.Store.ContractorByOrg(ctx, old.OrganizationID, false)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	p, err := domain.NewPayout(ids.New(), id, old.OrganizationID, domain.MethodRocketwork, c.ID, old.Amount, s.Clock.Now())
+	p, err := domain.NewPayout(ids.New(), id, old.OrganizationID, method, contractor, old.Amount, s.Clock.Now())
 	if err != nil {
 		return uuid.Nil, err
 	}

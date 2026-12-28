@@ -27,13 +27,17 @@ func (s *Service) automaticPilot(org uuid.UUID) bool {
 
 func (s *Service) accumulatePeriod(ctx context.Context, p domain.Payout, accepted time.Time) (uuid.UUID, error) {
 	store, ok := s.Store.(domain.PeriodStore)
-	if !ok || s.Config.ProviderScope == nil || s.Config.ActTemplates == nil || s.ActSource == nil || s.Config.AgreementTemplate == nil || !s.Config.ProviderEnabled || accepted.IsZero() {
+	if !ok || accepted.IsZero() || (p.Method == domain.MethodRocketwork && !s.canGroup()) {
 		return uuid.Nil, domain.ErrInvalidPayout
 	}
 	p.CreatedAt = accepted
-	facts, err := s.ActSource.ForAct(ctx, p)
-	if err != nil {
-		return uuid.Nil, err
+	facts := domain.ActData{OrganizationID: p.BloggerOrganizationID, LegalType: domain.LegalEntity}
+	if p.Method == domain.MethodRocketwork {
+		var err error
+		facts, err = s.ActSource.ForAct(ctx, p)
+		if err != nil {
+			return uuid.Nil, err
+		}
 	}
 	if facts.OrganizationID != p.BloggerOrganizationID {
 		return uuid.Nil, domain.ErrInvalidPayout
@@ -67,7 +71,7 @@ func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
 		}
 	}()
 	store, ok := s.Store.(domain.PeriodStore)
-	if !ok || s.Config.ProviderScope == nil || s.Config.ActTemplates == nil || s.Config.AgreementTemplate == nil || !s.Config.ProviderEnabled {
+	if !ok {
 		return domain.ErrProviderDisabled
 	}
 	preview, err := store.LoadPeriod(ctx, id, false)
@@ -81,24 +85,33 @@ func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
 	if now := s.Clock.Now(); now.Before(preview.End) {
 		return job.Postpone(domain.ErrInvalidPayoutState, preview.End.Sub(now))
 	}
-	workflow, ok := s.Store.(domain.WorkflowStore)
-	if !ok {
-		return domain.ErrProviderDisabled
+	if len(preview.Lines) == 0 {
+		return domain.ErrInvalidPayout
 	}
-	if _, err := workflow.ExecutorBinding(ctx, *s.Config.ProviderScope, preview.OrganizationID); errors.Is(err, domain.ErrNotFound) {
-		c, err := s.Store.ContractorByOrg(ctx, preview.OrganizationID, false)
-		if err != nil {
+	bank := preview.Lines[0].Facts.LegalType == domain.LegalEntity
+	if !bank {
+		if s.Config.ProviderScope == nil || s.Config.ActTemplates == nil || s.Config.AgreementTemplate == nil || !s.Config.ProviderEnabled {
+			return domain.ErrProviderDisabled
+		}
+		workflow, ok := s.Store.(domain.WorkflowStore)
+		if !ok {
+			return domain.ErrProviderDisabled
+		}
+		if _, err := workflow.ExecutorBinding(ctx, *s.Config.ProviderScope, preview.OrganizationID); errors.Is(err, domain.ErrNotFound) {
+			c, err := s.Store.ContractorByOrg(ctx, preview.OrganizationID, false)
+			if err != nil {
+				return err
+			}
+			resolved, err := s.resolveContractor(ctx, c)
+			if err != nil {
+				return err
+			}
+			if resolved.Status != domain.ContractorActive {
+				return s.workflowWait("executor not ready")
+			}
+		} else if err != nil {
 			return err
 		}
-		resolved, err := s.resolveContractor(ctx, c)
-		if err != nil {
-			return err
-		}
-		if resolved.Status != domain.ContractorActive {
-			return s.workflowWait("executor not ready")
-		}
-	} else if err != nil {
-		return err
 	}
 	return s.Tx.InTx(ctx, func(ctx context.Context) error {
 		b, err := store.LoadPeriod(ctx, id, true)
@@ -119,11 +132,16 @@ func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
 		if err != nil {
 			return err
 		}
-		contractor, err := s.Store.ContractorByOrg(ctx, b.OrganizationID, false)
-		if err != nil {
-			return err
+		method := domain.MethodFor(b.Lines[0].Facts.LegalType)
+		var contractorID uuid.UUID
+		if method == domain.MethodRocketwork {
+			contractor, err := s.Store.ContractorByOrg(ctx, b.OrganizationID, false)
+			if err != nil {
+				return err
+			}
+			contractorID = contractor.ID
 		}
-		p, err := domain.NewPayout(b.ID, b.Anchor, b.OrganizationID, domain.MethodRocketwork, contractor.ID, amount, now)
+		p, err := domain.NewPayout(b.ID, b.Anchor, b.OrganizationID, method, contractorID, amount, now)
 		if err != nil {
 			return err
 		}
@@ -146,6 +164,9 @@ func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
 		}
 		if err := s.Store.InsertPayout(ctx, p); err != nil {
 			return err
+		}
+		if method == domain.MethodBankTransfer {
+			return nil
 		}
 		if err := s.preparePeriod(ctx, p, b.AllowAutomatic); err != nil {
 			return err

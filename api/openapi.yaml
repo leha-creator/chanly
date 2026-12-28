@@ -7877,6 +7877,18 @@ components:
         text: { type: string, minLength: 1, maxLength: 2000 }
 
     # ------------------------------------------------ admin: payouts
+    PayoutBankDetails:
+      type: object
+      required: [name, inn, kpp, account, bank, bik, correspondent, vat]
+      properties:
+        name: { type: string }
+        inn: { type: string }
+        kpp: { type: string }
+        account: { type: string }
+        bank: { type: string }
+        bik: { type: string }
+        correspondent: { type: string }
+        vat: { type: string }
     PayoutSchedule:
       type: object
       required: [mode, monthly, inherited_monthly, available, revision, locked]
@@ -7886,6 +7898,9 @@ components:
         inherited_monthly: { type: boolean }
         organization_name: { type: string }
         overrides: { type: integer, description: 'Число блогеров с собственным расписанием.' }
+        bank_details: { $ref: '#/components/schemas/PayoutBankDetails' }
+        merge_preview: { $ref: '#/components/schemas/PayoutPeriod' }
+        merge_token: { type: string }
         open_periods:
           type: array
           description: 'Незакрытые начисления выбранного блогера.'
@@ -7901,6 +7916,7 @@ components:
       properties:
         mode: { type: string, enum: [inherit, individual, monthly] }
         revision: { type: integer, format: int64, minimum: 1 }
+        merge_token: { type: string, pattern: '^[a-f0-9]{64}$', description: 'При mode=monthly переносит предварительно проверенные выплаты организации в открытый месяц. Требует уже действующего ежемесячного графика.' }
         reason: { type: string, minLength: 1, maxLength: 500 }
         period_id:
           type: string

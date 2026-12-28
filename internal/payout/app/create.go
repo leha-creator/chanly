@@ -69,14 +69,12 @@ func (s *Service) Create(ctx context.Context, r PayoutRequest) (uuid.UUID, error
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if method == domain.MethodRocketwork {
-		monthly, err := s.scheduleAtAcceptance(ctx, r)
-		if err != nil {
-			return uuid.Nil, err
-		}
-		if monthly {
-			return s.accumulatePeriod(ctx, p, r.AcceptedAt)
-		}
+	monthly, err := s.scheduleAtAcceptance(ctx, r)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if monthly {
+		return s.accumulatePeriod(ctx, p, r.AcceptedAt)
 	}
 	return s.insertIndividual(ctx, p, payee.LegalType == domain.SelfEmployed, false)
 }

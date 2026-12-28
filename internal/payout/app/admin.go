@@ -124,11 +124,24 @@ func (s *Service) MarkLegalPaid(ctx context.Context, payoutID, adminID, approver
 		if err := s.Store.UpdatePayout(ctx, &p); err != nil {
 			return err
 		}
-		if err := s.Ledger.LegalPayout(ctx, p, adminID, reason+" (п/п "+bankRef+")"); err != nil {
+		lines, err := s.payoutLines(ctx, p)
+		if err != nil {
+			return err
+		}
+		posting := p
+		if p.IsPeriod() {
+			if err := s.checkLines(ctx, p, lines); err != nil {
+				return err
+			}
+			posting.PlacementID = uuid.Nil
+		}
+		if err := s.Ledger.LegalPayout(ctx, posting, adminID, reason+" (п/п "+bankRef+")"); err != nil {
 			return fmt.Errorf("%s: ledger: %w", op, err)
 		}
-		if err := s.Placements.MarkPaid(ctx, p.PlacementID, p.ID); err != nil {
-			return err
+		for _, line := range lines {
+			if err := s.Placements.MarkPaid(ctx, line.PlacementID, p.ID); err != nil {
+				return err
+			}
 		}
 		return s.Audit.Record(ctx, audit.Entry{Action: ActionMarkPaid, ObjectType: "payout", ObjectID: p.ID.String(),
 			Reason: &reason, ActorType: audit.ActorAdmin, OrganizationID: &p.BloggerOrganizationID,
@@ -139,7 +152,7 @@ func (s *Service) MarkLegalPaid(ctx context.Context, payoutID, adminID, approver
 	}
 	if changed {
 		s.Metrics.PayoutFinished(p.Status, p.Method, p.Amount)
-		s.notify(ctx, domain.Notice{Template: domain.NoticePayoutSucceeded, OrganizationID: p.BloggerOrganizationID, ObjectID: p.ID, PlacementID: p.PlacementID,
+		s.notify(ctx, domain.Notice{Template: domain.NoticePayoutSucceeded, OrganizationID: p.BloggerOrganizationID, ObjectID: p.ID, PlacementID: noticePlacement(p),
 			Data: map[string]any{"amount": int64(p.Amount)}})
 	}
 	s.log.WarnContext(ctx, "admin payout marked paid", logx.KeyOp, op, KeyPayoutID, p.ID, KeyPlacementID, p.PlacementID,

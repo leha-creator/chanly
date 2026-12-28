@@ -50,6 +50,21 @@ func (h *Handlers) GetPayoutSchedule(ctx context.Context, req apigen.GetPayoutSc
 			open = append(open, *periodOf(&period))
 		}
 		out.OpenPeriods = &open
+		if a.Bank {
+			b, err := h.svc.BankDetails(ctx, scope.OrganizationID)
+			if err != nil {
+				return nil, adminError(err)
+			}
+			out.BankDetails = &apigen.PayoutBankDetails{Name: b.Name, Inn: b.INN, Kpp: b.KPP, Account: b.Account, Bank: b.Bank, Bik: b.BIK, Correspondent: b.Correspondent, Vat: b.VAT}
+		}
+		if a.Monthly && a.Available {
+			preview, token, err := h.svc.MergePreview(ctx, scope.OrganizationID)
+			if err != nil {
+				return nil, adminError(err)
+			}
+			out.MergePreview = periodOf(preview)
+			out.MergeToken = opt(token)
+		}
 	}
 	return out, nil
 }
@@ -66,6 +81,15 @@ func (h *Handlers) SetPayoutSchedule(ctx context.Context, req apigen.SetPayoutSc
 	b := req.Body
 	if b == nil || !scope.Allows(string(b.Mode)) {
 		return nil, apperr.Validation("mode", "invalid")
+	}
+	if b.MergeToken != nil {
+		if scope.OrganizationID == uuid.Nil || b.PeriodId != nil || string(b.Mode) != domain.ScheduleMonthly {
+			return nil, apperr.Validation("merge_token", "invalid")
+		}
+		if err := h.svc.MergePending(ctx, p.UserID, scope.OrganizationID, b.Revision, *b.MergeToken, b.Reason); err != nil {
+			return nil, adminError(err)
+		}
+		return apigen.SetPayoutSchedule204Response{}, nil
 	}
 	var period uuid.UUID
 	if b.PeriodId != nil {

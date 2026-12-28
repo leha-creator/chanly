@@ -21,6 +21,7 @@ type ScheduleScope struct {
 }
 
 type Schedule struct {
+	Bank                                         bool
 	OrganizationName                             string
 	Overrides                                    int
 	Mode                                         string

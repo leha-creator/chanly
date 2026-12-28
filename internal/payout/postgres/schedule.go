@@ -26,13 +26,13 @@ func (s *Store) ScheduleForAcceptance(ctx context.Context, org, placement uuid.U
 
 func (s *Store) Schedule(ctx context.Context, scope domain.ScheduleScope) (domain.Schedule, error) {
 	var a domain.Schedule
-	var monthly, override, separate, eligible, locked, closed bool
+	var monthly, override, separate, bank, locked, closed bool
 	var period uuid.UUID
 	err := db.Conn(ctx, s.pool).QueryRow(ctx, `SELECT d.revision,d.monthly,coalesce(o.monthly,d.monthly),
  o.monthly IS NOT NULL,coalesce(x.separate,false),coalesce(org.id,$3::uuid),
  coalesce(org.name,''),
  CASE WHEN $1=$3 AND $2=$3 THEN (SELECT count(*) FROM payout_schedule_org WHERE monthly IS NOT NULL) ELSE 0 END,
- coalesce(org.legal_type<>'legal_entity',true),
+ coalesce(org.legal_type='legal_entity',false),
  coalesce(h.id,$3::uuid),coalesce(i.amount,0),
  coalesce(h.closed_at IS NOT NULL OR h.ends_at<=clock_timestamp(),false),
  coalesce(pl.status IN ('accepted','paid','declined','expired','cancelled','failed','refunded'),false)
@@ -47,15 +47,16 @@ func (s *Store) Schedule(ctx context.Context, scope domain.ScheduleScope) (domai
  LEFT JOIN payout_period h ON h.id=i.period_id
  WHERE d.singleton AND ($2=$3 OR pl.id IS NOT NULL)
  AND (($1=$3 AND $2=$3) OR (bp.organization_id IS NOT NULL AND NOT org.is_platform))`,
-		scope.OrganizationID, scope.PlacementID, uuid.Nil).Scan(&a.Revision, &monthly, &a.InheritedMonthly, &override, &separate, &a.OrganizationID, &a.OrganizationName, &a.Overrides, &eligible, &period, &a.Amount, &closed, &locked)
+		scope.OrganizationID, scope.PlacementID, uuid.Nil).Scan(&a.Revision, &monthly, &a.InheritedMonthly, &override, &separate, &a.OrganizationID, &a.OrganizationName, &a.Overrides, &bank, &period, &a.Amount, &closed, &locked)
 	if err != nil {
 		return a, s.fail(ctx, "get_payout_schedule", err)
 	}
+	a.Bank = bank
 	a.Mode = domain.ScheduleInherit
 	switch {
 	case scope.PlacementID != uuid.Nil:
-		a.Monthly = eligible && a.InheritedMonthly && !separate
-		a.Locked = locked || !eligible
+		a.Monthly = a.InheritedMonthly && !separate
+		a.Locked = locked
 		if separate {
 			a.Mode = domain.ScheduleIndividual
 		}
@@ -69,9 +70,9 @@ func (s *Store) Schedule(ctx context.Context, scope domain.ScheduleScope) (domai
 			a.Monthly = false
 		}
 	case scope.OrganizationID != uuid.Nil:
-		a.Monthly = eligible && a.InheritedMonthly
+		a.Monthly = a.InheritedMonthly
 		a.InheritedMonthly = monthly
-		a.Locked = !eligible
+		a.Locked = false
 		if override {
 			a.Mode = domain.ScheduleMode(a.Monthly)
 		}
