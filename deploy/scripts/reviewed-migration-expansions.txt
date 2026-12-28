@@ -54,3 +54,8 @@ e1fb2edde419e7932c0a4d8e4bc0c2283254145f84a9f22efe3f116b070afe7f  migrations/001
 # 121 adds resume_sign_act to two CHECK lists without changing existing
 # values. Do not confirm legacy preflight failures until old workers retire.
 a9cc6017cdfa0aa7806bfcdce2a97d6ccbfc7b79ac9f6f49edaec37ed8d87a1c  migrations/00121_payout_act_recovery.sql
+
+# 128 relaxes both monthly date checks. Existing half-open windows satisfy
+# the exclusion constraint, planned_end is copied from ends_at and 129 fills
+# the old INSERT shape. TestPeriodMigrationPopulated verifies the upgrade.
+8af52ecaa3b6ca957db6483a5f6d958e2b878637222ee7e5b2cce91915caab42  migrations/00128_flexible_payout_periods.sql

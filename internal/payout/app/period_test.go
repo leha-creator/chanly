@@ -366,7 +366,7 @@ func TestPeriodMigrationPopulated(t *testing.T) {
 	e, _, initial, accept := setupScheduledBlogger(t)
 	id, _ := accept(4500)
 	org := initial.BloggerOrganizationID
-	for _, direction := range []string{db.MigrateDown, db.MigrateUp} {
+	for _, direction := range []string{db.MigrateDown, db.MigrateDown, db.MigrateUp, db.MigrateUp} {
 		if err := db.MigrateURL(ctx, e.d.OwnerURL, dbtest.AppRole, direction, logx.Discard()); err != nil {
 			t.Fatal(err)
 		}
@@ -378,6 +378,13 @@ func TestPeriodMigrationPopulated(t *testing.T) {
 	state, err := e.svc.PayoutSchedule(ctx, domain.ScheduleScope{OrganizationID: org})
 	if err != nil || !state.Monthly || state.Calendar != "monthly" {
 		t.Fatal(state, err)
+	}
+	// The previous binary may create a header during a rolling release.
+	line := ledgertest.NewPlacement(t, e.d.Pool, e.advertiser, 1500)
+	var legacyEnd time.Time
+	if err := e.d.Pool.QueryRow(ctx, `INSERT INTO payout_period(id,organization_id,anchor_id,starts_at,ends_at,allow_automatic)
+ SELECT $1,organization_id,$2,ends_at,ends_at + interval '1 month',false FROM payout_period WHERE id=$3 RETURNING planned_end`, uuid.New(), line.ID, id).Scan(&legacyEnd); err != nil || !legacyEnd.Equal(prior[0].End.AddDate(0, 1, 0)) {
+		t.Fatal(legacyEnd, err)
 	}
 	if got, _ := accept(5500); got != id {
 		t.Fatal("scheduled work lost on upgrade")
