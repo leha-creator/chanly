@@ -11,6 +11,9 @@ import (
 	"github.com/leha-creator/chanly/internal/ledger/ledgertest"
 	"github.com/leha-creator/chanly/internal/payout/app"
 	"github.com/leha-creator/chanly/internal/payout/domain"
+	"github.com/leha-creator/chanly/internal/platform/db"
+	"github.com/leha-creator/chanly/internal/platform/dbtest"
+	"github.com/leha-creator/chanly/internal/platform/logx"
 	"github.com/leha-creator/chanly/internal/platform/money"
 )
 
@@ -27,7 +30,7 @@ func setupScheduledBlogger(t *testing.T) (*env, *taskProvider, domain.Payout, fu
 	e.svc.Config.AgreementTemplate = &domain.AgreementTerms{Currency: "RUB", Title: "Synthetic placement", Description: "Synthetic service", SignatureForm: "manual", DocumentNumber: "synthetic-1", DocumentDate: "2026-11-09", ActRequired: true, TaxRetention: false, MaxCommission: 100}
 	e.svc.Config.ActTemplates = &domain.ActTemplates{SelfEmployed: "Акт СМЗ", Entrepreneur: "Акт ИП", EntrepreneurNPD: "Акт ИП на НПД"}
 	e.svc.ActSource = payoutActSource(func(ctx context.Context, po domain.Payout) (domain.ActData, error) {
-		data := domain.ActData{OrganizationID: po.BloggerOrganizationID, LegalType: domain.SelfEmployed, TaxRegime: "npd", OfferAcceptedAt: po.CreatedAt.Add(-72 * time.Hour), OrderNumber: 77, PublicationURL: "https://max.ru/published/77", TopHours: 1, DurationHours: 24, PublishedAt: po.CreatedAt.Add(-25 * time.Hour), RemovedAt: po.CreatedAt.Add(-time.Hour)}
+		data := domain.ActData{OrganizationID: po.BloggerOrganizationID, LegalType: domain.SelfEmployed, TaxRegime: "npd", OfferAcceptedAt: start.Add(-72 * time.Hour), OrderNumber: 77, PublicationURL: "https://max.ru/published/77", TopHours: 1, DurationHours: 24, PublishedAt: po.CreatedAt.Add(-25 * time.Hour), RemovedAt: po.CreatedAt.Add(-time.Hour)}
 		return data, nil
 	})
 	if _, err := e.d.Pool.Exec(ctx, "INSERT INTO blogger_profile(organization_id,created_at,updated_at) VALUES($1,now(),now()) ON CONFLICT DO NOTHING", org); err != nil {
@@ -223,5 +226,164 @@ func TestScheduleDetachAnchorAndLastItem(t *testing.T) {
 	}
 	if reopened, _ := accept(2550); reopened == batch {
 		t.Fatal("reused cancelled period")
+	}
+}
+
+func TestPeriodEarlyCutAndReplay(t *testing.T) {
+	ctx := context.Background()
+	e, provider, initial, accept := setupScheduledBlogger(t)
+	e.clk.Set(time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC))
+	var id uuid.UUID
+	for _, n := range []money.Kopecks{300000, 300000, 300000, 300000, 300000, 300000, 300000, 300000, 650000} {
+		id, _ = accept(n)
+	}
+	e.clk.Set(e.clk.Now().Add(time.Minute))
+	list, err := e.svc.OpenPeriods(ctx, id)
+	if err != nil || len(list) != 1 || list[0].Amount != 3050000 || list[0].Blocked != "" {
+		t.Fatalf("preview %+v %v", list, err)
+	}
+	d := app.EarlyDecision{ID: id, Amount: list[0].Amount, Token: list[0].Token, Admin: e.admin, Reason: "Досрочное согласование"}
+	bad := d
+	bad.Amount++
+	if err := e.svc.CloseEarly(ctx, bad); err == nil {
+		t.Fatal("stale amount")
+	}
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- e.svc.CloseEarly(ctx, d) }()
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := e.svc.CloseEarly(ctx, bad); err == nil {
+		t.Fatal("mismatched replay")
+	}
+	if err := e.svc.CloseEarly(ctx, d); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.svc.ClosePeriod(ctx, id); err != nil {
+		t.Fatal(err)
+	}
+	manual, err := e.svc.Store.(domain.WorkflowStore).ManualReview(ctx, id)
+	if err != nil || !manual || provider.creates != 0 || e.payout(id).Amount != 3050000 {
+		t.Fatal("must require review", err)
+	}
+	summary, err := e.svc.Summary(ctx, initial.BloggerOrganizationID)
+	if err != nil || len(summary.Accruing) != 0 {
+		t.Fatal("empty remainder", err)
+	}
+	e.clk.Set(e.clk.Now().Add(time.Hour))
+	next, _ := accept(400000)
+	e.clk.Set(time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC))
+	last, _ := accept(350000)
+	if next == id || last != next {
+		t.Fatal("incorrect remainder")
+	}
+	e.clk.Set(time.Date(2026, 12, 31, 21, 0, 0, 0, time.UTC))
+	if err := e.svc.ClosePeriod(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	if e.payout(next).Amount != 750000 {
+		t.Fatal("invalid automatic amount")
+	}
+}
+
+func TestPeriodCutFutureFactsAndChangedComposition(t *testing.T) {
+	ctx := context.Background()
+	e, _, _, accept := setupScheduledBlogger(t)
+	e.clk.Set(time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC))
+	source := e.svc.ActSource
+	available := e.clk.Now().Add(2 * time.Hour)
+	e.svc.ActSource = payoutActSource(func(ctx context.Context, p domain.Payout) (domain.ActData, error) {
+		row, err := source.ForAct(ctx, p)
+		row.RemovedAt = available
+		return row, err
+	})
+	id, _ := accept(40000)
+	_, _ = accept(50000)
+	e.clk.Set(e.clk.Now().Add(time.Minute))
+	verify := func() app.PeriodPreview {
+		rows, err := e.svc.OpenPeriods(ctx, id)
+		if err != nil || len(rows) != 1 {
+			t.Fatal(err)
+		}
+		return rows[0]
+	}
+	preview := verify()
+	if preview.Amount != 90000 || preview.Blocked == "" || !preview.ReadyAt.Equal(available) {
+		t.Fatal(preview)
+	}
+	d := app.EarlyDecision{ID: id, Amount: preview.Amount, Token: preview.Token, Admin: e.admin, Reason: "Проверка дат"}
+	if err := e.svc.CloseEarly(ctx, d); err == nil {
+		t.Fatal("future document")
+	}
+	e.clk.Set(available)
+	if ready := verify(); ready.Blocked != "" {
+		t.Fatal(ready.Blocked)
+	}
+	_, _ = accept(200)
+	e.clk.Set(available.Add(time.Minute))
+	if err := e.svc.CloseEarly(ctx, d); err == nil || e.count("SELECT count(*) FROM payout WHERE id=$1", id) != 0 {
+		t.Fatal("stale confirmation")
+	}
+}
+
+func TestPeriodRuleTransitionAndRepeatedCut(t *testing.T) {
+	ctx := context.Background()
+	e, _, initial, accept := setupScheduledBlogger(t)
+	org := initial.BloggerOrganizationID
+	e.clk.Set(time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC))
+	id, _ := accept(1200)
+	scope := domain.ScheduleScope{OrganizationID: org}
+	if err := e.svc.SetSchedule(ctx, e.admin, scope, domain.ScheduleMonthly, 2, uuid.Nil, "Каждый понедельник", "weekly:1"); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		e.clk.Set(e.clk.Now().Add(time.Minute))
+		rows, err := e.svc.OpenPeriods(ctx, id)
+		if err != nil || len(rows) != 1 || !rows[0].End.Equal(time.Date(2026, 12, 31, 21, 0, 0, 0, time.UTC)) {
+			t.Fatal(rows, err)
+		}
+		if err = e.svc.CloseEarly(ctx, app.EarlyDecision{ID: id, Amount: rows[0].Amount, Token: rows[0].Token, Admin: e.admin, Reason: "Ручная проверка"}); err != nil {
+			t.Fatal(err)
+		}
+		if i == 0 {
+			id, _ = accept(800)
+		}
+	}
+	e.clk.Set(time.Date(2026, 12, 31, 21, 0, 0, 0, time.UTC))
+	id, _ = accept(900)
+	rows, err := e.svc.OpenPeriods(ctx, id)
+	if err != nil || len(rows) != 1 || !rows[0].Start.Equal(e.clk.Now()) || !rows[0].End.Equal(e.clk.Now().Add(72*time.Hour)) {
+		t.Fatal(rows, err)
+	}
+}
+
+func TestPeriodMigrationPopulated(t *testing.T) {
+	ctx := context.Background()
+	e, _, initial, accept := setupScheduledBlogger(t)
+	id, _ := accept(4500)
+	org := initial.BloggerOrganizationID
+	for _, direction := range []string{db.MigrateDown, db.MigrateUp} {
+		if err := db.MigrateURL(ctx, e.d.OwnerURL, dbtest.AppRole, direction, logx.Discard()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	prior, err := e.svc.OpenPeriods(ctx, id)
+	if err != nil || len(prior) != 1 || !prior[0].PlannedEnd.Equal(prior[0].End) || prior[0].Amount != 4500 || e.jobs(app.KindClosePeriod+":"+id.String()) != 1 {
+		t.Fatal(prior, err)
+	}
+	state, err := e.svc.PayoutSchedule(ctx, domain.ScheduleScope{OrganizationID: org})
+	if err != nil || !state.Monthly || state.Calendar != "monthly" {
+		t.Fatal(state, err)
+	}
+	if got, _ := accept(5500); got != id {
+		t.Fatal("scheduled work lost on upgrade")
+	}
+	e.clk.Set(prior[0].End)
+	if err = e.svc.ClosePeriod(ctx, id); err != nil || e.payout(id).Amount != 10000 {
+		t.Fatal(err)
 	}
 }

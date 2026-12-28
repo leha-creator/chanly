@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"github.com/leha-creator/chanly/internal/payout/app"
+	"github.com/leha-creator/chanly/internal/platform/money"
 
 	"github.com/google/uuid"
 
@@ -37,7 +39,7 @@ func (h *Handlers) GetPayoutSchedule(ctx context.Context, req apigen.GetPayoutSc
 	if err != nil {
 		return nil, adminError(err)
 	}
-	out := apigen.GetPayoutSchedule200JSONResponse{OrganizationName: opt(a.OrganizationName), Overrides: opt(a.Overrides), Mode: apigen.PayoutScheduleMode(a.Mode), Revision: a.Revision,
+	out := apigen.GetPayoutSchedule200JSONResponse{Calendar: opt(a.Calendar), TransitionAt: a.Transition, OrganizationName: opt(a.OrganizationName), Overrides: opt(a.Overrides), Mode: apigen.PayoutScheduleMode(a.Mode), Revision: a.Revision,
 		Monthly: a.Monthly, InheritedMonthly: a.InheritedMonthly, Available: a.Available, Locked: a.Locked,
 		PeriodId: opt(a.PeriodID), Amount: opt(apigen.Money(a.Amount))}
 	if scope.OrganizationID != uuid.Nil && !a.Locked {
@@ -98,8 +100,59 @@ func (h *Handlers) SetPayoutSchedule(ctx context.Context, req apigen.SetPayoutSc
 			return nil, apperr.Validation("period_id", "invalid")
 		}
 	}
-	if err = h.svc.ChangeSchedule(ctx, p.UserID, scope, string(b.Mode), b.Revision, period, b.Reason); err != nil {
+	calendar := ""
+	if b.Calendar != nil {
+		calendar = *b.Calendar
+	}
+	if err = h.svc.SetSchedule(ctx, p.UserID, scope, string(b.Mode), b.Revision, period, b.Reason, calendar); err != nil {
 		return nil, adminError(err)
 	}
 	return apigen.SetPayoutSchedule204Response{}, nil
+}
+
+func (h *Handlers) ListPayoutPeriods(ctx context.Context, req apigen.ListPayoutPeriodsRequestObject) (apigen.ListPayoutPeriodsResponseObject, error) {
+	ctx, _, err := h.senior(ctx, "Admin.ListPayoutPeriods")
+	if err != nil {
+		return nil, err
+	}
+	var id uuid.UUID
+	if req.Params.PeriodId != nil {
+		id = *req.Params.PeriodId
+		if id == uuid.Nil {
+			return nil, apperr.Validation("period_id", "invalid")
+		}
+	}
+	rows, err := h.svc.OpenPeriods(ctx, id)
+	if err != nil {
+		return nil, adminError(err)
+	}
+	out := make(apigen.ListPayoutPeriods200JSONResponse, 0, len(rows))
+	for _, row := range rows {
+		p := periodOf(&row.PeriodBreakdown)
+		p.OrganizationId = opt(row.OrganizationID)
+		p.OrganizationName = opt(row.OrganizationName)
+		p.Amount = opt(apigen.Money(row.Amount))
+		p.LegalType = opt(row.LegalType)
+		p.ReadyAt = opt(row.ReadyAt)
+		p.Token = opt(row.Token)
+		p.Blocked = opt(row.Blocked)
+		out = append(out, *p)
+	}
+	return out, nil
+}
+
+func (h *Handlers) ClosePayoutPeriod(ctx context.Context, req apigen.ClosePayoutPeriodRequestObject) (apigen.ClosePayoutPeriodResponseObject, error) {
+	ctx, principal, err := h.senior(ctx, "Admin.ClosePayoutPeriod")
+	if err != nil {
+		return nil, err
+	}
+	body := req.Body
+	if body == nil {
+		return nil, apperr.Validation("period_id", "invalid")
+	}
+	err = h.svc.CloseEarly(ctx, app.EarlyDecision{ID: body.PeriodId, Admin: principal.UserID, Amount: money.Kopecks(body.Amount), Token: body.Token, Reason: body.Reason})
+	if err != nil {
+		return nil, adminError(err)
+	}
+	return apigen.ClosePayoutPeriod200JSONResponse{PayoutId: body.PeriodId}, nil
 }

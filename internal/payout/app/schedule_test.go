@@ -30,7 +30,7 @@ func (m *scheduleFake) LockSchedule(_ context.Context, _ domain.ScheduleScope, r
 	}
 	return nil
 }
-func (m *scheduleFake) WriteSchedule(_ context.Context, _ domain.ScheduleScope, mode string) error {
+func (m *scheduleFake) WriteSchedule(_ context.Context, _ domain.ScheduleScope, mode, _ string, _ *string, _ *time.Time) error {
 	m.changed = true
 	m.state.Revision++
 	m.state.Mode = mode

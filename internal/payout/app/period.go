@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/leha-creator/chanly/internal/platform/audit"
+	"github.com/leha-creator/chanly/internal/platform/money"
 	"slices"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -42,7 +46,17 @@ func (s *Service) accumulatePeriod(ctx context.Context, p domain.Payout, accepte
 	if facts.OrganizationID != p.BloggerOrganizationID {
 		return uuid.Nil, domain.ErrInvalidPayout
 	}
-	from, to := domain.MonthWindow(accepted)
+	windows, ok := s.Store.(domain.WindowStore)
+	if !ok {
+		return uuid.Nil, domain.ErrUnsupported
+	}
+	if err := windows.LockPeriods(ctx, p.BloggerOrganizationID); err != nil {
+		return uuid.Nil, err
+	}
+	from, to, err := windows.Window(ctx, p.BloggerOrganizationID, accepted)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	b := domain.Period{ID: p.ID, OrganizationID: p.BloggerOrganizationID, Start: from, End: to, AllowAutomatic: s.Config.MonthlyAutomatic && s.automaticPilot(p.BloggerOrganizationID)}
 	line := domain.PeriodLine{PlacementID: p.PlacementID, Amount: p.Amount, AcceptedAt: accepted, Facts: facts}
 	id, first, err := store.Accumulate(ctx, b, line)
@@ -63,6 +77,24 @@ func (s *Service) accumulatePeriod(ctx context.Context, p domain.Payout, accepte
 // ClosePeriod commits membership, the first attempt, immutable agreement, review
 // policy and send job together. Initial executor binding happens before the transaction.
 func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
+	return s.closePeriod(ctx, id, nil)
+}
+
+type EarlyDecision struct {
+	Admin, ID     uuid.UUID
+	Reason, Token string
+	Amount        money.Kopecks
+}
+
+func (s *Service) CloseEarly(ctx context.Context, d EarlyDecision) error {
+	d.Reason = strings.TrimSpace(d.Reason)
+	if !validDecision(d.Admin, d.Reason) || utf8.RuneCountInString(d.Reason) > 500 || d.ID == uuid.Nil || d.Amount <= 0 || len(d.Token) != 64 {
+		return domain.ErrInvalidPayout
+	}
+	return s.closePeriod(ctx, d.ID, &d)
+}
+
+func (s *Service) closePeriod(ctx context.Context, id uuid.UUID, decision *EarlyDecision) (err error) {
 	defer func() {
 		if err != nil {
 			if _, waiting := job.PostponedFor(err); !waiting {
@@ -77,12 +109,22 @@ func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
 	preview, err := store.LoadPeriod(ctx, id, false)
 	// Removing the final line cancels the empty header, including on replay.
 	if errors.Is(err, domain.ErrNotFound) {
+		if decision != nil {
+			return domain.ErrInvalidPayoutState
+		}
 		return nil
 	}
-	if err != nil || preview.Closed {
+	if err != nil {
 		return err
 	}
-	if now := s.Clock.Now(); now.Before(preview.End) {
+	if preview.Closed {
+		return replayDecision(preview, decision)
+	}
+	if decision != nil {
+		if err := s.verifyEarly(preview, *decision, s.Clock.Now()); err != nil {
+			return err
+		}
+	} else if now := s.Clock.Now(); now.Before(preview.End) {
 		return job.Postpone(domain.ErrInvalidPayoutState, preview.End.Sub(now))
 	}
 	if len(preview.Lines) == 0 {
@@ -114,18 +156,35 @@ func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
 		}
 	}
 	return s.Tx.InTx(ctx, func(ctx context.Context) error {
+		if decision != nil {
+			windows, ok := s.Store.(domain.WindowStore)
+			if !ok {
+				return domain.ErrUnsupported
+			}
+			if err := windows.LockPeriods(ctx, preview.OrganizationID); err != nil {
+				return err
+			}
+		}
 		b, err := store.LoadPeriod(ctx, id, true)
 		if errors.Is(err, domain.ErrNotFound) {
+			if decision != nil {
+				return domain.ErrInvalidPayoutState
+			}
 			return nil
 		}
 		if err != nil {
 			return err
 		}
 		if b.Closed {
-			return nil
+			return replayDecision(b, decision)
 		}
 		now := s.Clock.Now()
-		if now.Before(b.End) {
+		if decision != nil {
+			if err := s.verifyEarly(b, *decision, now); err != nil {
+				return err
+			}
+			b.AllowAutomatic = false
+		} else if now.Before(b.End) {
 			return job.Postpone(domain.ErrInvalidPayoutState, b.End.Sub(now))
 		}
 		amount, err := b.Total()
@@ -159,11 +218,25 @@ func (s *Service) ClosePeriod(ctx context.Context, id uuid.UUID) (err error) {
 		if payee.LegalType != b.Lines[0].Facts.LegalType {
 			return domain.ErrInvalidPayout
 		}
-		if err := store.SealPeriod(ctx, id, now); err != nil {
+		confirmation := ""
+		if decision != nil {
+			confirmation = decision.key()
+		}
+		if err := store.SealPeriod(ctx, id, now, confirmation); err != nil {
 			return err
 		}
 		if err := s.Store.InsertPayout(ctx, p); err != nil {
 			return err
+		}
+		if decision != nil {
+			placements := make([]uuid.UUID, 0, len(b.Lines))
+			for _, line := range b.Lines {
+				placements = append(placements, line.PlacementID)
+			}
+			err = s.Audit.Record(ctx, audit.Entry{ActorType: audit.ActorAdmin, Action: "payout.close_early", ObjectType: "payout", ObjectID: p.ID.String(), OrganizationID: &b.OrganizationID, Reason: &decision.Reason, Data: map[string]any{"admin_id": decision.Admin, "period_id": b.ID, "payout_id": p.ID, "placement_ids": placements, "amount": amount, "starts_at": b.Start, "closed_at": now, "planned_end": b.End}})
+			if err != nil {
+				return err
+			}
 		}
 		if method == domain.MethodBankTransfer {
 			return nil

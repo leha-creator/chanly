@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -21,6 +22,9 @@ type ScheduleScope struct {
 }
 
 type Schedule struct {
+	Calendar                                     string
+	Transition                                   *time.Time
+	PreviousCalendar                             *string
 	Bank                                         bool
 	OrganizationName                             string
 	Overrides                                    int
@@ -33,9 +37,9 @@ type Schedule struct {
 
 type ScheduleStore interface {
 	Schedule(context.Context, ScheduleScope) (Schedule, error)
-	ScheduleForAcceptance(context.Context, uuid.UUID, uuid.UUID) (bool, error)
+	ScheduleForAcceptance(context.Context, uuid.UUID, uuid.UUID, time.Time) (bool, error)
 	LockSchedule(context.Context, ScheduleScope, int64) error
-	WriteSchedule(context.Context, ScheduleScope, string) error
+	WriteSchedule(context.Context, ScheduleScope, string, string, *string, *time.Time) error
 	DetachPeriodItem(context.Context, uuid.UUID, uuid.UUID) error
 }
 

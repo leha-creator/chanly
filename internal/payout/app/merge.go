@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -32,12 +33,16 @@ func (s *Service) MergePreview(ctx context.Context, org uuid.UUID) (*domain.Peri
 	if !ok {
 		return nil, "", nil
 	}
-	lines, err := store.MergeCandidates(ctx, org, false)
+	start, end, err := store.Window(ctx, org, time.Time{})
+	if err != nil {
+		return nil, "", err
+	}
+	lines, err := store.MergeCandidates(ctx, org, start, end, false)
 	if err != nil || len(lines) == 0 || len(lines) > 1000 {
 		return nil, "", err
 	}
-	start, _ := domain.MonthWindow(lines[0].AcceptedAt)
-	preview := domain.PeriodBreakdown{Month: start.Format("2006-01")}
+
+	preview := domain.PeriodBreakdown{Month: start.In(time.FixedZone("MSK", 10800)).Format("2006-01"), Start: start, End: end, PlannedEnd: end}
 	for _, line := range lines {
 		preview.Items = append(preview.Items, line.PeriodAmount)
 	}
@@ -71,7 +76,14 @@ func (s *Service) MergePending(ctx context.Context, admin, org uuid.UUID, revisi
 		if !state.Monthly || state.Locked || !state.Available {
 			return domain.ErrInvalidPayoutState
 		}
-		lines, err := store.MergeCandidates(ctx, org, true)
+		if err := store.LockPeriods(ctx, org); err != nil {
+			return err
+		}
+		start, end, err := store.Window(ctx, org, time.Time{})
+		if err != nil {
+			return err
+		}
+		lines, err := store.MergeCandidates(ctx, org, start, end, true)
 		if err != nil {
 			return err
 		}

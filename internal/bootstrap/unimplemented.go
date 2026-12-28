@@ -246,6 +246,14 @@ func (unimplemented) EnableManualPayoutBatch(context.Context, apigen.EnableManua
 	return nil, apperr.NotImplemented("enableManualPayoutBatch")
 }
 
+func (unimplemented) ListPayoutPeriods(context.Context, apigen.ListPayoutPeriodsRequestObject) (apigen.ListPayoutPeriodsResponseObject, error) {
+	return nil, apperr.NotImplemented("listPayoutPeriods")
+}
+
+func (unimplemented) ClosePayoutPeriod(context.Context, apigen.ClosePayoutPeriodRequestObject) (apigen.ClosePayoutPeriodResponseObject, error) {
+	return nil, apperr.NotImplemented("closePayoutPeriod")
+}
+
 func (unimplemented) GetPayoutReviewMode(context.Context, apigen.GetPayoutReviewModeRequestObject) (apigen.GetPayoutReviewModeResponseObject, error) {
 	return nil, apperr.NotImplemented("getPayoutReviewMode")
 }

@@ -886,13 +886,15 @@ type PayoutMergeArchive struct {
 }
 
 type PayoutPeriod struct {
-	ID             uuid.UUID
-	OrganizationID uuid.UUID
-	AnchorID       uuid.UUID
-	StartsAt       time.Time
-	EndsAt         time.Time
-	AllowAutomatic bool
-	ClosedAt       *time.Time
+	ID                uuid.UUID
+	OrganizationID    uuid.UUID
+	AnchorID          uuid.UUID
+	StartsAt          time.Time
+	EndsAt            time.Time
+	AllowAutomatic    bool
+	ClosedAt          *time.Time
+	PlannedEnd        time.Time
+	EarlyConfirmation *string
 }
 
 type PayoutPeriodItem struct {
@@ -915,9 +917,12 @@ type PayoutReviewMode struct {
 }
 
 type PayoutScheduleDefault struct {
-	Singleton bool
-	Monthly   bool
-	Revision  int64
+	Singleton        bool
+	Monthly          bool
+	Revision         int64
+	Calendar         string
+	PreviousCalendar *string
+	TransitionAt     *time.Time
 }
 
 type PayoutScheduleExclusion struct {
@@ -926,8 +931,11 @@ type PayoutScheduleExclusion struct {
 }
 
 type PayoutScheduleOrg struct {
-	OrganizationID uuid.UUID
-	Monthly        *bool
+	OrganizationID   uuid.UUID
+	Monthly          *bool
+	Calendar         string
+	PreviousCalendar *string
+	TransitionAt     *time.Time
 }
 
 type PayoutStepApproval struct {

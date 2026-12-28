@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -14,13 +15,13 @@ var _ domain.ScheduleStore = (*Store)(nil)
 
 // The placement lock is held by the acceptance transaction. One snapshot
 // decides routing, including both inherited settings and the line exception.
-func (s *Store) ScheduleForAcceptance(ctx context.Context, org, placement uuid.UUID) (bool, error) {
+func (s *Store) ScheduleForAcceptance(ctx context.Context, org, placement uuid.UUID, at time.Time) (bool, error) {
 	var monthly bool
-	err := db.Conn(ctx, s.pool).QueryRow(ctx, `SELECT coalesce(o.monthly,d.monthly) AND NOT coalesce(x.separate,false)
+	err := db.Conn(ctx, s.pool).QueryRow(ctx, `SELECT (coalesce(o.monthly,d.monthly) OR coalesce(o.transition_at>$3,false) OR (o.monthly IS NULL AND coalesce(d.transition_at>$3,false)) OR EXISTS(SELECT FROM payout_period WHERE organization_id=$1 AND starts_at<=$3 AND planned_end>$3)) AND NOT coalesce(x.separate,false)
  FROM payout_schedule_default d
  LEFT JOIN payout_schedule_org o ON o.organization_id=$1
  LEFT JOIN payout_schedule_exclusion x ON x.placement_id=$2
- WHERE d.singleton`, org, placement).Scan(&monthly)
+ WHERE d.singleton FOR SHARE OF d`, org, placement, at).Scan(&monthly)
 	return monthly, err
 }
 
@@ -28,7 +29,11 @@ func (s *Store) Schedule(ctx context.Context, scope domain.ScheduleScope) (domai
 	var a domain.Schedule
 	var monthly, override, separate, bank, locked, closed bool
 	var period uuid.UUID
-	err := db.Conn(ctx, s.pool).QueryRow(ctx, `SELECT d.revision,d.monthly,coalesce(o.monthly,d.monthly),
+	err := db.Conn(ctx, s.pool).QueryRow(ctx, `SELECT CASE WHEN o.monthly IS NULL THEN d.calendar ELSE o.calendar END,
+ CASE WHEN o.transition_at>clock_timestamp() THEN o.previous_calendar WHEN o.monthly IS NULL AND d.transition_at>clock_timestamp() THEN d.previous_calendar END,
+ coalesce((SELECT max(planned_end) FROM payout_period WHERE organization_id=org.id AND planned_end>clock_timestamp()),
+ CASE WHEN o.transition_at>clock_timestamp() THEN o.transition_at WHEN o.monthly IS NULL AND d.transition_at>clock_timestamp() THEN d.transition_at END),
+ d.revision,d.monthly,coalesce(o.monthly,d.monthly),
  o.monthly IS NOT NULL,coalesce(x.separate,false),coalesce(org.id,$3::uuid),
  coalesce(org.name,''),
  CASE WHEN $1=$3 AND $2=$3 THEN (SELECT count(*) FROM payout_schedule_org WHERE monthly IS NOT NULL) ELSE 0 END,
@@ -47,7 +52,7 @@ func (s *Store) Schedule(ctx context.Context, scope domain.ScheduleScope) (domai
  LEFT JOIN payout_period h ON h.id=i.period_id
  WHERE d.singleton AND ($2=$3 OR pl.id IS NOT NULL)
  AND (($1=$3 AND $2=$3) OR (bp.organization_id IS NOT NULL AND NOT org.is_platform))`,
-		scope.OrganizationID, scope.PlacementID, uuid.Nil).Scan(&a.Revision, &monthly, &a.InheritedMonthly, &override, &separate, &a.OrganizationID, &a.OrganizationName, &a.Overrides, &bank, &period, &a.Amount, &closed, &locked)
+		scope.OrganizationID, scope.PlacementID, uuid.Nil).Scan(&a.Calendar, &a.PreviousCalendar, &a.Transition, &a.Revision, &monthly, &a.InheritedMonthly, &override, &separate, &a.OrganizationID, &a.OrganizationName, &a.Overrides, &bank, &period, &a.Amount, &closed, &locked)
 	if err != nil {
 		return a, s.fail(ctx, "get_payout_schedule", err)
 	}
@@ -106,7 +111,7 @@ func (s *Store) LockSchedule(ctx context.Context, scope domain.ScheduleScope, re
 	return nil
 }
 
-func (s *Store) WriteSchedule(ctx context.Context, scope domain.ScheduleScope, mode string) error {
+func (s *Store) WriteSchedule(ctx context.Context, scope domain.ScheduleScope, mode, calendar string, previous *string, transition *time.Time) error {
 	conn, ok := tx.FromContext(ctx)
 	if !ok {
 		return domain.ErrInvalidPayoutState
@@ -117,11 +122,11 @@ func (s *Store) WriteSchedule(ctx context.Context, scope domain.ScheduleScope, m
  ON CONFLICT(placement_id) DO UPDATE SET separate=excluded.separate`, scope.PlacementID, mode == domain.ScheduleIndividual)
 		return err
 	case scope.OrganizationID != uuid.Nil:
-		_, err := conn.Exec(ctx, `INSERT INTO payout_schedule_org(organization_id,monthly) VALUES ($1,NULLIF($2::text,'inherit')='monthly')
- ON CONFLICT(organization_id) DO UPDATE SET monthly=excluded.monthly`, scope.OrganizationID, mode)
+		_, err := conn.Exec(ctx, `INSERT INTO payout_schedule_org(organization_id,monthly,calendar,previous_calendar,transition_at) VALUES ($1,NULLIF($2::text,'inherit')='monthly',$3,$4,$5)
+ ON CONFLICT(organization_id) DO UPDATE SET monthly=excluded.monthly,calendar=excluded.calendar,previous_calendar=excluded.previous_calendar,transition_at=excluded.transition_at`, scope.OrganizationID, mode, calendar, previous, transition)
 		return err
 	default:
-		_, err := conn.Exec(ctx, `UPDATE payout_schedule_default SET monthly=$1 WHERE singleton`, mode == domain.ScheduleMonthly)
+		_, err := conn.Exec(ctx, `UPDATE payout_schedule_default SET monthly=$1,calendar=$2,previous_calendar=$3,transition_at=$4 WHERE singleton`, mode == domain.ScheduleMonthly, calendar, previous, transition)
 		return err
 	}
 }

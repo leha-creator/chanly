@@ -31,7 +31,7 @@ func (m *monthlyStore) LoadPeriod(context.Context, uuid.UUID, bool) (domain.Peri
 func (m *monthlyStore) PeriodForAnchor(context.Context, uuid.UUID) (domain.Period, error) {
 	return m.b, nil
 }
-func (m *monthlyStore) SealPeriod(context.Context, uuid.UUID, time.Time) error {
+func (m *monthlyStore) SealPeriod(context.Context, uuid.UUID, time.Time, string) error {
 	m.b.Closed = true
 	return nil
 }

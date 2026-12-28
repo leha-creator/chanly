@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/leha-creator/chanly/internal/payout/domain"
@@ -17,15 +18,15 @@ func (s *Store) BankDetails(ctx context.Context, org uuid.UUID) (domain.BankDeta
 	return b, err
 }
 
-func (s *Store) MergeCandidates(ctx context.Context, org uuid.UUID, lock bool) ([]domain.MergeLine, error) {
+func (s *Store) MergeCandidates(ctx context.Context, org uuid.UUID, start, end time.Time, lock bool) ([]domain.MergeLine, error) {
 	query := `SELECT m.id,m.placement_id,m.amount,m.accepted_at,m.method,o.number,c.title
  FROM mergeable_payout m JOIN placement pl ON pl.id=m.placement_id
  JOIN "order" o ON o.id=pl.order_id JOIN channel c ON c.id=pl.channel_id
- WHERE m.blogger_organization_id=$1 ORDER BY m.id LIMIT 1001`
+ WHERE m.blogger_organization_id=$1 AND m.accepted_at>=$2 AND m.accepted_at<$3 ORDER BY m.id LIMIT 1001`
 	if lock {
 		query += " FOR UPDATE OF pl"
 	}
-	rows, err := db.Conn(ctx, s.pool).Query(ctx, query, org)
+	rows, err := db.Conn(ctx, s.pool).Query(ctx, query, org, start, end)
 	if err != nil {
 		return nil, err
 	}

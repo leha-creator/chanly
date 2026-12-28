@@ -167,7 +167,7 @@ func (s *Service) Summary(ctx context.Context, orgID uuid.UUID) (domain.Summary,
 				out.InProgress += item.Amount
 			}
 		}
-		sort.Slice(out.Accruing, func(i, j int) bool { return out.Accruing[i].Month > out.Accruing[j].Month })
+		sort.Slice(out.Accruing, func(i, j int) bool { return out.Accruing[i].Start.After(out.Accruing[j].Start) })
 		return nil
 	})
 	return out, err

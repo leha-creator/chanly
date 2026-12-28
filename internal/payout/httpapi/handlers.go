@@ -91,7 +91,7 @@ func periodOf(period *domain.PeriodBreakdown) *apigen.PayoutPeriod {
 	if period == nil {
 		return nil
 	}
-	out := &apigen.PayoutPeriod{Month: period.Month, Items: make([]apigen.PayoutPeriodLine, 0, len(period.Items))}
+	out := &apigen.PayoutPeriod{Id: opt(period.ID), StartsAt: opt(period.Start), EndsAt: opt(period.End), PlannedEnd: opt(period.PlannedEnd), Month: period.Month, Items: make([]apigen.PayoutPeriodLine, 0, len(period.Items))}
 	for _, item := range period.Items {
 		out.Items = append(out.Items, apigen.PayoutPeriodLine{PlacementId: item.PlacementID, Amount: int64(item.Amount), OrderNumber: item.OrderNumber, ChannelTitle: item.ChannelTitle})
 	}

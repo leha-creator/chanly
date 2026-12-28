@@ -18,14 +18,33 @@ var _ domain.PeriodStore = (*Store)(nil)
 // With an organization, return its open periods. Otherwise callers supply
 // anchors from payouts already authorized for the current page.
 func (s *Store) PeriodBreakdowns(ctx context.Context, anchors []uuid.UUID, org uuid.UUID) (map[uuid.UUID]domain.PeriodBreakdown, error) {
+	return s.breakdowns(ctx, anchors, org, false, nil)
+}
+func (s *Store) OpenPeriods(ctx context.Context, id uuid.UUID) ([]domain.PeriodBreakdown, error) {
+	var filter *uuid.UUID
+	if id != uuid.Nil {
+		filter = &id
+	}
+	batches, err := s.breakdowns(ctx, nil, uuid.Nil, true, filter)
+	list := make([]domain.PeriodBreakdown, 0, len(batches))
+	for _, batch := range batches {
+		list = append(list, batch)
+	}
+	return list, err
+}
+
+func (s *Store) breakdowns(ctx context.Context, anchors []uuid.UUID, org uuid.UUID, all bool, filter *uuid.UUID) (map[uuid.UUID]domain.PeriodBreakdown, error) {
 	out := make(map[uuid.UUID]domain.PeriodBreakdown)
-	query := `SELECT h.anchor_id,to_char(h.starts_at AT TIME ZONE 'Europe/Moscow','YYYY-MM'),i.placement_id,i.amount,ord.number,ch.title
+	query := `SELECT h.anchor_id,to_char(h.starts_at AT TIME ZONE 'Europe/Moscow','YYYY-MM'),i.placement_id,i.amount,ord.number,ch.title,h.id,h.organization_id,h.starts_at,h.ends_at,h.planned_end,greatest((i.facts->>'RemovedAt')::timestamptz,i.accepted_at),org.name,org.legal_type
  FROM payout_period h JOIN payout_period_item i ON i.period_id=h.id
- JOIN placement pl ON pl.id=i.placement_id
+ JOIN organization org ON org.id=h.organization_id JOIN placement pl ON pl.id=i.placement_id
  JOIN "order" ord ON ord.id=pl.order_id JOIN channel ch ON ch.id=pl.channel_id
  WHERE `
 	var arg any
-	if org != uuid.Nil {
+	if all {
+		query += "h.closed_at IS NULL AND ($1::uuid IS NULL OR h.id=$1) ORDER BY h.ends_at,h.id,pl.order_id,i.placement_id"
+		arg = filter
+	} else if org != uuid.Nil {
 		query += "h.organization_id=$1 AND h.closed_at IS NULL ORDER BY h.starts_at,pl.order_id,i.placement_id FOR SHARE OF h"
 		arg = org
 	} else {
@@ -41,10 +60,18 @@ func (s *Store) PeriodBreakdowns(ctx context.Context, anchors []uuid.UUID, org u
 		var anchor uuid.UUID
 		var month string
 		var line domain.PeriodAmount
-		if err := rows.Scan(&anchor, &month, &line.PlacementID, &line.Amount, &line.OrderNumber, &line.ChannelTitle); err != nil {
+		var ready time.Time
+		var header domain.PeriodBreakdown
+		if err := rows.Scan(&anchor, &month, &line.PlacementID, &line.Amount, &line.OrderNumber, &line.ChannelTitle, &header.ID, &header.OrganizationID, &header.Start, &header.End, &header.PlannedEnd, &ready, &header.OrganizationName, &header.LegalType); err != nil {
 			return nil, err
 		}
-		period := out[anchor]
+		period, exists := out[anchor]
+		if !exists {
+			period = header
+		}
+		if ready.After(period.ReadyAt) {
+			period.ReadyAt = ready
+		}
 		period.Month = month
 		period.Items = append(period.Items, line)
 		out[anchor] = period
@@ -72,8 +99,8 @@ func (s *Store) Accumulate(ctx context.Context, b domain.Period, line domain.Per
 	if err != nil {
 		return uuid.Nil, false, err
 	}
-	_, err = conn.Exec(ctx, `INSERT INTO payout_period(id,organization_id,anchor_id,starts_at,ends_at,allow_automatic)
- VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(organization_id,starts_at) DO NOTHING`, b.ID, b.OrganizationID, line.PlacementID, b.Start, b.End, b.AllowAutomatic)
+	_, err = conn.Exec(ctx, `INSERT INTO payout_period(id,organization_id,anchor_id,starts_at,ends_at,planned_end,allow_automatic)
+ VALUES($1,$2,$3,$4,$5,$5,$6) ON CONFLICT(organization_id,starts_at) DO NOTHING`, b.ID, b.OrganizationID, line.PlacementID, b.Start, b.End, b.AllowAutomatic)
 	if err != nil {
 		return uuid.Nil, false, err
 	}
@@ -95,7 +122,7 @@ func (s *Store) Accumulate(ctx context.Context, b domain.Period, line domain.Per
 func (s *Store) LoadPeriod(ctx context.Context, id uuid.UUID, lock bool) (domain.Period, error) {
 	conn := db.Conn(ctx, s.pool)
 	var b domain.Period
-	query := `SELECT id,organization_id,anchor_id,starts_at,ends_at,closed_at IS NOT NULL,allow_automatic
+	query := `SELECT id,organization_id,anchor_id,starts_at,ends_at,closed_at IS NOT NULL,allow_automatic,coalesce(early_confirmation,'')
  FROM payout_period WHERE id=$1`
 	if lock {
 		if _, ok := tx.FromContext(ctx); !ok {
@@ -103,7 +130,7 @@ func (s *Store) LoadPeriod(ctx context.Context, id uuid.UUID, lock bool) (domain
 		}
 		query += " FOR UPDATE"
 	}
-	err := conn.QueryRow(ctx, query, id).Scan(&b.ID, &b.OrganizationID, &b.Anchor, &b.Start, &b.End, &b.Closed, &b.AllowAutomatic)
+	err := conn.QueryRow(ctx, query, id).Scan(&b.ID, &b.OrganizationID, &b.Anchor, &b.Start, &b.End, &b.Closed, &b.AllowAutomatic, &b.EarlyConfirmation)
 	if err != nil {
 		return b, s.fail(ctx, "load_period", err)
 	}
@@ -137,12 +164,12 @@ func (s *Store) PeriodForAnchor(ctx context.Context, anchor uuid.UUID) (domain.P
 	return s.LoadPeriod(ctx, id, false)
 }
 
-func (s *Store) SealPeriod(ctx context.Context, id uuid.UUID, at time.Time) error {
+func (s *Store) SealPeriod(ctx context.Context, id uuid.UUID, at time.Time, confirmation string) error {
 	conn, ok := tx.FromContext(ctx)
 	if !ok {
 		return domain.ErrInvalidPayoutState
 	}
-	n, err := conn.Exec(ctx, `UPDATE payout_period SET closed_at=$2 WHERE id=$1 AND closed_at IS NULL AND ends_at<=$2`, id, at)
+	n, err := conn.Exec(ctx, `UPDATE payout_period SET closed_at=$2,early_confirmation=nullif($3,''),ends_at=least(ends_at,$2),allow_automatic=allow_automatic AND ends_at<=$2 WHERE id=$1 AND closed_at IS NULL AND starts_at<$2 AND NOT EXISTS (SELECT FROM payout_period_item WHERE period_id=$1 AND accepted_at>=$2 AND $2<ends_at)`, id, at, confirmation)
 	if err != nil {
 		return err
 	}

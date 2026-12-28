@@ -36,13 +36,17 @@ type Period struct {
 	ID, OrganizationID, Anchor uuid.UUID
 	Start, End                 time.Time
 	Closed, AllowAutomatic     bool
+	EarlyConfirmation          string
 	Lines                      []PeriodLine
 }
 
 // PeriodBreakdown contains only statement data. Facts stay private to the workflow.
 type PeriodBreakdown struct {
-	Month string
-	Items []PeriodAmount
+	ID, OrganizationID              uuid.UUID
+	OrganizationName, LegalType     string
+	Start, End, PlannedEnd, ReadyAt time.Time
+	Month                           string
+	Items                           []PeriodAmount
 }
 
 type PeriodAmount struct {
@@ -52,13 +56,18 @@ type PeriodAmount struct {
 	Amount       money.Kopecks
 }
 
+type WindowStore interface {
+	Window(context.Context, uuid.UUID, time.Time) (time.Time, time.Time, error)
+	LockPeriods(context.Context, uuid.UUID) error
+}
 type PeriodStore interface {
+	OpenPeriods(context.Context, uuid.UUID) ([]PeriodBreakdown, error)
 	PeriodBreakdowns(context.Context, []uuid.UUID, uuid.UUID) (map[uuid.UUID]PeriodBreakdown, error)
 	ReservedPeriod(context.Context, uuid.UUID) (uuid.UUID, error)
 	Accumulate(context.Context, Period, PeriodLine) (uuid.UUID, bool, error)
 	LoadPeriod(context.Context, uuid.UUID, bool) (Period, error)
 	PeriodForAnchor(context.Context, uuid.UUID) (Period, error)
-	SealPeriod(context.Context, uuid.UUID, time.Time) error
+	SealPeriod(context.Context, uuid.UUID, time.Time, string) error
 }
 
 func (b Period) Total() (money.Kopecks, error) {
@@ -68,8 +77,7 @@ func (b Period) Total() (money.Kopecks, error) {
 	seen := make(map[uuid.UUID]bool, len(b.Lines))
 	var sum money.Kopecks
 	for _, line := range b.Lines {
-		start, end := MonthWindow(line.AcceptedAt)
-		if line.PlacementID == uuid.Nil || seen[line.PlacementID] || !start.Equal(b.Start) || !end.Equal(b.End) ||
+		if line.PlacementID == uuid.Nil || seen[line.PlacementID] || b.Start.IsZero() || line.AcceptedAt.Before(b.Start) || !line.AcceptedAt.Before(b.End) ||
 			line.Amount <= 0 || line.Amount > math.MaxInt64-sum || line.Facts.OrganizationID != b.OrganizationID {
 			return 0, fmt.Errorf("%w: invalid period line", ErrInvalidPayout)
 		}

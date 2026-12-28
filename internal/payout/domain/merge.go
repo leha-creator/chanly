@@ -19,7 +19,8 @@ type MergeLine struct {
 }
 
 type MergeStore interface {
-	MergeCandidates(context.Context, uuid.UUID, bool) ([]MergeLine, error)
+	WindowStore
+	MergeCandidates(context.Context, uuid.UUID, time.Time, time.Time, bool) ([]MergeLine, error)
 	ArchiveUnsubmitted(context.Context, uuid.UUID) error
 	BankDetails(context.Context, uuid.UUID) (BankDetails, error)
 }

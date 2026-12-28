@@ -242,7 +242,7 @@ func (h *Handlers) ExportAdminPayouts(ctx context.Context, req apigen.ExportAdmi
 		o := refs.Org(it.BloggerOrganizationID)
 		order, channel, placement := strconv.FormatInt(it.Brief.OrderNumber, 10), it.Brief.ChannelTitle, it.PlacementID.String()
 		if it.Period != nil {
-			order, channel, placement = "", fmt.Sprintf("За %s · размещений: %d", it.Period.Month, len(it.Period.Items)), ""
+			order, channel, placement = "", fmt.Sprintf("%s – %s МСК · %s · размещений: %d", it.Period.Start.In(moscow).Format("02.01.06 15:04:05"), it.Period.End.In(moscow).Format("02.01.06 15:04:05"), it.Period.ID, len(it.Period.Items)), ""
 		}
 		_ = w.Write([]string{mskTime(&it.CreatedAt), csvSafe(o.Name), logx.MaskINN(o.INN), order,
 			csvSafe(channel), strconv.Itoa(it.Attempt), string(it.Method), rubles(it.Amount), string(it.Status),

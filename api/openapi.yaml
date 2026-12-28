@@ -3468,6 +3468,58 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/periods:
+    get:
+      tags: [admin-payouts]
+      operationId: listPayoutPeriods
+      description: 'Роль: senior. Без идентификатора возвращает открытые периоды, с идентификатором — сверку состава, суммы и готовности акта.'
+      summary: Открытые начисления и предварительная сверка для старшего администратора
+      parameters:
+        - { name: period_id, in: query, schema: { $ref: '#/components/schemas/Uuid' } }
+      responses:
+        '200':
+          description: Состав, срок готовности акта и версия для закрытия
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PayoutPeriod' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [admin-payouts]
+      operationId: closePayoutPeriod
+      description: 'Роль: senior. Сверяет версию под блокировкой. Повтор той же команды возвращает исходную выплату. Перевод требует отдельного согласования.'
+      summary: Досрочно создать выплату на ручном согласовании
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [period_id, token, amount, reason]
+              properties:
+                period_id: { $ref: '#/components/schemas/Uuid' }
+                token: { type: string, pattern: '^[a-f0-9]{64}$' }
+                amount: { $ref: '#/components/schemas/Money' }
+                reason: { type: string, minLength: 1, maxLength: 500 }
+            example: { period_id: '0190a000-0000-7000-8000-000000000101', amount: 3050000, token: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', reason: 'Сверка состава' }
+      responses:
+        '200':
+          description: Созданная выплата
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [payout_id]
+                properties:
+                  payout_id: { $ref: '#/components/schemas/Uuid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/payouts/schedule:
     get:
       tags: [admin-payouts]
@@ -6971,9 +7023,20 @@ components:
         amount: { $ref: '#/components/schemas/Money' }
     PayoutPeriod:
       type: object
-      description: 'Месяц приёмки по Москве. Сумма выплаты относится ко всем строкам. Верхнеуровневые placement_id, order_number и channel относятся к первому размещению реестра.'
+      description: 'Период приёмки по Москве [starts_at, ends_at). Сумма выплаты относится ко всем строкам. Верхнеуровневые placement_id, order_number и channel относятся к первому размещению реестра.'
       required: [month, items]
       properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        organization_id: { $ref: '#/components/schemas/Uuid' }
+        organization_name: { type: string }
+        legal_type: { type: string }
+        starts_at: { type: string, format: date-time }
+        ends_at: { type: string, format: date-time }
+        planned_end: { type: string, format: date-time }
+        ready_at: { type: string, format: date-time }
+        blocked: { type: string }
+        token: { type: string }
+        amount: { $ref: '#/components/schemas/Money' }
         month: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
         items:
           type: array
@@ -7893,8 +7956,10 @@ components:
       type: object
       required: [mode, monthly, inherited_monthly, available, revision, locked]
       properties:
+        calendar: { type: string, maxLength: 120, description: 'Границы в 00:00 МСК. monthly, weekly:1 (пн=1 … вс=7), twice, interval:10:2026-12-01, days:5,15,25. Числа ограничиваются последним днём месяца.' }
         mode: { type: string, enum: [inherit, individual, monthly] }
         monthly: { type: boolean }
+        transition_at: { type: string, format: date-time }
         inherited_monthly: { type: boolean }
         organization_name: { type: string }
         overrides: { type: integer, description: 'Число блогеров с собственным расписанием.' }
@@ -7914,9 +7979,10 @@ components:
       type: object
       required: [mode, revision, reason]
       properties:
+        calendar: { type: string, maxLength: 120, description: 'Границы в 00:00 МСК. monthly, weekly:1 (пн=1 … вс=7), twice, interval:10:2026-12-01, days:5,15,25. Числа ограничиваются последним днём месяца.' }
         mode: { type: string, enum: [inherit, individual, monthly] }
         revision: { type: integer, format: int64, minimum: 1 }
-        merge_token: { type: string, pattern: '^[a-f0-9]{64}$', description: 'При mode=monthly переносит предварительно проверенные выплаты организации в открытый месяц. Требует уже действующего ежемесячного графика.' }
+        merge_token: { type: string, pattern: '^[a-f0-9]{64}$', description: 'При mode=monthly переносит предварительно проверенные выплаты организации в текущий период. Требует действующего периодического графика.' }
         reason: { type: string, minLength: 1, maxLength: 500 }
         period_id:
           type: string

@@ -231,6 +231,13 @@ func TestAdminPayoutsHTTP(t *testing.T) {
 	expectStatus(t, mod.do(http.MethodPut, "/admin/payouts/review-mode", map[string]any{"mode": "automatic", "reason": "test", "revision": 1}), http.StatusForbidden, "moderator mode")
 	expectStatus(t, mod.do(http.MethodGet, "/admin/payouts/schedule", nil), http.StatusForbidden, "moderator schedule")
 	expectStatus(t, mod.do(http.MethodPut, "/admin/payouts/schedule", map[string]any{"mode": "monthly", "reason": "test", "revision": 1}), http.StatusForbidden, "moderator change")
+	expectStatus(t, mod.do(http.MethodGet, "/admin/payouts/periods", nil), http.StatusForbidden, "moderator accruals")
+	expectStatus(t, mod.do(http.MethodPost, "/admin/payouts/periods", map[string]any{"period_id": small.String(), "token": strings.Repeat("a", 64), "amount": 100, "reason": "review"}), http.StatusForbidden, "moderator close")
+	var periods []any
+	s1.do(http.MethodGet, "/admin/payouts/periods", nil).json(t, &periods)
+	if periods == nil || len(periods) != 0 {
+		t.Fatal("unexpected open periods")
+	}
 	var schedule struct {
 		Monthly  bool
 		Revision int64
