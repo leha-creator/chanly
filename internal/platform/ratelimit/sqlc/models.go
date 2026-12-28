@@ -588,6 +588,15 @@ type MediaFile struct {
 	PurgedAt       *time.Time
 }
 
+type MergeablePayout struct {
+	ID                    uuid.UUID
+	PlacementID           uuid.UUID
+	BloggerOrganizationID uuid.UUID
+	Amount                int64
+	Method                string
+	AcceptedAt            time.Time
+}
+
 type Notification struct {
 	ID             uuid.UUID
 	UserID         uuid.UUID
@@ -867,6 +876,13 @@ type Payout struct {
 	CreatedAt              time.Time
 	UpdatedAt              time.Time
 	ReconciliationRequired bool
+}
+
+type PayoutMergeArchive struct {
+	PayoutID    uuid.UUID
+	PlacementID uuid.UUID
+	ArchivedAt  time.Time
+	Snapshot    []byte
 }
 
 type PayoutPeriod struct {
