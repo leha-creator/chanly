@@ -94,6 +94,7 @@ type JournalLine struct {
 
 // AdminEntryFilter — отбор журнала денег администратора (adm/ledger); нулевые поля — без отбора.
 type AdminEntryFilter struct {
+	RecordID       *uuid.UUID
 	OrganizationID *uuid.UUID
 	Kind           *Kind
 	From, To       *time.Time

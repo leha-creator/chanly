@@ -91,8 +91,14 @@ func (h *Handlers) refs(ctx context.Context, items []app.PayoutItem) (adminref.R
 // adminPayoutOf — выплата в ответе администратора: ИНН блогера с маской (D-3).
 func adminPayoutOf(r adminref.Refs, it app.PayoutItem) apigen.AdminPayout {
 	base := payoutOf(it)
+	if it.Period != nil {
+		for i, line := range it.Period.Items {
+			base.Period.Items[i].OrderId = &line.OrderID
+			base.Period.Items[i].ChannelId = &line.ChannelID
+		}
+	}
 	o := r.Org(it.BloggerOrganizationID)
-	out := apigen.AdminPayout{Period: base.Period, ManualReview: it.ManualReview, Id: base.Id, PlacementId: base.PlacementId, OrderNumber: base.OrderNumber, Channel: base.Channel,
+	out := apigen.AdminPayout{OrderId: &it.Brief.OrderID, Period: base.Period, ManualReview: it.ManualReview, Id: base.Id, PlacementId: base.PlacementId, OrderNumber: base.OrderNumber, Channel: base.Channel,
 		Workflow: base.Workflow, ReconciliationRequired: base.ReconciliationRequired,
 		Amount: base.Amount, Status: base.Status, Method: base.Method, Attempt: base.Attempt, ReceiptUrl: base.ReceiptUrl,
 		FailureCode: base.FailureCode, FailureMessage: base.FailureMessage, CreatedAt: base.CreatedAt.UTC(),

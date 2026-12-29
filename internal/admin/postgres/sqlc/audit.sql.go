@@ -14,17 +14,19 @@ import (
 
 const countAuditLog = `-- name: CountAuditLog :one
 SELECT count(*)::int FROM audit_log
-WHERE ($1::uuid IS NULL OR actor_user_id = $1)
-  AND ($2::text IS NULL OR actor_type = $2)
-  AND ($3::text IS NULL OR action = $3)
-  AND ($4::text IS NULL OR object_type = $4)
-  AND ($5::text IS NULL OR object_id = $5)
-  AND ($6::uuid IS NULL OR organization_id = $6)
-  AND ($7::timestamptz IS NULL OR created_at >= $7)
-  AND ($8::timestamptz IS NULL OR created_at < $8)
+WHERE ($1::uuid IS NULL OR id = $1)
+  AND ($2::uuid IS NULL OR actor_user_id = $2)
+  AND ($3::text IS NULL OR actor_type = $3)
+  AND ($4::text IS NULL OR action = $4)
+  AND ($5::text IS NULL OR object_type = $5)
+  AND ($6::text IS NULL OR object_id = $6)
+  AND ($7::uuid IS NULL OR organization_id = $7)
+  AND ($8::timestamptz IS NULL OR created_at >= $8)
+  AND ($9::timestamptz IS NULL OR created_at < $9)
 `
 
 type CountAuditLogParams struct {
+	RecordID       *uuid.UUID
 	ActorUserID    *uuid.UUID
 	ActorType      *string
 	Action         *string
@@ -37,6 +39,7 @@ type CountAuditLogParams struct {
 
 func (q *Queries) CountAuditLog(ctx context.Context, arg CountAuditLogParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countAuditLog,
+		arg.RecordID,
 		arg.ActorUserID,
 		arg.ActorType,
 		arg.Action,
@@ -55,19 +58,21 @@ const listAuditLog = `-- name: ListAuditLog :many
 
 SELECT id, actor_type, actor_user_id, organization_id, action, object_type, object_id, reason, data, created_at
 FROM audit_log
-WHERE ($1::uuid IS NULL OR actor_user_id = $1)
-  AND ($2::text IS NULL OR actor_type = $2)
-  AND ($3::text IS NULL OR action = $3)
-  AND ($4::text IS NULL OR object_type = $4)
-  AND ($5::text IS NULL OR object_id = $5)
-  AND ($6::uuid IS NULL OR organization_id = $6)
-  AND ($7::timestamptz IS NULL OR created_at >= $7)
-  AND ($8::timestamptz IS NULL OR created_at < $8)
+WHERE ($1::uuid IS NULL OR id = $1)
+  AND ($2::uuid IS NULL OR actor_user_id = $2)
+  AND ($3::text IS NULL OR actor_type = $3)
+  AND ($4::text IS NULL OR action = $4)
+  AND ($5::text IS NULL OR object_type = $5)
+  AND ($6::text IS NULL OR object_id = $6)
+  AND ($7::uuid IS NULL OR organization_id = $7)
+  AND ($8::timestamptz IS NULL OR created_at >= $8)
+  AND ($9::timestamptz IS NULL OR created_at < $9)
 ORDER BY created_at DESC, id DESC
-LIMIT $10 OFFSET $9
+LIMIT $11 OFFSET $10
 `
 
 type ListAuditLogParams struct {
+	RecordID       *uuid.UUID
 	ActorUserID    *uuid.UUID
 	ActorType      *string
 	Action         *string
@@ -96,6 +101,7 @@ type ListAuditLogRow struct {
 // Журнал действий для экрана adm/audit (R-15): только чтение, ip не выбирается.
 func (q *Queries) ListAuditLog(ctx context.Context, arg ListAuditLogParams) ([]ListAuditLogRow, error) {
 	rows, err := q.db.Query(ctx, listAuditLog,
+		arg.RecordID,
 		arg.ActorUserID,
 		arg.ActorType,
 		arg.Action,

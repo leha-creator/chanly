@@ -167,12 +167,12 @@ func (s *Store) InvoiceNumbers(ctx context.Context, ids []uuid.UUID) (map[uuid.U
 
 func (r invoices) AdminPage(ctx context.Context, f domain.AdminInvoiceFilter) ([]domain.Invoice, int, error) {
 	q := r.s.q(ctx)
-	rows, err := q.AdminListInvoices(ctx, sqlc.AdminListInvoicesParams{Status: string(f.Status), OrganizationID: f.OrganizationID,
+	rows, err := q.AdminListInvoices(ctx, sqlc.AdminListInvoicesParams{RecordID: f.RecordID, Status: string(f.Status), OrganizationID: f.OrganizationID,
 		Number: f.Number, Off: int32(f.Offset), Lim: int32(f.Limit)})
 	if err != nil {
 		return nil, 0, r.s.fail(ctx, "Invoice.AdminPage", err)
 	}
-	total, err := q.AdminCountInvoices(ctx, sqlc.AdminCountInvoicesParams{Status: string(f.Status), OrganizationID: f.OrganizationID,
+	total, err := q.AdminCountInvoices(ctx, sqlc.AdminCountInvoicesParams{RecordID: f.RecordID, Status: string(f.Status), OrganizationID: f.OrganizationID,
 		Number: f.Number})
 	if err != nil {
 		return nil, 0, r.s.fail(ctx, "Invoice.AdminCount", err)

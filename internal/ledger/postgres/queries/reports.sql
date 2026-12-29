@@ -92,7 +92,8 @@ JOIN ledger_account d ON d.id = e.debit_account_id
 JOIN ledger_account c ON c.id = e.credit_account_id
 -- Ручные операции пишут одну запись журнала действий на проводку (ledger/app.adminPost).
 LEFT JOIN audit_log a ON a.object_type = 'ledger_transaction' AND a.object_id = t.id::text AND a.data ? 'approver_id'
-WHERE (sqlc.narg('org_id')::uuid IS NULL OR d.organization_id = sqlc.narg('org_id') OR c.organization_id = sqlc.narg('org_id'))
+WHERE (sqlc.narg('record_id')::uuid IS NULL OR t.id = sqlc.narg('record_id'))
+  AND (sqlc.narg('org_id')::uuid IS NULL OR d.organization_id = sqlc.narg('org_id') OR c.organization_id = sqlc.narg('org_id'))
   AND (sqlc.narg('kind')::text IS NULL OR t.kind = sqlc.narg('kind'))
   AND (sqlc.narg('created_from')::timestamptz IS NULL OR t.created_at >= sqlc.narg('created_from'))
   AND (sqlc.narg('created_to')::timestamptz IS NULL OR t.created_at < sqlc.narg('created_to'))
@@ -105,7 +106,8 @@ FROM ledger_entry e
 JOIN ledger_transaction t ON t.id = e.ledger_transaction_id
 JOIN ledger_account d ON d.id = e.debit_account_id
 JOIN ledger_account c ON c.id = e.credit_account_id
-WHERE (sqlc.narg('org_id')::uuid IS NULL OR d.organization_id = sqlc.narg('org_id') OR c.organization_id = sqlc.narg('org_id'))
+WHERE (sqlc.narg('record_id')::uuid IS NULL OR t.id = sqlc.narg('record_id'))
+  AND (sqlc.narg('org_id')::uuid IS NULL OR d.organization_id = sqlc.narg('org_id') OR c.organization_id = sqlc.narg('org_id'))
   AND (sqlc.narg('kind')::text IS NULL OR t.kind = sqlc.narg('kind'))
   AND (sqlc.narg('created_from')::timestamptz IS NULL OR t.created_at >= sqlc.narg('created_from'))
   AND (sqlc.narg('created_to')::timestamptz IS NULL OR t.created_at < sqlc.narg('created_to'));

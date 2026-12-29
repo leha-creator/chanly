@@ -123,6 +123,7 @@ func (h *Handlers) VersionCreative(ctx context.Context, versionID uuid.UUID) (*a
 
 func toObject(v *app.ObjectView) apigen.OrdObject {
 	out := apigen.OrdObject{
+		OrganizationId: v.OrganizationID, ClientOrganizationId: v.ClientOrganizationID, ContractorOrganizationId: v.ContractorOrganizationID, ChannelId: v.ChannelID, PlacementId: v.PlacementID,
 		Id: v.Ref.ID, Type: apigen.OrdObjectType(v.Ref.Type), Status: apigen.OrdSyncStatus(v.Sync.Status),
 		Title: v.Title, Attempts: v.Sync.Attempts, UpdatedAt: v.UpdatedAt,
 		Error: opt(v.Sync.Error), OrdStatus: opt(v.Sync.OrdStatus), ExternalId: opt(v.Sync.ExternalID), Erid: opt(v.Erid),

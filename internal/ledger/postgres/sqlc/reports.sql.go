@@ -18,13 +18,15 @@ FROM ledger_entry e
 JOIN ledger_transaction t ON t.id = e.ledger_transaction_id
 JOIN ledger_account d ON d.id = e.debit_account_id
 JOIN ledger_account c ON c.id = e.credit_account_id
-WHERE ($1::uuid IS NULL OR d.organization_id = $1 OR c.organization_id = $1)
-  AND ($2::text IS NULL OR t.kind = $2)
-  AND ($3::timestamptz IS NULL OR t.created_at >= $3)
-  AND ($4::timestamptz IS NULL OR t.created_at < $4)
+WHERE ($1::uuid IS NULL OR t.id = $1)
+  AND ($2::uuid IS NULL OR d.organization_id = $2 OR c.organization_id = $2)
+  AND ($3::text IS NULL OR t.kind = $3)
+  AND ($4::timestamptz IS NULL OR t.created_at >= $4)
+  AND ($5::timestamptz IS NULL OR t.created_at < $5)
 `
 
 type CountAdminEntriesParams struct {
+	RecordID    *uuid.UUID
 	OrgID       *uuid.UUID
 	Kind        *string
 	CreatedFrom *time.Time
@@ -33,6 +35,7 @@ type CountAdminEntriesParams struct {
 
 func (q *Queries) CountAdminEntries(ctx context.Context, arg CountAdminEntriesParams) (int32, error) {
 	row := q.db.QueryRow(ctx, countAdminEntries,
+		arg.RecordID,
 		arg.OrgID,
 		arg.Kind,
 		arg.CreatedFrom,
@@ -123,15 +126,17 @@ JOIN ledger_transaction t ON t.id = e.ledger_transaction_id
 JOIN ledger_account d ON d.id = e.debit_account_id
 JOIN ledger_account c ON c.id = e.credit_account_id
 LEFT JOIN audit_log a ON a.object_type = 'ledger_transaction' AND a.object_id = t.id::text AND a.data ? 'approver_id'
-WHERE ($1::uuid IS NULL OR d.organization_id = $1 OR c.organization_id = $1)
-  AND ($2::text IS NULL OR t.kind = $2)
-  AND ($3::timestamptz IS NULL OR t.created_at >= $3)
-  AND ($4::timestamptz IS NULL OR t.created_at < $4)
+WHERE ($1::uuid IS NULL OR t.id = $1)
+  AND ($2::uuid IS NULL OR d.organization_id = $2 OR c.organization_id = $2)
+  AND ($3::text IS NULL OR t.kind = $3)
+  AND ($4::timestamptz IS NULL OR t.created_at >= $4)
+  AND ($5::timestamptz IS NULL OR t.created_at < $5)
 ORDER BY t.created_at DESC, t.id DESC, e.position
-LIMIT $6 OFFSET $5
+LIMIT $7 OFFSET $6
 `
 
 type ListAdminEntriesParams struct {
+	RecordID    *uuid.UUID
 	OrgID       *uuid.UUID
 	Kind        *string
 	CreatedFrom *time.Time
@@ -165,6 +170,7 @@ type ListAdminEntriesRow struct {
 // Ручные операции пишут одну запись журнала действий на проводку (ledger/app.adminPost).
 func (q *Queries) ListAdminEntries(ctx context.Context, arg ListAdminEntriesParams) ([]ListAdminEntriesRow, error) {
 	rows, err := q.db.Query(ctx, listAdminEntries,
+		arg.RecordID,
 		arg.OrgID,
 		arg.Kind,
 		arg.CreatedFrom,

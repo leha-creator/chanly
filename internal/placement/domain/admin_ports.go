@@ -78,6 +78,7 @@ type AdminDisputeListFilter struct {
 
 // AdminDisputeListRow — строка списка споров с размещением и заказом.
 type AdminDisputeListRow struct {
+	OrderID         uuid.UUID
 	Dispute         Dispute
 	PlacementStatus Status
 	TotalAmount     money.Kopecks

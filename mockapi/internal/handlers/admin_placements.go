@@ -220,6 +220,7 @@ func adminPayout(tx *store.Tx, po *store.Payout) api.AdminPayout {
 			out.Channel = channelRef(c)
 		}
 		if o, err := tx.Order(p.OrderID); err == nil {
+			out.OrderId = ptr(o.ID)
 			out.OrderNumber = o.Number
 		}
 	}
@@ -419,6 +420,7 @@ func adminDisputeItem(tx *store.Tx, p *store.Placement) api.AdminDisputeListItem
 	out := recast[api.AdminDisputeListItem](adminDisputeBrief(tx, p))
 	item := adminPlacementItem(tx, p)
 	out.PlacementId, out.OrderNumber, out.Channel = p.ID, item.OrderNumber, item.Channel
+	out.OrderId = ptr(p.OrderID)
 	out.Advertiser, out.Blogger = item.Advertiser, item.Blogger
 	out.PlacementStatus, out.TotalAmount = api.PlacementStatus(p.Status), p.TotalAmount
 	return out

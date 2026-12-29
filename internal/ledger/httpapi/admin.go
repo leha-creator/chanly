@@ -138,7 +138,7 @@ func (h *Handlers) ListLedgerEntries(ctx context.Context, req apigen.ListLedgerE
 		return nil, err
 	}
 	q := req.Params
-	f := domain.AdminEntryFilter{OrganizationID: q.OrganizationId, Offset: pg.Offset, Limit: pg.Limit}
+	f := domain.AdminEntryFilter{RecordID: q.RecordId, OrganizationID: q.OrganizationId, Offset: pg.Offset, Limit: pg.Limit}
 	if q.Kind != nil {
 		k := domain.Kind(*q.Kind)
 		f.Kind = &k

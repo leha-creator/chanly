@@ -250,6 +250,7 @@ func bankTx(tx *store.Tx, t *store.BankTx) api.BankTransaction {
 		for _, i := range tx.D.Invoices {
 			if i.ID == *t.InvoiceID {
 				out.InvoiceNumber = ptr(i.Number)
+				out.InvoiceId = ptr(i.ID)
 			}
 		}
 	}
@@ -362,7 +363,8 @@ func (h *Handlers) ListAdminInvoices(ctx context.Context, req api.ListAdminInvoi
 	var found []*store.Invoice
 	for _, i := range tx.D.Invoices {
 		switch {
-		case q.Status != nil && string(*q.Status) != i.Status,
+		case q.RecordId != nil && *q.RecordId != i.ID,
+			q.Status != nil && string(*q.Status) != i.Status,
 			q.OrganizationId != nil && *q.OrganizationId != i.OrgID,
 			q.Number != nil && *q.Number != i.Number:
 			continue
@@ -450,7 +452,8 @@ func (h *Handlers) ListLedgerEntries(ctx context.Context, req api.ListLedgerEntr
 		org := (t.Debit.OrgID != nil && q.OrganizationId != nil && *t.Debit.OrgID == *q.OrganizationId) ||
 			(t.Credit.OrgID != nil && q.OrganizationId != nil && *t.Credit.OrgID == *q.OrganizationId)
 		switch {
-		case q.Kind != nil && string(*q.Kind) != t.Kind,
+		case q.RecordId != nil && *q.RecordId != t.ID,
+			q.Kind != nil && string(*q.Kind) != t.Kind,
 			q.OrganizationId != nil && !org,
 			!inPeriod(t.CreatedAt, q.From, q.To):
 			continue
@@ -585,7 +588,7 @@ func (h *Handlers) ListAdminApprovals(ctx context.Context, req api.ListAdminAppr
 	}
 	var found []*store.Approval
 	for _, a := range tx.D.Approvals {
-		if a.Status == status {
+		if (q.RecordId == nil || *q.RecordId == a.ID) && (q.RecordId != nil && q.Status == nil || a.Status == status) {
 			found = append(found, a)
 		}
 	}

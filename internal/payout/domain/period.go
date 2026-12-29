@@ -50,10 +50,11 @@ type PeriodBreakdown struct {
 }
 
 type PeriodAmount struct {
-	OrderNumber  int64
-	ChannelTitle string
-	PlacementID  uuid.UUID
-	Amount       money.Kopecks
+	OrderID, ChannelID uuid.UUID
+	OrderNumber        int64
+	ChannelTitle       string
+	PlacementID        uuid.UUID
+	Amount             money.Kopecks
 }
 
 type WindowStore interface {

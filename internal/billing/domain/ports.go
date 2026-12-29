@@ -261,6 +261,7 @@ func DecodeCursor(s string) (*Cursor, error) {
 
 // AdminInvoiceFilter — отбор счетов администратора (adm/payments); пустые поля — без отбора.
 type AdminInvoiceFilter struct {
+	RecordID       *uuid.UUID
 	Status         InvoiceStatus
 	OrganizationID *uuid.UUID
 	Number         string

@@ -26,11 +26,13 @@ RETURNING *;
 -- name: ListApprovals :many
 -- pending — старые первыми (очередь); остальные — новые первыми.
 SELECT * FROM admin_approval
-WHERE (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
+WHERE (sqlc.narg('record_id')::uuid IS NULL OR id=sqlc.narg('record_id'))
+ AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
 ORDER BY CASE WHEN status = 'pending' THEN created_at END ASC,
          CASE WHEN status <> 'pending' THEN created_at END DESC, id
 LIMIT @lim OFFSET @off;
 
 -- name: CountApprovals :one
 SELECT count(*)::int FROM admin_approval
-WHERE (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'));
+WHERE (sqlc.narg('record_id')::uuid IS NULL OR id=sqlc.narg('record_id'))
+ AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'));

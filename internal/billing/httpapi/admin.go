@@ -181,6 +181,7 @@ func bankTransactionOf(r adminref.Refs, bt domain.BankTransaction, invoices map[
 	}
 	if inv, ok := invoices[bt.InvoiceID]; ok {
 		out.InvoiceNumber = &inv.Number
+		out.InvoiceId = &inv.ID
 	}
 	if bt.MatchStatus == domain.MatchMatched {
 		manual := bt.MatchedBy != uuid.Nil
@@ -330,7 +331,7 @@ func (h *Handlers) ListAdminInvoices(ctx context.Context, req apigen.ListAdminIn
 	if err != nil {
 		return nil, err
 	}
-	f := domain.AdminInvoiceFilter{OrganizationID: req.Params.OrganizationId, Number: strings.TrimSpace(deref(req.Params.Number)),
+	f := domain.AdminInvoiceFilter{RecordID: req.Params.RecordId, OrganizationID: req.Params.OrganizationId, Number: strings.TrimSpace(deref(req.Params.Number)),
 		Offset: pg.Offset, Limit: pg.Limit}
 	if req.Params.Status != nil {
 		f.Status = domain.InvoiceStatus(*req.Params.Status)

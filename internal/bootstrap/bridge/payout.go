@@ -215,7 +215,7 @@ func (p PayoutPlacements) Brief(ctx context.Context, ids []uuid.UUID) (map[uuid.
 	}
 	out := make(map[uuid.UUID]domain.PlacementBrief, len(refs))
 	for id, r := range refs {
-		out[id] = domain.PlacementBrief{OrderNumber: r.OrderNumber, ChannelID: r.ChannelID, ChannelTitle: r.ChannelTitle}
+		out[id] = domain.PlacementBrief{OrderID: r.OrderID, OrderNumber: r.OrderNumber, ChannelID: r.ChannelID, ChannelTitle: r.ChannelTitle}
 	}
 	return out, nil
 }

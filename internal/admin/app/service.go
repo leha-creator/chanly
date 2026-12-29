@@ -131,7 +131,7 @@ func (s *Service) List(ctx context.Context, status *domain.Status, p domain.Page
 	if err := s.expire(ctx); err != nil {
 		return nil, 0, err
 	}
-	if status == nil {
+	if status == nil && p.ApprovalID == nil {
 		st := domain.StatusPending
 		status = &st
 	}

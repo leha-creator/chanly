@@ -182,6 +182,7 @@ func (a *Approval) Reject(adminID uuid.UUID, reason string, now time.Time) error
 
 // Page — страница списка.
 type Page struct {
+	ApprovalID    *uuid.UUID
 	Offset, Limit int
 }
 

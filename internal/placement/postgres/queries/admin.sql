@@ -49,7 +49,7 @@ LIMIT sqlc.arg(lim) OFFSET sqlc.arg(off);
 -- name: ListAdminDisputes :many
 -- open — ближайший срок первым; resolved и all — новые первыми.
 SELECT sqlc.embed(d), p.status AS placement_status, p.total_amount, p.channel_id, p.blogger_organization_id,
-    o.number AS order_number, o.organization_id AS advertiser_id, count(*) OVER ()::int AS total
+    p.order_id, o.number AS order_number, o.organization_id AS advertiser_id, count(*) OVER ()::int AS total
 FROM dispute d
 JOIN placement p ON p.id = d.placement_id
 JOIN "order" o ON o.id = p.order_id

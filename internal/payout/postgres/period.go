@@ -35,7 +35,7 @@ func (s *Store) OpenPeriods(ctx context.Context, id uuid.UUID) ([]domain.PeriodB
 
 func (s *Store) breakdowns(ctx context.Context, anchors []uuid.UUID, org uuid.UUID, all bool, filter *uuid.UUID) (map[uuid.UUID]domain.PeriodBreakdown, error) {
 	out := make(map[uuid.UUID]domain.PeriodBreakdown)
-	query := `SELECT h.anchor_id,to_char(h.starts_at AT TIME ZONE 'Europe/Moscow','YYYY-MM'),i.placement_id,i.amount,ord.number,ch.title,h.id,h.organization_id,h.starts_at,h.ends_at,h.planned_end,greatest((i.facts->>'RemovedAt')::timestamptz,i.accepted_at),org.name,org.legal_type
+	query := `SELECT h.anchor_id,to_char(h.starts_at AT TIME ZONE 'Europe/Moscow','YYYY-MM'),i.placement_id,i.amount,ord.number,ch.title,pl.order_id,pl.channel_id,h.id,h.organization_id,h.starts_at,h.ends_at,h.planned_end,greatest((i.facts->>'RemovedAt')::timestamptz,i.accepted_at),org.name,org.legal_type
  FROM payout_period h JOIN payout_period_item i ON i.period_id=h.id
  JOIN organization org ON org.id=h.organization_id JOIN placement pl ON pl.id=i.placement_id
  JOIN "order" ord ON ord.id=pl.order_id JOIN channel ch ON ch.id=pl.channel_id
@@ -62,7 +62,7 @@ func (s *Store) breakdowns(ctx context.Context, anchors []uuid.UUID, org uuid.UU
 		var line domain.PeriodAmount
 		var ready time.Time
 		var header domain.PeriodBreakdown
-		if err := rows.Scan(&anchor, &month, &line.PlacementID, &line.Amount, &line.OrderNumber, &line.ChannelTitle, &header.ID, &header.OrganizationID, &header.Start, &header.End, &header.PlannedEnd, &ready, &header.OrganizationName, &header.LegalType); err != nil {
+		if err := rows.Scan(&anchor, &month, &line.PlacementID, &line.Amount, &line.OrderNumber, &line.ChannelTitle, &line.OrderID, &line.ChannelID, &header.ID, &header.OrganizationID, &header.Start, &header.End, &header.PlannedEnd, &ready, &header.OrganizationName, &header.LegalType); err != nil {
 			return nil, err
 		}
 		period, exists := out[anchor]

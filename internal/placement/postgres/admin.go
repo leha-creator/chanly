@@ -96,7 +96,7 @@ func (r *Admin) Disputes(ctx context.Context, f domain.AdminDisputeListFilter) (
 	for _, row := range rows {
 		total = int(row.Total)
 		out = append(out, domain.AdminDisputeListRow{
-			Dispute: toDispute(row.Dispute), PlacementStatus: domain.Status(row.PlacementStatus),
+			OrderID: row.OrderID, Dispute: toDispute(row.Dispute), PlacementStatus: domain.Status(row.PlacementStatus),
 			TotalAmount: money.Kopecks(row.TotalAmount), ChannelID: row.ChannelID, BloggerOrgID: row.BloggerOrganizationID,
 			OrderNumber: row.OrderNumber, AdvertiserID: row.AdvertiserID,
 		})

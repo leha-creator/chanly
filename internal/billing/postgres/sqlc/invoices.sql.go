@@ -14,19 +14,26 @@ import (
 
 const adminCountInvoices = `-- name: AdminCountInvoices :one
 SELECT count(*)::int FROM invoice
-WHERE ($1::text = '' OR status = $1)
-  AND ($2::uuid IS NULL OR organization_id = $2)
-  AND ($3::text = '' OR number = $3)
+WHERE ($1::uuid IS NULL OR id = $1)
+  AND ($2::text = '' OR status = $2)
+  AND ($3::uuid IS NULL OR organization_id = $3)
+  AND ($4::text = '' OR number = $4)
 `
 
 type AdminCountInvoicesParams struct {
+	RecordID       *uuid.UUID
 	Status         string
 	OrganizationID *uuid.UUID
 	Number         string
 }
 
 func (q *Queries) AdminCountInvoices(ctx context.Context, arg AdminCountInvoicesParams) (int32, error) {
-	row := q.db.QueryRow(ctx, adminCountInvoices, arg.Status, arg.OrganizationID, arg.Number)
+	row := q.db.QueryRow(ctx, adminCountInvoices,
+		arg.RecordID,
+		arg.Status,
+		arg.OrganizationID,
+		arg.Number,
+	)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -34,14 +41,16 @@ func (q *Queries) AdminCountInvoices(ctx context.Context, arg AdminCountInvoices
 
 const adminListInvoices = `-- name: AdminListInvoices :many
 SELECT id, number, organization_id, amount, status, expires_at, paid_at, paid_amount, payer_name, payer_inn, payer_bank_account, payer_bank_name, payer_bank_bik, payer_bank_corr_account, pdf_storage_key, created_by, cancel_reason, created_at, updated_at FROM invoice
-WHERE ($1::text = '' OR status = $1)
-  AND ($2::uuid IS NULL OR organization_id = $2)
-  AND ($3::text = '' OR number = $3)
+WHERE ($1::uuid IS NULL OR id = $1)
+  AND ($2::text = '' OR status = $2)
+  AND ($3::uuid IS NULL OR organization_id = $3)
+  AND ($4::text = '' OR number = $4)
 ORDER BY created_at DESC, id DESC
-LIMIT $5 OFFSET $4
+LIMIT $6 OFFSET $5
 `
 
 type AdminListInvoicesParams struct {
+	RecordID       *uuid.UUID
 	Status         string
 	OrganizationID *uuid.UUID
 	Number         string
@@ -52,6 +61,7 @@ type AdminListInvoicesParams struct {
 // Счета всех организаций для администратора (adm/payments), новые сверху; смещение и общее число.
 func (q *Queries) AdminListInvoices(ctx context.Context, arg AdminListInvoicesParams) ([]Invoice, error) {
 	rows, err := q.db.Query(ctx, adminListInvoices,
+		arg.RecordID,
 		arg.Status,
 		arg.OrganizationID,
 		arg.Number,

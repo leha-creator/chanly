@@ -104,11 +104,11 @@ func (s *Store) List(ctx context.Context, status *domain.Status, p domain.Page) 
 		v := string(*status)
 		st = &v
 	}
-	rows, err := s.q(ctx).ListApprovals(ctx, sqlc.ListApprovalsParams{Status: st, Off: int32(p.Offset), Lim: int32(p.Limit)})
+	rows, err := s.q(ctx).ListApprovals(ctx, sqlc.ListApprovalsParams{RecordID: p.ApprovalID, Status: st, Off: int32(p.Offset), Lim: int32(p.Limit)})
 	if err != nil {
 		return nil, 0, s.fail(ctx, "Admin.ListApprovals", err)
 	}
-	total, err := s.q(ctx).CountApprovals(ctx, st)
+	total, err := s.q(ctx).CountApprovals(ctx, sqlc.CountApprovalsParams{RecordID: p.ApprovalID, Status: st})
 	if err != nil {
 		return nil, 0, s.fail(ctx, "Admin.CountApprovals", err)
 	}
@@ -121,7 +121,7 @@ func (s *Store) List(ctx context.Context, status *domain.Status, p domain.Page) 
 
 func (s *Store) CountPending(ctx context.Context) (int, error) {
 	st := string(domain.StatusPending)
-	n, err := s.q(ctx).CountApprovals(ctx, &st)
+	n, err := s.q(ctx).CountApprovals(ctx, sqlc.CountApprovalsParams{Status: &st})
 	if err != nil {
 		return 0, s.fail(ctx, "Admin.CountPending", err)
 	}
@@ -163,13 +163,13 @@ func (m *Metrics) Approval(kind domain.Kind, decision string) {
 // AuditLog — чтение audit_log без IP-адреса (R-15).
 func (s *Store) AuditLog(ctx context.Context, f app.AuditFilter, p domain.Page) ([]app.AuditEntry, int, error) {
 	q := s.q(ctx)
-	rows, err := q.ListAuditLog(ctx, sqlc.ListAuditLogParams{ActorUserID: f.ActorUserID, ActorType: f.ActorType,
+	rows, err := q.ListAuditLog(ctx, sqlc.ListAuditLogParams{RecordID: f.RecordID, ActorUserID: f.ActorUserID, ActorType: f.ActorType,
 		Action: f.Action, ObjectType: f.ObjectType, ObjectID: f.ObjectID, OrganizationID: f.OrganizationID,
 		CreatedFrom: f.From, CreatedTo: f.To, Off: int32(p.Offset), Lim: int32(p.Limit)})
 	if err != nil {
 		return nil, 0, s.fail(ctx, "Admin.AuditLog", err)
 	}
-	total, err := q.CountAuditLog(ctx, sqlc.CountAuditLogParams{ActorUserID: f.ActorUserID, ActorType: f.ActorType,
+	total, err := q.CountAuditLog(ctx, sqlc.CountAuditLogParams{RecordID: f.RecordID, ActorUserID: f.ActorUserID, ActorType: f.ActorType,
 		Action: f.Action, ObjectType: f.ObjectType, ObjectID: f.ObjectID, OrganizationID: f.OrganizationID,
 		CreatedFrom: f.From, CreatedTo: f.To})
 	if err != nil {

@@ -178,6 +178,7 @@ type PlacementInfo struct {
 
 // PlacementBrief — заказ и канал размещения для списка выплат.
 type PlacementBrief struct {
+	OrderID      uuid.UUID
 	OrderNumber  int64
 	ChannelID    uuid.UUID
 	ChannelTitle string

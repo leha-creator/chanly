@@ -3959,6 +3959,9 @@ paths:
       summary: Счета на оплату всех организаций
       description: 'Роль: senior. Новые первыми.'
       parameters:
+        - name: record_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/InvoiceStatus' }
@@ -4042,6 +4045,9 @@ paths:
         (расчёт по размещению, выплата с комиссией) элементы идут подряд с одним `id`. Фильтр
         `organization_id` отбирает проводки, где организация на стороне дебета или кредита.
       parameters:
+        - name: record_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
         - name: kind
           in: query
           schema: { $ref: '#/components/schemas/LedgerTransactionKind' }
@@ -4191,6 +4197,9 @@ paths:
         Роль: senior. По умолчанию — все запросы: `pending` старые первыми, за ними остальные новые
         первыми. Просроченный запрос переводится в `expired` при чтении.
       parameters:
+        - name: record_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
         - name: status
           in: query
           schema: { $ref: '#/components/schemas/AdminApprovalStatus' }
@@ -4465,6 +4474,9 @@ paths:
         `user.admin_role_changed`, `ord.retry`, `ord_report.built`, `ord_report.send_requested`,
         `personal_data.exported`, `user.anonymized` (команды `maxim admin pd`) и действия кабинетов. Переписка спора — в самом споре, отдельной записи журнала у сообщения нет.
       parameters:
+        - name: record_id
+          in: query
+          schema: { $ref: '#/components/schemas/Uuid' }
         - name: actor_user_id
           in: query
           schema: { $ref: '#/components/schemas/Uuid' }
@@ -7017,6 +7029,8 @@ components:
       type: object
       required: [placement_id, amount, order_number, channel_title]
       properties:
+        order_id: { $ref: '#/components/schemas/Uuid' }
+        channel_id: { $ref: '#/components/schemas/Uuid' }
         order_number: { type: integer, format: int64 }
         channel_title: { type: string }
         placement_id: { $ref: '#/components/schemas/Uuid' }
@@ -7874,6 +7888,7 @@ components:
         - type: object
           required: [placement_id, order_number, channel, advertiser, blogger, placement_status, total_amount]
           properties:
+            order_id: { $ref: '#/components/schemas/Uuid' }
             placement_id: { $ref: '#/components/schemas/Uuid' }
             order_number: { type: integer, format: int64 }
             channel: { $ref: '#/components/schemas/ChannelRef' }
@@ -8073,6 +8088,7 @@ components:
         - type: object
           required: [blogger]
           properties:
+            order_id: { $ref: '#/components/schemas/Uuid' }
             manual_review: { type: boolean, description: Поэтапное согласование Рокет Ворк }
             registry_stage: { type: string }
             stage_since: { type: string, format: date-time }
@@ -8165,6 +8181,7 @@ components:
       type: object
       required: [id, operation_date, amount, match_status, created_at]
       properties:
+        invoice_id: { $ref: '#/components/schemas/Uuid' }
         id: { $ref: '#/components/schemas/Uuid' }
         operation_date: { type: string, format: date }
         amount: { $ref: '#/components/schemas/Money' }
@@ -8378,6 +8395,11 @@ components:
       type: object
       required: [type, id, title, status, attempts, updated_at]
       properties:
+        organization_id: { $ref: '#/components/schemas/Uuid' }
+        client_organization_id: { $ref: '#/components/schemas/Uuid' }
+        contractor_organization_id: { $ref: '#/components/schemas/Uuid' }
+        channel_id: { $ref: '#/components/schemas/Uuid' }
+        placement_id: { $ref: '#/components/schemas/Uuid' }
         type: { $ref: '#/components/schemas/OrdObjectType' }
         id: { $ref: '#/components/schemas/Uuid' }
         title:

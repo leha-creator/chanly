@@ -14,11 +14,17 @@ import (
 
 const countApprovals = `-- name: CountApprovals :one
 SELECT count(*)::int FROM admin_approval
-WHERE ($1::text IS NULL OR status = $1)
+WHERE ($1::uuid IS NULL OR id=$1)
+ AND ($2::text IS NULL OR status = $2)
 `
 
-func (q *Queries) CountApprovals(ctx context.Context, status *string) (int32, error) {
-	row := q.db.QueryRow(ctx, countApprovals, status)
+type CountApprovalsParams struct {
+	RecordID *uuid.UUID
+	Status   *string
+}
+
+func (q *Queries) CountApprovals(ctx context.Context, arg CountApprovalsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countApprovals, arg.RecordID, arg.Status)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -167,21 +173,28 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 
 const listApprovals = `-- name: ListApprovals :many
 SELECT id, kind, payload, amount, summary, reason, idempotency_key, requested_by, status, decided_by, decided_at, decision_reason, result_id, expires_at, created_at, updated_at FROM admin_approval
-WHERE ($1::text IS NULL OR status = $1)
+WHERE ($1::uuid IS NULL OR id=$1)
+ AND ($2::text IS NULL OR status = $2)
 ORDER BY CASE WHEN status = 'pending' THEN created_at END ASC,
          CASE WHEN status <> 'pending' THEN created_at END DESC, id
-LIMIT $3 OFFSET $2
+LIMIT $4 OFFSET $3
 `
 
 type ListApprovalsParams struct {
-	Status *string
-	Off    int32
-	Lim    int32
+	RecordID *uuid.UUID
+	Status   *string
+	Off      int32
+	Lim      int32
 }
 
 // pending — старые первыми (очередь); остальные — новые первыми.
 func (q *Queries) ListApprovals(ctx context.Context, arg ListApprovalsParams) ([]AdminApproval, error) {
-	rows, err := q.db.Query(ctx, listApprovals, arg.Status, arg.Off, arg.Lim)
+	rows, err := q.db.Query(ctx, listApprovals,
+		arg.RecordID,
+		arg.Status,
+		arg.Off,
+		arg.Lim,
+	)
 	if err != nil {
 		return nil, err
 	}

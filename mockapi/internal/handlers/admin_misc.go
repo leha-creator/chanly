@@ -204,7 +204,8 @@ func (h *Handlers) ListAuditLog(ctx context.Context, req api.ListAuditLogRequest
 	var found []*store.AuditEntry
 	for _, e := range tx.D.Audit {
 		switch {
-		case q.ActorUserId != nil && (e.ActorID == nil || *e.ActorID != *q.ActorUserId),
+		case q.RecordId != nil && *q.RecordId != e.ID,
+			q.ActorUserId != nil && (e.ActorID == nil || *e.ActorID != *q.ActorUserId),
 			q.ActorType != nil && string(*q.ActorType) != e.ActorType,
 			q.ManualOnly != nil && *q.ManualOnly && e.ActorType != "admin",
 			q.Action != nil && *q.Action != e.Action,

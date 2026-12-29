@@ -19,3 +19,7 @@ output-options:
     - approvePayoutStep
     - enableManualPayout
     - retryPayoutCreation
+    - listPayoutPeriods
+    - closePayoutPeriod
+    - getPayoutSchedule
+    - setPayoutSchedule

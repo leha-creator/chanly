@@ -461,7 +461,7 @@ func (h *Handlers) ListAdminDisputes(ctx context.Context, req apigen.ListAdminDi
 		if ch.ID == uuid.Nil {
 			ch.ID = r.ChannelID
 		}
-		items = append(items, apigen.AdminDisputeListItem{
+		items = append(items, apigen.AdminDisputeListItem{OrderId: &r.OrderID,
 			Id: b.Id, Reason: apigen.AdminDisputeListItemReason(b.Reason), OpenedByType: apigen.AdminDisputeListItemOpenedByType(b.OpenedByType),
 			OpenedAt: b.OpenedAt, DeadlineAt: b.DeadlineAt, Overdue: b.Overdue, SuggestedShare: b.SuggestedShare,
 			PerformanceShare: b.PerformanceShare, ResolvedAt: b.ResolvedAt, Comment: b.Comment, ResolvedBy: b.ResolvedBy,

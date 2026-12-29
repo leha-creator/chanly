@@ -15,11 +15,12 @@ import (
 // ObjectView — объект ОРД для администратора (этап «API администратора», R-17): состояние
 // синхронизации и последний вызов ОРД. Роль проверяет вызывающий.
 type ObjectView struct {
-	Ref       domain.ObjectRef
-	Sync      domain.SyncState
-	Title     string
-	Erid      string
-	UpdatedAt time.Time
+	OrganizationID, ClientOrganizationID, ContractorOrganizationID, ChannelID, PlacementID *uuid.UUID
+	Ref                                                                                    domain.ObjectRef
+	Sync                                                                                   domain.SyncState
+	Title                                                                                  string
+	Erid                                                                                   string
+	UpdatedAt                                                                              time.Time
 	// LastRequest — последний вызов ОРД; nil — вызовов не было.
 	LastRequest *domain.RequestLog
 }
@@ -78,6 +79,7 @@ func (s *Service) view(ctx context.Context, r record) (*ObjectView, error) {
 	v := &ObjectView{Ref: r.ref(), Sync: *r.state()}
 	switch x := r.(type) {
 	case *orgRecord:
+		v.OrganizationID = &x.v.OrganizationID
 		v.UpdatedAt = x.v.UpdatedAt
 		v.Title = "Контрагент " + x.v.OrganizationID.String()
 		if d, err := s.Accounts.Details(ctx, x.v.OrganizationID); err == nil {
@@ -86,12 +88,20 @@ func (s *Service) view(ctx context.Context, r record) (*ObjectView, error) {
 			s.log.DebugContext(ctx, "ord object title unavailable", KeyObjectID, x.v.ID, logx.KeyError, err.Error())
 		}
 	case *contractRecord:
+		if x.v.ClientOrganizationID != uuid.Nil {
+			v.ClientOrganizationID = &x.v.ClientOrganizationID
+		}
+		if x.v.ContractorOrganizationID != uuid.Nil {
+			v.ContractorOrganizationID = &x.v.ContractorOrganizationID
+		}
 		v.UpdatedAt = x.v.UpdatedAt
 		v.Title = "Договор " + string(x.v.Kind)
 		if x.v.Number != "" {
 			v.Title = "Договор № " + x.v.Number
 		}
 	case *platformRecord:
+		v.ChannelID = &x.v.ChannelID
+		v.OrganizationID = &x.v.OrganizationID
 		v.UpdatedAt = x.v.UpdatedAt
 		v.Title = x.v.Name
 	case *creativeRecord:
@@ -99,6 +109,7 @@ func (s *Service) view(ctx context.Context, r record) (*ObjectView, error) {
 		v.Erid = x.v.Erid
 		v.Title = "Креатив версии " + x.v.PostVersionID.String()
 	case *statisticsRecord:
+		v.PlacementID = &x.v.PlacementID
 		v.UpdatedAt = x.v.UpdatedAt
 		v.Title = "Статистика " + x.v.Period.String()
 	case *invoiceRecord:

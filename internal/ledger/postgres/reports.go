@@ -151,12 +151,12 @@ func (s *Store) AdminEntries(ctx context.Context, f domain.AdminEntryFilter) ([]
 		kind = &k
 	}
 	q := s.q(ctx)
-	rows, err := q.ListAdminEntries(ctx, sqlc.ListAdminEntriesParams{OrgID: f.OrganizationID, Kind: kind,
+	rows, err := q.ListAdminEntries(ctx, sqlc.ListAdminEntriesParams{RecordID: f.RecordID, OrgID: f.OrganizationID, Kind: kind,
 		CreatedFrom: f.From, CreatedTo: f.To, Off: int32(f.Offset), Lim: int32(f.Limit)})
 	if err != nil {
 		return nil, 0, s.fail(ctx, "Ledger.AdminEntries", err)
 	}
-	total, err := q.CountAdminEntries(ctx, sqlc.CountAdminEntriesParams{OrgID: f.OrganizationID, Kind: kind,
+	total, err := q.CountAdminEntries(ctx, sqlc.CountAdminEntriesParams{RecordID: f.RecordID, OrgID: f.OrganizationID, Kind: kind,
 		CreatedFrom: f.From, CreatedTo: f.To})
 	if err != nil {
 		return nil, 0, s.fail(ctx, "Ledger.CountAdminEntries", err)

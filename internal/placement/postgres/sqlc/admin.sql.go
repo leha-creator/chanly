@@ -71,7 +71,7 @@ func (q *Queries) GetDisputeByID(ctx context.Context, id uuid.UUID) (Dispute, er
 
 const listAdminDisputes = `-- name: ListAdminDisputes :many
 SELECT d.id, d.placement_id, d.reason, d.opened_by_type, d.claim_id, d.violation_id, d.deadline_at, d.suggested_share, d.resolution, d.performance_share, d.resolution_comment, d.resolved_by, d.resolved_at, d.created_at, d.updated_at, p.status AS placement_status, p.total_amount, p.channel_id, p.blogger_organization_id,
-    o.number AS order_number, o.organization_id AS advertiser_id, count(*) OVER ()::int AS total
+    p.order_id, o.number AS order_number, o.organization_id AS advertiser_id, count(*) OVER ()::int AS total
 FROM dispute d
 JOIN placement p ON p.id = d.placement_id
 JOIN "order" o ON o.id = p.order_id
@@ -102,6 +102,7 @@ type ListAdminDisputesRow struct {
 	TotalAmount           int64
 	ChannelID             uuid.UUID
 	BloggerOrganizationID uuid.UUID
+	OrderID               uuid.UUID
 	OrderNumber           int64
 	AdvertiserID          uuid.UUID
 	Total                 int32
@@ -144,6 +145,7 @@ func (q *Queries) ListAdminDisputes(ctx context.Context, arg ListAdminDisputesPa
 			&i.TotalAmount,
 			&i.ChannelID,
 			&i.BloggerOrganizationID,
+			&i.OrderID,
 			&i.OrderNumber,
 			&i.AdvertiserID,
 			&i.Total,

@@ -13,6 +13,7 @@ import (
 
 // AuditFilter — отбор журнала действий (R-15). ManualOnly — только действия администраторов.
 type AuditFilter struct {
+	RecordID       *uuid.UUID
 	ActorUserID    *uuid.UUID
 	ActorType      *string
 	Action         *string

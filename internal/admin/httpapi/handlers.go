@@ -109,7 +109,7 @@ func (h *Handlers) ListAdminApprovals(ctx context.Context, req apigen.ListAdminA
 		}
 		st = &v
 	}
-	list, total, err := h.svc.List(ctx, st, domain.Page{Offset: pg.Offset, Limit: pg.Limit})
+	list, total, err := h.svc.List(ctx, st, domain.Page{ApprovalID: req.Params.RecordId, Offset: pg.Offset, Limit: pg.Limit})
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +165,7 @@ func (h *Handlers) ListAuditLog(ctx context.Context, req apigen.ListAuditLogRequ
 		return nil, err
 	}
 	q := req.Params
-	f := app.AuditFilter{ActorUserID: q.ActorUserId, Action: q.Action, ObjectType: q.ObjectType, ObjectID: q.ObjectId,
+	f := app.AuditFilter{RecordID: q.RecordId, ActorUserID: q.ActorUserId, Action: q.Action, ObjectType: q.ObjectType, ObjectID: q.ObjectId,
 		OrganizationID: q.OrganizationId, ManualOnly: q.ManualOnly != nil && *q.ManualOnly}
 	if q.ActorType != nil {
 		v := string(*q.ActorType)
