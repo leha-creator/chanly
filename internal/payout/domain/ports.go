@@ -234,6 +234,7 @@ type Notice struct {
 
 // Шаблоны уведомлений (R-15).
 const (
+	NoticeActRequired       = "payout.act_required"
 	NoticePayoutSent        = "payout.sent"
 	NoticePayoutSucceeded   = "payout.succeeded"
 	NoticePayoutFailed      = "payout.failed"

@@ -272,6 +272,28 @@ jobs:
           echo "::error::https://${DOMAIN}/readyz did not return 200"
           exit 1
 
+      - name: Check MAX act notice backfill
+        if: inputs.environment == 'production' && github.event_name == 'push' && contains(github.event.head_commit.message, '[act-backfill]')
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          # Only aggregate delivery counts for this template leave the server.
+          sleep 150
+          # shellcheck disable=SC2029
+          ssh target "cd ${APP_DIR} && docker compose --env-file stack.env --env-file slots.env -f compose.yml exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U \"\${POSTGRES_APP_ROLE}\" -d \"\${POSTGRES_DB}\"'" <<'SQL'
+          BEGIN READ ONLY;
+          SET LOCAL statement_timeout = '10s';
+          SELECT count(DISTINCT object_id) AS acts,
+                 count(DISTINCT user_id) FILTER (WHERE channel='cabinet') AS cabinet_users,
+                 count(DISTINCT user_id) FILTER (WHERE channel='max_bot' AND status='sent') AS max_recipients,
+                 count(*) FILTER (WHERE channel='max_bot' AND status='sent') AS max_sent,
+                 count(*) FILTER (WHERE channel='max_bot' AND status='pending') AS max_pending,
+                 count(*) FILTER (WHERE channel='max_bot' AND status='failed') AS max_failed,
+                 count(*) FILTER (WHERE channel='max_bot' AND status='suppressed') AS max_suppressed
+          FROM notification WHERE template='payout.act_required';
+          COMMIT;
+          SQL
+
       - name: Verify configured Telegram webhook
         if: ${{ !inputs.rollback }}
         env:

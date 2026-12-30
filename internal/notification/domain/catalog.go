@@ -51,6 +51,7 @@ var catalog = []Template{
 	{Code: "placement.disputed", Roles: bothAdmin},
 	{Code: "placement.dispute_resolved", Roles: bothAdmin},
 	{Code: "placement.dispute_message", Roles: bothAdmin},
+	{Code: "payout.act_required", Roles: blogger},
 	{Code: "payout.sent", Roles: blogger},
 	{Code: "payout.succeeded", Roles: blogger},
 	{Code: "payout.failed", Roles: blogger},

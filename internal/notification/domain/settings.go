@@ -84,6 +84,9 @@ func GroupFor(role Role, event string) string {
 	return string(role) + "." + group
 }
 func Mandatory(event, channel string) bool {
+	if event == "payout.act_required" && channel == "max_bot" {
+		return true
+	}
 	// Urgent obligations must reach the verified email. Browser and sound remain optional.
 	return channel == "email" && slices.Contains([]string{"placement.disputed", "placement.dispute_message", "placement.dispute_resolved", "placement.failed", "payout.failed", "channel.blocked", "channel.disconnected"}, event)
 }
@@ -115,6 +118,9 @@ func (s Settings) Catalog(a SettingsAccess) []DeliveryOption {
 			}
 			group := GroupFor(role, t.Code)
 			for _, ch := range []string{"email", "max_bot", "telegram_bot", "browser", "sound"} {
+				if t.Code == "payout.act_required" && ch != "max_bot" && ch != "browser" && ch != "sound" {
+					continue
+				}
 				available := true
 				reason := ""
 				if ch == "email" && role == RoleAdmin {

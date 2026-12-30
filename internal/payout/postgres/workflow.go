@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/leha-creator/chanly/internal/payout/domain"
 	"github.com/leha-creator/chanly/internal/payout/postgres/sqlc"
+	"github.com/leha-creator/chanly/internal/platform/db"
 )
 
 var _ domain.WorkflowStore = (*Store)(nil)
@@ -98,6 +99,22 @@ func (s *Store) Workflow(ctx context.Context, id uuid.UUID, lock bool) (domain.W
 		return domain.Workflow{}, s.workflowError(ctx, "get_workflow", err)
 	}
 	return workflowOf(r)
+}
+
+// PendingActNotices includes tasks already waiting when the worker is upgraded.
+func (s *Store) PendingActNotices(ctx context.Context, scope domain.ProviderScope) ([]uuid.UUID, error) {
+	rows, err := db.Conn(ctx, s.pool).Query(ctx, `SELECT w.payout_id FROM rocketwork_workflow w
+ JOIN payout p ON p.id=w.payout_id
+ WHERE p.status='sent' AND w.environment=$1 AND w.account_key=$2
+   AND w.observed_status='inwork' AND w.task_id IS NOT NULL
+   AND w.terms->>'act_required'='true'
+   AND COALESCE(w.documents->>'acceptance_signing_url','') <> ''
+   AND COALESCE(w.documents->>'act_notice_queued','false') <> 'true'
+ ORDER BY w.updated_at, w.payout_id`, scope.Environment, scope.Account)
+	if err != nil {
+		return nil, s.workflowError(ctx, "pending_act_notices", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
 }
 
 func (s *Store) UpdateWorkflow(ctx context.Context, w domain.Workflow) error {

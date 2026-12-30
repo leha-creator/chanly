@@ -254,6 +254,7 @@ func newModules(cfg Config, in *infra) *modules {
 	billingSvc, billingStore := newBillingService(cfg, in, txRunner, auditLog, accountStore, ledgerSvc, notificationSvc)
 	placementSvc, placementStore := newPlacementService(cfg, in, txRunner, queue, auditLog, channelSvc, postSvc, ledgerSvc, notificationSvc)
 	payoutSvc, payoutStore := newPayoutService(cfg, in, txRunner, queue, auditLog, accountStore, ledgerSvc, placementSvc, placementStore, notificationSvc)
+	notificationSvc.ActPending = payoutSvc.ActPending
 	// Описания операций баланса — номера заказов и счетов (R-9).
 	ledgerSvc.References = bridge.LedgerReferences{Placements: placementStore.Placements(), Invoices: billingStore}
 	billingSvc.Placements = bridge.BillingPlacements{Placements: placementStore.Placements()}

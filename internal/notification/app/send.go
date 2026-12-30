@@ -60,6 +60,27 @@ func (s *Service) Send(ctx context.Context, id uuid.UUID) error {
 			n.LastError = &reason
 		})
 	}
+	if n.Template == "payout.act_required" {
+		if n.ObjectID == nil || n.OrganizationID == nil || s.ActPending == nil {
+			return errors.New("act notice missing payout context")
+		}
+		payoutID, err := uuid.Parse(*n.ObjectID)
+		if err != nil {
+			return err
+		}
+		pending, err := s.ActPending(ctx, payoutID, *n.OrganizationID)
+		if err != nil {
+			return err
+		}
+		if !pending {
+			return s.finish(ctx, id, func(n *domain.Notification) {
+				n.Status = domain.StatusSuppressed
+				n.UpdatedAt = s.Clock.Now()
+				reason := "act_no_longer_required"
+				n.LastError = &reason
+			})
+		}
+	}
 	allowed, err := s.deliveryPolicy(ctx, n)
 	if err != nil {
 		return err
