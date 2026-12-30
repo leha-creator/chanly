@@ -155,7 +155,7 @@ func toBloggerPlacement(v app.BloggerView) apigen.BloggerPlacement {
 	return out
 }
 
-// publicationURL — публичная ссылка на пост в MAX; нет публикации или ссылки — поля нет.
+// publicationURL — ссылка на пост в MAX; нет публикации или ссылки — поля нет.
 func publicationURL(pub *domain.Publication) *string {
 	if pub == nil || pub.URL == "" {
 		return nil

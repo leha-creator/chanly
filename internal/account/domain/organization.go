@@ -23,8 +23,10 @@ const (
 )
 
 var (
-	phoneRe = regexp.MustCompile(`^\+7[0-9]{10}$`)
-	kppRe   = regexp.MustCompile(`^[0-9]{9}$`)
+	phoneRe       = regexp.MustCompile(`^\+7[0-9]{10}$`)
+	kppRe         = regexp.MustCompile(`^[0-9]{9}$`)
+	bankAccountRe = regexp.MustCompile(`^[0-9]{20}$`)
+	bankBIKRe     = regexp.MustCompile(`^[0-9]{9}$`)
 )
 
 // FileRef — файл в закрытой области хранилища.
@@ -58,7 +60,7 @@ type Organization struct {
 	SignerBasisName   *string
 	SignerBasisNumber *string
 
-	// Банковские реквизиты рекламодателя (D-26).
+	// Реквизиты организации для счетов рекламодателя и выплат блогеру-юрлицу.
 	BankAccount     *string
 	BankName        *string
 	BankCorrAccount *string
@@ -202,6 +204,37 @@ func (o *Organization) Update(f Fields, now time.Time) ([]string, error) {
 	next.UpdatedAt = now
 	*o = *next
 	return changed, nil
+}
+
+// CanReceiveBankTransfer определяет, кому доступны реквизиты для выплат в карточке организации.
+func (o *Organization) CanReceiveBankTransfer() bool {
+	return o.LegalType == LegalEntity && o.Blogger != nil
+}
+
+// AdminUpdate применяет комплект банковских реквизитов целиком, чтобы при замене
+// банка не смешать новый счёт со старыми БИК и корреспондентским счётом.
+func (o *Organization) AdminUpdate(f Fields, now time.Time) ([]string, error) {
+	if f.BankAccount != nil || f.BankName != nil || f.BankBIK != nil || f.BankCorrAccount != nil {
+		if !o.CanReceiveBankTransfer() {
+			return nil, apperr.Validation("bank_account", ReasonNotAllowed)
+		}
+		if f.BankAccount == nil || !bankAccountRe.MatchString(*f.BankAccount) {
+			return nil, apperr.Validation("bank_account", ReasonInvalidFormat)
+		}
+		if f.BankBIK == nil || !bankBIKRe.MatchString(*f.BankBIK) {
+			return nil, apperr.Validation("bank_bik", ReasonInvalidFormat)
+		}
+		if f.BankCorrAccount == nil || !bankAccountRe.MatchString(*f.BankCorrAccount) {
+			return nil, apperr.Validation("bank_corr_account", ReasonInvalidFormat)
+		}
+		if f.BankName == nil || strings.TrimSpace(*f.BankName) == "" {
+			return nil, apperr.Validation("bank_name", ReasonRequired)
+		}
+	}
+	return o.Update(Fields{
+		Name: f.Name, KPP: f.KPP,
+		BankAccount: f.BankAccount, BankName: f.BankName, BankBIK: f.BankBIK, BankCorrAccount: f.BankCorrAccount,
+	}, now)
 }
 
 // SetTaxDocument прикрепляет документ о режиме налогообложения (только блогер).

@@ -50,6 +50,9 @@ func (m *monthlyStore) EnableManualReview(context.Context, uuid.UUID) error {
 func (m *monthlyStore) ExecutorBinding(context.Context, domain.ProviderScope, uuid.UUID) (domain.ExecutorBinding, error) {
 	return domain.ExecutorBinding{ExecutorID: 12, EmploymentKind: "selfemployed"}, nil
 }
+func (m *monthlyStore) PendingActNotices(context.Context, domain.ProviderScope) ([]uuid.UUID, error) {
+	return nil, nil
+}
 func (m *monthlyStore) PrepareWorkflow(_ context.Context, w domain.Workflow) (domain.Workflow, error) {
 	m.workflow = w
 	return w, nil

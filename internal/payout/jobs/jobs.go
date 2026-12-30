@@ -93,6 +93,9 @@ func Register(w *job.Worker, d *inbound.Dispatcher, svc *app.Service, opts Optio
 			}
 		},
 	})
+	w.RegisterPeriodic("notify_payout_acts", job.Every(2*time.Minute), func(ctx context.Context, _ job.Running) error {
+		return svc.NotifyPendingActs(ctx)
+	}, job.HandlerOptions{})
 	interval := opts.DepositCheckInterval
 	if interval <= 0 {
 		interval = time.Hour

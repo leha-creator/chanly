@@ -60,9 +60,9 @@ func (s *Service) AdminOrganization(ctx context.Context, id uuid.UUID) (*AdminOr
 	return &AdminOrganizationDetail{Organization: o, Members: members}, nil
 }
 
-// AdminUpdateOrganization исправляет наименование и КПП (S-20). Проверки — те же, что в кабинете;
+// AdminUpdateOrganization исправляет наименование, КПП или реквизиты для выплат;
 // изменение наименования или КПП отправляет контрагента в ОРД заново (R-15 этапа «Маркировка»).
-func (s *Service) AdminUpdateOrganization(ctx context.Context, adminID, id uuid.UUID, name, kpp *string, reason string) (*AdminOrganizationDetail, error) {
+func (s *Service) AdminUpdateOrganization(ctx context.Context, adminID, id uuid.UUID, fields domain.Fields, reason string) (*AdminOrganizationDetail, error) {
 	const op = "Account.AdminUpdateOrganization"
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
@@ -84,7 +84,7 @@ func (s *Service) AdminUpdateOrganization(ctx context.Context, adminID, id uuid.
 			return err
 		}
 		before := o.Values()
-		if changed, err = o.Update(domain.Fields{Name: name, KPP: kpp}, s.Clock.Now()); err != nil {
+		if changed, err = o.AdminUpdate(fields, s.Clock.Now()); err != nil {
 			return err
 		}
 		if len(changed) == 0 {

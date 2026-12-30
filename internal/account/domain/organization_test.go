@@ -245,6 +245,43 @@ func TestBloggerAddsAdvertiserCabinet(t *testing.T) {
 	}
 }
 
+func TestAdminUpdatePayoutAccount(t *testing.T) {
+	bank := Fields{
+		BankAccount: s("40702810000000000001"), BankName: s("АО Пример"), BankBIK: s("044525225"),
+		BankCorrAccount: s("30101810400000000225"),
+	}
+	for _, in := range []NewOrganizationInput{advertiserLE(), bloggerSE()} {
+		org, err := NewOrganization(uuid.New(), in, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = org.AdminUpdate(bank, now)
+		wantValidation(t, err, "bank_account", ReasonNotAllowed)
+	}
+	org, err := NewOrganization(uuid.New(), bloggerLE(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := org.AdminUpdate(bank, now); err != nil || len(changed) != 4 {
+		t.Fatalf("bank fields: %v, %v", changed, err)
+	}
+	partial := Fields{Name: s("Другое имя"), BankAccount: s("40702810000000000002")}
+	old := org.Name
+	_, err = org.AdminUpdate(partial, now)
+	wantValidation(t, err, "bank_bik", ReasonInvalidFormat)
+	if org.Name != old || *org.BankAccount != *bank.BankAccount {
+		t.Fatal("partial update applied")
+	}
+	bad := bank
+	bad.BankName = s("   ")
+	_, err = org.AdminUpdate(bad, now)
+	wantValidation(t, err, "bank_name", ReasonRequired)
+	bad = bank
+	bad.BankCorrAccount = s("123")
+	_, err = org.AdminUpdate(bad, now)
+	wantValidation(t, err, "bank_corr_account", ReasonInvalidFormat)
+}
+
 func TestUpdate(t *testing.T) {
 	o, err := NewOrganization(uuid.New(), advertiserLE(), now)
 	if err != nil {

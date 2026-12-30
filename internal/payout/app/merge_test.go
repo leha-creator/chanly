@@ -1,7 +1,9 @@
 package app_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -59,14 +61,38 @@ func TestMergeBankTransferAndSettleOnce(t *testing.T) {
 	if p.Amount != 3600 || !p.IsPeriod() || p.Method != domain.MethodBankTransfer || e.jobs(app.SendKey(id)) != 0 {
 		t.Fatal(p)
 	}
+	renderer := &actRecorder{}
+	e.svc.LegalActs = renderer
+	act, err := e.svc.BloggerAct(ctx, org, id)
+	if err != nil || len(renderer.doc.Lines) != 2 || renderer.doc.Lines[0].Amount+renderer.doc.Lines[1].Amount != p.Amount {
+		t.Fatalf("period act: %v, lines %v", err, renderer.doc.Lines)
+	}
+	if _, err := e.svc.BloggerAct(ctx, uuid.New(), id); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("foreign act: %v", err)
+	}
 	for range 2 {
 		if _, err = e.svc.MarkLegalPaid(ctx, id, e.admin, uuid.Nil, "п/п 101", "перевод"); err != nil {
 			t.Fatal(err)
 		}
 	}
+	again, err := e.svc.AdminAct(ctx, id)
+	if err != nil || !bytes.Equal(again, act) || renderer.calls != 1 {
+		t.Fatalf("stored act: %v, renders %d", err, renderer.calls)
+	}
 	if e.payable(org) != 0 || e.placements.paidCount() != 2 || e.count("SELECT count(*) FROM ledger_transaction WHERE payout_id=$1", id) != 1 {
 		t.Fatal("invalid settlement")
 	}
+}
+
+type actRecorder struct {
+	doc   domain.LegalAct
+	calls int
+}
+
+func (r *actRecorder) RenderLegalAct(doc domain.LegalAct) ([]byte, error) {
+	r.doc = doc
+	r.calls++
+	return []byte("%PDF-test"), nil
 }
 
 func TestMergePreparedManual(t *testing.T) {

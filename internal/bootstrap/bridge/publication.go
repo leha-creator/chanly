@@ -59,7 +59,7 @@ func mapErr(err error) error {
 }
 
 func message(m max.ChannelMessage) domain.ChannelMessage {
-	return domain.ChannelMessage{ID: m.MID, At: m.At, SenderID: m.SenderID, ContentHash: m.ContentHash, Views: m.Views}
+	return domain.ChannelMessage{ID: m.MID, URL: m.URL, At: m.At, SenderID: m.SenderID, ContentHash: m.ContentHash, Views: m.Views}
 }
 
 func (b PlacementPublisher) UploadImage(ctx context.Context, chatID int64, r io.Reader, size int64, contentType string) (string, error) {

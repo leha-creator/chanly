@@ -278,6 +278,10 @@ func (unimplemented) GetPayoutReview(context.Context, apigen.GetPayoutReviewRequ
 	return nil, apperr.NotImplemented("getPayoutReview")
 }
 
+func (unimplemented) GetAdminPayoutActPdf(context.Context, apigen.GetAdminPayoutActPdfRequestObject) (apigen.GetAdminPayoutActPdfResponseObject, error) {
+	return nil, apperr.NotImplemented("getAdminPayoutActPdf")
+}
+
 func (unimplemented) ApprovePayoutStep(context.Context, apigen.ApprovePayoutStepRequestObject) (apigen.ApprovePayoutStepResponseObject, error) {
 	return nil, apperr.NotImplemented("approvePayoutStep")
 }
@@ -468,6 +472,10 @@ func (unimplemented) ListBloggerPayouts(context.Context, apigen.ListBloggerPayou
 
 func (unimplemented) GetBloggerPayoutSummary(context.Context, apigen.GetBloggerPayoutSummaryRequestObject) (apigen.GetBloggerPayoutSummaryResponseObject, error) {
 	return nil, apperr.NotImplemented("getBloggerPayoutSummary")
+}
+
+func (unimplemented) GetBloggerPayoutActPdf(context.Context, apigen.GetBloggerPayoutActPdfRequestObject) (apigen.GetBloggerPayoutActPdfResponseObject, error) {
+	return nil, apperr.NotImplemented("getBloggerPayoutActPdf")
 }
 
 func (unimplemented) ListBloggerPlacements(context.Context, apigen.ListBloggerPlacementsRequestObject) (apigen.ListBloggerPlacementsResponseObject, error) {

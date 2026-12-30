@@ -118,7 +118,7 @@ func (s *Service) send(ctx context.Context, op string, p domain.Placement, ch do
 		}
 		if found != nil {
 			s.log.InfoContext(ctx, "publication found after unknown outcome", logx.KeyOp, op, "max_message_id", found.ID)
-			return domain.SentMessage{ID: found.ID, At: found.At, ContentHash: found.ContentHash}, nil
+			return domain.SentMessage{ID: found.ID, URL: found.URL, At: found.At, ContentHash: found.ContentHash}, nil
 		}
 	}
 	tokens := make([]string, 0, len(c.Media))

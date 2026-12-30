@@ -55,6 +55,7 @@ func (c *Config) defaults() {
 
 // Deps — зависимости сервиса.
 type Deps struct {
+	ActPending       func(context.Context, uuid.UUID, uuid.UUID) (bool, error)
 	SettingsRepo     domain.SettingsRepository
 	SettingsAudience domain.SettingsAudience
 	Tx               tx.Runner

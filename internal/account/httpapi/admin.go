@@ -86,7 +86,11 @@ func (h *Handlers) UpdateAdminOrganization(ctx context.Context, req apigen.Updat
 	if err != nil {
 		return nil, err
 	}
-	d, err := h.svc.AdminUpdateOrganization(ctx, p.UserID, req.Id, req.Body.Name, req.Body.Kpp, req.Body.Reason)
+	b := req.Body
+	d, err := h.svc.AdminUpdateOrganization(ctx, p.UserID, req.Id, domain.Fields{
+		Name: b.Name, KPP: b.Kpp, BankAccount: b.BankAccount, BankName: b.BankName,
+		BankBIK: b.BankBik, BankCorrAccount: b.BankCorrAccount,
+	}, b.Reason)
 	if err != nil {
 		return nil, err
 	}
@@ -135,6 +139,10 @@ func (h *Handlers) toAdminOrganization(ctx context.Context, p *httpx.Principal, 
 		Kpp: o.KPP, Address: o.Address, TaxRegime: enum[apigen.TaxRegime](o.TaxRegime), VatRate: enum[apigen.VatRate](o.VatRate),
 		Status: apigen.AdminOrganizationStatus(o.Status), Cabinets: cabinets(o), TaxDocumentUploaded: o.TaxDocument != nil,
 		CreatedAt: o.CreatedAt, Members: []apigen.AdminUser{},
+	}
+	if httpx.IsSenior(p) && o.CanReceiveBankTransfer() {
+		out.BankAccount, out.BankName = o.BankAccount, o.BankName
+		out.BankBik, out.BankCorrAccount = o.BankBIK, o.BankCorrAccount
 	}
 	if o.ContactName != "" {
 		out.ContactName = &o.ContactName

@@ -190,6 +190,7 @@ type WorkflowOperation struct {
 // WorkflowStore shares the caller's transaction with payout/job writes. Claim
 // is a compare-and-set transition; no external network call occurs in a tx.
 type WorkflowStore interface {
+	PendingActNotices(context.Context, ProviderScope) ([]uuid.UUID, error)
 	ReviewStore
 	BindExecutor(context.Context, ExecutorBinding) (ExecutorBinding, error)
 	ExecutorBinding(context.Context, ProviderScope, uuid.UUID) (ExecutorBinding, error)
@@ -242,6 +243,7 @@ type ReceiptDocument struct {
 	RefundURL string `json:"refund_url,omitempty"`
 }
 type PayoutDocuments struct {
+	ActNoticeQueued      bool              `json:"act_notice_queued,omitempty"`
 	StageSince           *time.Time        `json:"stage_since,omitempty"`
 	CheckedAt            *time.Time        `json:"checked_at,omitempty"`
 	RetainedTax          *int64            `json:"retained_tax_kopecks,omitempty"`

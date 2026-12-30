@@ -2281,6 +2281,25 @@ paths:
               schema: { $ref: '#/components/schemas/RocketworkStatus' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  /blogger/payouts/{id}/act:
+    get:
+      tags: [blogger-payouts]
+      operationId: getBloggerPayoutActPdf
+      summary: Акт оказанных услуг по выплате юрлицу
+      description: 'Только для своей организации. Один PDF на выплату, включая все размещения закрытого периода.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Акт для скачивания
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /blogger/payouts/summary:
     get:
       tags: [blogger-payouts]
@@ -3644,6 +3663,25 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '503': { $ref: '#/components/responses/ServiceUnavailable' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/{id}/act:
+    get:
+      tags: [admin-payouts]
+      operationId: getAdminPayoutActPdf
+      summary: Акт оказанных услуг по выплате юрлицу
+      description: 'Роль: senior. Один PDF на выплату, включая все размещения закрытого периода.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      responses:
+        '200':
+          description: Акт для скачивания
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/payouts/{id}:
     get:
       tags: [admin-payouts]
@@ -4334,7 +4372,8 @@ paths:
       summary: Исправить реквизиты организации (S-20)
       description: |
         Роль: senior. Наименование и КПП; ИНН и тип лица не меняются. Изменение наименования или
-        КПП отправляет контрагента в ОРД заново. Ошибки полей — `422` с `details.field`.
+        КПП отправляет контрагента в ОРД заново. Для юрлица с кабинетом блогера можно указать
+        счёт для выплат. Передавайте все четыре поля `bank_*` вместе. Ошибки полей — `422` с `details.field`.
       parameters:
         - $ref: '#/components/parameters/Id'
       requestBody:
@@ -6628,7 +6667,7 @@ components:
             total_amount: { $ref: '#/components/schemas/Money' }
             refund_amount: { $ref: '#/components/schemas/Money' }
             performance_share: { type: integer, minimum: 0, maximum: 10000 }
-            publication_url: { type: string, format: uri, description: Публичная ссылка на пост в MAX }
+            publication_url: { type: string, format: uri, description: Ссылка на пост в MAX. В закрытом канале доступна подписчикам. }
             views:
               type: integer
               description: Просмотры поста — последнее считанное значение; после снятия — итоговое
@@ -7003,7 +7042,7 @@ components:
               allOf: [{ $ref: '#/components/schemas/Money' }]
               description: Сумма блогеру без комиссии платформы
             payout_amount: { $ref: '#/components/schemas/Money' }
-            publication_url: { type: string, format: uri, description: Публичная ссылка на пост в MAX }
+            publication_url: { type: string, format: uri, description: Ссылка на пост в MAX. В закрытом канале доступна подписчикам. }
             views:
               type: integer
               description: Просмотры поста — последнее считанное значение; после снятия — итоговое
@@ -8360,6 +8399,11 @@ components:
               type: array
               items: { $ref: '#/components/schemas/AdminUser' }
             ord_counterparty: { $ref: '#/components/schemas/OrdObject' }
+            # Счёт для выплат доступен только senior для блогера-юрлица.
+            bank_account: { type: string, pattern: '^[0-9]{20}$' }
+            bank_name: { type: string, minLength: 1, maxLength: 300 }
+            bank_corr_account: { type: string, pattern: '^[0-9]{20}$' }
+            bank_bik: { type: string, pattern: '^[0-9]{9}$' }
     AdminOrganizationUpdate:
       type: object
       required: [reason]
@@ -8369,6 +8413,10 @@ components:
           type: string
           pattern: '^[0-9]{9}$'
           description: Только у `legal_entity` с кабинетом блогера; иначе `422 not_allowed`
+        bank_account: { type: string, pattern: '^[0-9]{20}$' }
+        bank_name: { type: string, minLength: 1, maxLength: 300 }
+        bank_corr_account: { type: string, pattern: '^[0-9]{20}$' }
+        bank_bik: { type: string, pattern: '^[0-9]{9}$' }
         reason: { type: string, minLength: 1, maxLength: 500 }
 
     # ------------------------------------------------ admin: audit log

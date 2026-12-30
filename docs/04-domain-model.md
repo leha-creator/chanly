@@ -456,7 +456,7 @@ erDiagram
 | `placement_id` | `uuid` | да | Уникально (I-11) |
 | `channel_id` | `uuid` | да | |
 | `max_message_id` | `text` | да | Уникально |
-| `url` | `text` | нет | Публичная ссылка на пост из ответа MAX |
+| `url` | `text` | нет | Ссылка на пост из ответа MAX или из идентификаторов канала и сообщения (05 §2.6). Для закрытого канала доступна подписчикам |
 | `published_at` | `timestamptz` | да | |
 | `removed_at` | `timestamptz` | нет | |
 | `removal_reason` | `text` | нет | `schedule`, `external`, `admin`, `refund` |

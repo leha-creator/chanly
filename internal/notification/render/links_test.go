@@ -58,6 +58,10 @@ func TestCatalogDeliveryLinks(t *testing.T) {
 					t.Fatal(err)
 				}
 				wantRows := 4
+                if tpl.Code == "payout.act_required" {
+                    wantRows=2
+                    want="/blg/payouts?payout="+id.String()
+                }
 				if role == domain.RoleAdmin {
 					wantRows = 3
 				}

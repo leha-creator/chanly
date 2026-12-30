@@ -217,3 +217,52 @@ func TestAdminOrganizationsAndOrdHTTP(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminPayoutBankDetailsHTTP(t *testing.T) {
+	a := newTestApp(t)
+	blogger := a.legalBloggerClient("admin-bank@example.ru")
+	id := a.orgOf("admin-bank@example.ru")
+	senior := a.adminClient("bank-senior@example.ru", accountdomain.AdminSenior)
+	moderator := a.adminClient("bank-moderator@example.ru", accountdomain.AdminModerator)
+	path := "/admin/organizations/" + id
+	body := map[string]string{
+		"bank_name": "АО Пример", "bank_account": "40702810000000000001", "bank_corr_account": "30101810400000000225",
+		"bank_bik": "044525225", "reason": "по письму получателя",
+	}
+	expectStatus(t, moderator.do(http.MethodPatch, path, body), http.StatusForbidden, "bank moderator")
+	expectStatus(t, senior.do(http.MethodPatch, path, map[string]string{"reason": "по письму", "bank_name": "ПАО Второй"}), http.StatusUnprocessableEntity, "incomplete bank fields")
+	for _, account := range []string{"40702810000000000001", "40702810000000000002"} {
+		body["bank_account"] = account
+		r := senior.do(http.MethodPatch, path, body)
+		expectStatus(t, r, http.StatusOK, "save bank")
+		var card apigen.AdminOrganization
+		r.json(t, &card)
+		if card.BankAccount == nil || *card.BankAccount != account {
+			t.Fatal("PATCH missing account")
+		}
+		var org apigen.Organization
+		blogger.do(http.MethodGet, "/organizations/current", nil).json(t, &org)
+		if org.BankAccount == nil || *org.BankAccount != account {
+			t.Fatal("blogger has stale details")
+		}
+		var schedule apigen.PayoutSchedule
+		senior.do(http.MethodGet, "/admin/payouts/schedule?organization_id="+id, nil).json(t, &schedule)
+		b := schedule.BankDetails
+		if b == nil || b.Account != account || b.Bank != body["bank_name"] || b.Bik != body["bank_bik"] || b.Correspondent != body["bank_corr_account"] {
+			t.Fatal("payout does not match recipient bank details")
+		}
+	}
+	var restricted apigen.AdminOrganization
+	moderator.do(http.MethodGet, path, nil).json(t, &restricted)
+	if restricted.BankAccount != nil || restricted.BankName != nil || restricted.BankBik != nil || restricted.BankCorrAccount != nil {
+		t.Fatal("bank fields visible to moderator")
+	}
+	var card apigen.AdminOrganization
+	senior.do(http.MethodGet, path, nil).json(t, &card)
+	if card.BankAccount == nil || *card.BankAccount != body["bank_account"] {
+		t.Fatal("GET missing updated account")
+	}
+	if n := a.count(`SELECT count(*) FROM audit_log WHERE action='organization.admin_updated' AND reason='по письму получателя'`); n != 2 {
+		t.Fatalf("expected two edits in audit, got %d", n)
+	}
+}

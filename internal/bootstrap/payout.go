@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	accountpg "github.com/leha-creator/chanly/internal/account/postgres"
+	billingpdf "github.com/leha-creator/chanly/internal/billing/pdf"
 	"github.com/leha-creator/chanly/internal/bootstrap/bridge"
 	"github.com/leha-creator/chanly/internal/integration/rocketwork"
 	ledgerapp "github.com/leha-creator/chanly/internal/ledger/app"
@@ -45,6 +46,7 @@ func newPayoutService(cfg Config, in *infra, txRunner tx.Runner, queue job.Sched
 		api = rocketwork.NewDisabled(log, in.clock.Now)
 	}
 	deps := payoutapp.Deps{
+		LegalActs: bridge.LegalActRenderer{PDF: billingpdf.New(in.clock, log), Customer: cfg.BillingSupplier()},
 		ActSource: bridge.PayoutActSource{Organizations: accounts.Organizations(), Placements: placementStore.Placements()},
 		Store:     store, Provider: bridge.PayoutProvider{API: api, Log: log},
 		Ledger:        bridge.PayoutLedger{Svc: ledger},

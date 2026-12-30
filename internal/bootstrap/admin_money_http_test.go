@@ -227,6 +227,13 @@ func TestAdminPayoutsHTTP(t *testing.T) {
 	}
 	mod := a.adminClient("payout-mod@example.ru", accountdomain.AdminModerator)
 	expectStatus(t, mod.do(http.MethodGet, path, nil), http.StatusForbidden, "moderator details")
+	expectStatus(t, mod.do(http.MethodGet, path+"/act", nil), http.StatusForbidden, "moderator act")
+	act := s1.do(http.MethodGet, path+"/act", nil)
+	expectStatus(t, act, http.StatusOK, "legal payout act")
+	if act.header.Get("Content-Type") != "application/pdf" || !bytes.HasPrefix(act.body, []byte("%PDF-")) ||
+		!strings.Contains(act.header.Get("Content-Disposition"), small.String()+".pdf") {
+		t.Fatal("invalid act response")
+	}
 	expectStatus(t, mod.do(http.MethodPost, path+"/approve", map[string]any{"action": "pay", "reason": "test", "token": "fake"}), http.StatusForbidden, "moderator approval")
 	expectStatus(t, mod.do(http.MethodPut, "/admin/payouts/review-mode", map[string]any{"mode": "automatic", "reason": "test", "revision": 1}), http.StatusForbidden, "moderator mode")
 	expectStatus(t, mod.do(http.MethodGet, "/admin/payouts/schedule", nil), http.StatusForbidden, "moderator schedule")
@@ -270,6 +277,9 @@ func TestAdminPayoutsHTTP(t *testing.T) {
 		map[string]any{"bank_reference": "п/п 1", "reason": "оплачено"}).json(t, &paid)
 	if paid.Status != "succeeded" || paid.BankReference != "п/п 1" {
 		t.Fatalf("mark paid: %+v", paid)
+	}
+	if !bytes.Equal(s2.do(http.MethodGet, path+"/act", nil).body, act.body) {
+		t.Fatal("act changed after payment")
 	}
 	var req approvalView
 	r := s1.doKey(http.MethodPost, "/admin/payouts/"+big.String()+"/mark-paid", "p-2", map[string]any{"bank_reference": "п/п 2", "reason": "оплачено"})

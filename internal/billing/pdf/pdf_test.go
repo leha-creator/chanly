@@ -72,6 +72,29 @@ func invoiceDoc() domain.InvoiceDoc {
 	}
 }
 
+func TestPlacementAct(t *testing.T) {
+	doc := pdf.PlacementAct{
+		Number: "123-456", IssuedAt: issued, Customer: supplier,
+		Executor: domain.OrgRequisites{Name: "ООО Автор", INN: "7700000000"},
+		Amount:   600000, VAT: "vat_5",
+		Rows: []pdf.PlacementRow{
+			{Order: 101, Channel: "Первый канал", Amount: 200000, Start: &issued},
+			{Order: 102, Channel: "Второй канал", Amount: 400000, Start: &issued},
+		},
+	}
+	data, err := renderer().PlacementAct(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Байты буквы «Ш» (U+0428) содержат скобку, которую PDF экранирует.
+	for _, value := range []string{"123-456", "ООО Автор", supplier.Name, "Первый канал", "Второй канал",
+		"2 000,00", "4 000,00", "6 000,00", "НДС 5%: 285,71", "тысяч рублей 00 копеек"} {
+		if !contains(data, value) {
+			t.Errorf("missing %q", value)
+		}
+	}
+}
+
 func TestInvoice(t *testing.T) {
 	r := renderer()
 	data, err := r.Invoice(invoiceDoc())

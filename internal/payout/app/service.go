@@ -190,6 +190,7 @@ func (n NopNotifier) Notify(ctx context.Context, x domain.Notice) error {
 
 // Deps — зависимости сервиса; связывает bootstrap.
 type Deps struct {
+	LegalActs        domain.LegalActRenderer
 	ActSource        domain.ActSource
 	DiagnosticEvents interface {
 		RouteDiagnostic(context.Context, string) (bool, error)

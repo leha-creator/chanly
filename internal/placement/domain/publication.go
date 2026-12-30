@@ -31,8 +31,9 @@ type SentMessage struct {
 // ChannelMessage — сообщение канала, прочитанное из MAX. Текста нет: он не хранится и не
 // пишется в журнал (07 §5.4, R-13).
 type ChannelMessage struct {
-	ID string
-	At time.Time
+	ID  string
+	URL string
+	At  time.Time
 	// SenderID — автор; 0 — пост от имени канала (R-8).
 	SenderID    int64
 	ContentHash string

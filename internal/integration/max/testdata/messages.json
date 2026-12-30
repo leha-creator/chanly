@@ -5,6 +5,7 @@
       "recipient": {"chat_id": -70000000001, "chat_type": "channel"},
       "timestamp": 1760598000000,
       "body": {"mid": "mid.3", "seq": 3, "text": "Реклама. ООО «Ромашка», ИНН 7700000000"},
+      "url": "https://max.ru/example/3",
       "stat": {"views": 2100}
     },
     {

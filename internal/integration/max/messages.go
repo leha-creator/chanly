@@ -122,6 +122,7 @@ const MaxListCount = 100
 // журнал (07 §5.4); метрикам нужны время, отправитель и просмотры, контролю — хеш (R-13).
 type ChannelMessage struct {
 	MID string
+	URL string
 	// At — время публикации (timestamp, миллисекунды Unix).
 	At time.Time
 	// FromBot — сообщение отправил бот (например, рекламный пост платформы).

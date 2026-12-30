@@ -73,7 +73,7 @@ type Cursor struct {
 
 // Summary — итоги выплат организации для blg/payouts.
 type Summary struct {
-	Accruing []PeriodBreakdown
+	Accruing   []PeriodBreakdown
 	Received   money.Kopecks
 	InProgress money.Kopecks
 	Count      int
@@ -234,6 +234,7 @@ type Notice struct {
 
 // Шаблоны уведомлений (R-15).
 const (
+	NoticeActRequired       = "payout.act_required"
 	NoticePayoutSent        = "payout.sent"
 	NoticePayoutSucceeded   = "payout.succeeded"
 	NoticePayoutFailed      = "payout.failed"

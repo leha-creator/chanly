@@ -73,7 +73,11 @@ func Plan(n Notice, a Audience, newID func() uuid.UUID, now time.Time) ([]Notifi
 			CreatedAt: now, UpdatedAt: now}
 	}
 	var out []Notification
-	for _, ch := range ChannelsFor(n.Role) {
+	channels := ChannelsFor(n.Role)
+	if n.Template == "payout.act_required" {
+		channels = []Channel{ChannelCabinet, ChannelMaxBot}
+	}
+	for _, ch := range channels {
 		switch ch {
 		case ChannelTelegramBot:
 			for _, user := range a.UserIDs {
@@ -98,7 +102,7 @@ func Plan(n Notice, a Audience, newID func() uuid.UUID, now time.Time) ([]Notifi
 				out = append(out, r)
 			}
 			// Compatibility for older adapters; production resolves personal bindings.
-			if n.Role != RoleBlogger || a.MAXUsers != nil || a.MaxUserID == nil || *a.MaxUserID == 0 || len(a.UserIDs) == 0 {
+			if n.Template == "payout.act_required" || n.Role != RoleBlogger || a.MAXUsers != nil || a.MaxUserID == nil || *a.MaxUserID == 0 || len(a.UserIDs) == 0 {
 				continue
 			}
 			r := row(a.UserIDs[0], ch)
@@ -149,6 +153,11 @@ func Link(n Notice) string {
 			return "/blg/placement/" + id
 		case n.ObjectType == "channel":
 			return "/blg/channel/" + id
+		case n.Template == "payout.act_required":
+			if payoutID, err := uuid.Parse(id); err == nil && payoutID != uuid.Nil {
+				return "/blg/payouts?payout=" + payoutID.String()
+			}
+			return "/blg/payouts"
 		case strings.HasPrefix(n.Template, "payout.") || strings.HasPrefix(n.Template, "rocketwork."):
 			return "/blg/payouts"
 		}

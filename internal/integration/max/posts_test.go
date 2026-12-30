@@ -223,7 +223,7 @@ func TestFindPostAndBotUserID(t *testing.T) {
 	to := time.Date(2026, 10, 16, 9, 0, 0, 0, time.UTC)
 	from := to.Add(-30 * 24 * time.Hour)
 	m, err := c.FindPost(ctx, -70000000001, from, to, 1, "ИНН 7700000000")
-	if err != nil || m == nil || m.MID != "mid.3" || m.SenderID != 1 {
+	if err != nil || m == nil || m.MID != "mid.3" || m.URL != "https://max.ru/example/3" || m.SenderID != 1 {
 		t.Fatalf("found %+v err %v", m, err)
 	}
 	// Подстрока есть, но автор не наш бот.

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -93,7 +95,7 @@ func (m wireMessage) hash() string {
 
 func (m wireMessage) channelMessage() ChannelMessage {
 	return ChannelMessage{
-		MID: m.Body.MID, At: time.UnixMilli(m.Timestamp).UTC(), FromBot: m.Sender != nil && m.Sender.IsBot,
+		MID: m.Body.MID, URL: m.URL, At: time.UnixMilli(m.Timestamp).UTC(), FromBot: m.Sender != nil && m.Sender.IsBot,
 		SenderID: m.senderID(), ContentHash: m.hash(), Views: m.views(),
 	}
 }
@@ -120,6 +122,23 @@ func ContentHash(text string, markup json.RawMessage, attachments []wireAttachme
 		fmt.Fprintf(h, "%s:%s;", a.Type, ref)
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// postURL сохраняет ссылку MAX. Для закрытых каналов MAX обычно отдаёт только
+// mid: первые 8 байт содержат chat_id, последние 8 — код поста до Base64URL.
+func (m wireMessage) postURL(chatID int64) string {
+	if m.URL != "" {
+		return m.URL
+	}
+	mid, ok := strings.CutPrefix(m.Body.MID, "mid.")
+	if !ok || len(mid) != 32 || chatID >= 0 {
+		return ""
+	}
+	raw, err := hex.DecodeString(mid)
+	if err != nil || int64(binary.BigEndian.Uint64(raw)) != chatID {
+		return ""
+	}
+	return "https://max.ru/c/" + strconv.FormatInt(chatID, 10) + "/" + base64.RawURLEncoding.EncodeToString(raw[8:])
 }
 
 // PostedMessage — пост, созданный в канале.
@@ -302,7 +321,7 @@ func (c *Client) SendChannelPost(ctx context.Context, chatID int64, text string,
 			}
 			m = body.Message
 		}
-		out := PostedMessage{ID: m.Body.MID, URL: m.URL, ContentHash: m.hash()}
+		out := PostedMessage{ID: m.Body.MID, URL: m.postURL(chatID), ContentHash: m.hash()}
 		if m.Timestamp > 0 {
 			out.At = time.UnixMilli(m.Timestamp).UTC()
 		}
@@ -373,6 +392,7 @@ func (c *Client) FindPost(ctx context.Context, chatID int64, from, to time.Time,
 		return nil, err
 	}
 	cm := m.channelMessage()
+	cm.URL = m.postURL(chatID)
 	return &cm, nil
 }
 
