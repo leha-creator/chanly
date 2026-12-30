@@ -40,7 +40,9 @@ func (s *Service) NotifyPendingActs(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-func (s *Service) needsAct(p domain.Payout, w domain.Workflow) bool {
+func (s *Service) needsAct(p domain.Payout, w domain.Workflow, signingURL string) bool {
+	// A provider read may supply the first link for an existing task.
+	w.Documents.AcceptanceSigningURL = signingURL
 	return p.Status == domain.StatusSent && w.TaskID != nil && s.viewOfWorkflow(w, p).NextAction == "sign_act"
 }
 
@@ -53,7 +55,7 @@ func (s *Service) queueActNotice(ctx context.Context, store domain.WorkflowStore
 	if err != nil {
 		return err
 	}
-	if w.Documents.ActNoticeQueued || !s.needsAct(p, w) {
+	if w.Documents.ActNoticeQueued || p.Status != domain.StatusSent || w.TaskID == nil || w.Scope != *s.Config.ProviderScope || w.ObservedStatus != "inwork" || !w.Terms.ActRequired {
 		return nil
 	}
 	b, err := store.ExecutorBinding(ctx, w.Scope, p.BloggerOrganizationID)
@@ -64,7 +66,9 @@ func (s *Service) queueActNotice(ctx context.Context, store domain.WorkflowStore
 	if err != nil {
 		return err
 	}
-	if task.Status != "inwork" || task.Documents.AcceptanceSigningURL == "" || (task.ExecutorSigned != nil && *task.ExecutorSigned) {
+	// ExecutorSigned records the agreement signature. The act has its own signing
+	// URL and moves to accepting when the executor has signed it.
+	if task.Status != "inwork" || task.Documents.AcceptanceSigningURL == "" {
 		return nil
 	}
 	return s.Tx.InTx(ctx, func(ctx context.Context) error {
@@ -76,7 +80,7 @@ func (s *Service) queueActNotice(ctx context.Context, store domain.WorkflowStore
 		if err != nil {
 			return err
 		}
-		if latest.Documents.ActNoticeQueued || !s.needsAct(current, latest) || *latest.TaskID != task.ID || staleTask(latest, task) {
+		if latest.Documents.ActNoticeQueued || !s.needsAct(current, latest, task.Documents.AcceptanceSigningURL) || *latest.TaskID != task.ID || staleTask(latest, task) {
 			return nil
 		}
 		docs, err := latest.Documents.Merge(domain.PayoutDocuments{AcceptanceSigningURL: task.Documents.AcceptanceSigningURL})
