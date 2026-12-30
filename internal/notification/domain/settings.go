@@ -118,7 +118,9 @@ func (s Settings) Catalog(a SettingsAccess) []DeliveryOption {
 			}
 			group := GroupFor(role, t.Code)
 			for _, ch := range []string{"email", "max_bot", "telegram_bot", "browser", "sound"} {
-                if t.Code=="payout.act_required" && ch!="max_bot" && ch!="browser" && ch!="sound" {continue}
+				if t.Code == "payout.act_required" && ch != "max_bot" && ch != "browser" && ch != "sound" {
+					continue
+				}
 				available := true
 				reason := ""
 				if ch == "email" && role == RoleAdmin {

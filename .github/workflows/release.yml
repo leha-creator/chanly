@@ -272,6 +272,42 @@ jobs:
           echo "::error::https://${DOMAIN}/readyz did not return 200"
           exit 1
 
+      - name: Check MAX act notice backfill
+        if: inputs.environment == 'production' && github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-act-backfill]')
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          # Only aggregate delivery counts for this template leave the server.
+          sleep 15
+          # shellcheck disable=SC2029
+          ssh target "cd ${APP_DIR} && docker compose --env-file stack.env --env-file slots.env -f compose.yml exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U \"\${POSTGRES_APP_ROLE}\" -d \"\${POSTGRES_DB}\"'" <<'SQL'
+          BEGIN READ ONLY;
+          SET LOCAL statement_timeout = '10s';
+          SELECT count(*) FILTER (WHERE w.observed_status='draft') AS draft,
+                 count(*) FILTER (WHERE w.observed_status='inwork') AS inwork,
+                 count(*) FILTER (WHERE w.observed_status='inwork' AND w.terms->>'act_required'='true') AS requires_act,
+                 count(*) FILTER (WHERE w.observed_status='inwork' AND w.terms->>'act_required'='true'
+                     AND COALESCE(w.documents->>'acceptance_signing_url','') <> ''
+                     AND COALESCE(w.terms->>'create_only_until','0')='0'
+                     AND w.phase NOT IN ('cancel_requested','complete','canceled','legacy','documents')) AS ready_to_sign,
+                 count(*) FILTER (WHERE w.observed_status='accepting') AS customer_turn,
+                 count(*) FILTER (WHERE w.documents->>'act_notice_queued'='true') AS queued
+          FROM rocketwork_workflow w JOIN payout p ON p.id=w.payout_id WHERE p.status='sent';
+          SELECT count(*) FILTER (WHERE status='succeeded') AS completed_checks,
+                 count(*) FILTER (WHERE status='failed') AS failed_checks,
+                 count(*) FILTER (WHERE status IN ('pending','running')) AS scheduled
+          FROM job WHERE kind='notify_payout_acts' AND created_at >= now() - interval '1 hour';
+          SELECT count(DISTINCT object_id) AS acts,
+                 count(DISTINCT user_id) FILTER (WHERE channel='cabinet') AS cabinet_users,
+                 count(DISTINCT user_id) FILTER (WHERE channel='max_bot' AND status='sent') AS max_recipients,
+                 count(*) FILTER (WHERE channel='max_bot' AND status='sent') AS max_sent,
+                 count(*) FILTER (WHERE channel='max_bot' AND status='pending') AS max_pending,
+                 count(*) FILTER (WHERE channel='max_bot' AND status='failed') AS max_failed,
+                 count(*) FILTER (WHERE channel='max_bot' AND status='suppressed') AS max_suppressed
+          FROM notification WHERE template='payout.act_required';
+          COMMIT;
+          SQL
+
       - name: Verify configured Telegram webhook
         if: ${{ !inputs.rollback }}
         env:

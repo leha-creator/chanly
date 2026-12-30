@@ -89,7 +89,7 @@ func (s *Service) queueActNotice(ctx context.Context, store domain.WorkflowStore
 		}
 		docs.ActNoticeQueued = true
 		latest.Documents, latest.UpdatedAt = docs, s.Clock.Now()
-				return store.UpdateWorkflow(ctx, latest)
+		return store.UpdateWorkflow(ctx, latest)
 	})
 }
 
