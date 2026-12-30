@@ -148,7 +148,11 @@ func (s *Service) maxBindingCurrent(ctx context.Context, n domain.Notification) 
 	if n.MaxUserID == nil {
 		return false, nil
 	}
-	current, err := recipients.NotificationMAXRecipient(ctx, n.UserID)
+	var org uuid.UUID
+	if n.OrganizationID != nil {
+		org = *n.OrganizationID
+	}
+	current, err := s.maxRecipient(ctx, recipients, n.UserID, org, n.Template)
 	return current != 0 && current == *n.MaxUserID, err
 }
 

@@ -97,10 +97,15 @@ func (s *Store) Update(ctx context.Context, n domain.Notification) error {
 // A previous MAX attempt in any state excludes this user and payout.
 func (s *Store) PendingMAXActs(ctx context.Context) ([]domain.Notification, error) {
 	rows, err := db.Conn(ctx, s.pool).Query(ctx, `SELECT n.* FROM notification n
- JOIN user_notification_max_bot b ON b.user_id=n.user_id
+ LEFT JOIN user_notification_max_bot b ON b.user_id=n.user_id
  JOIN "user" u ON u.id=n.user_id AND u.status='active'
  JOIN organization_member m ON m.user_id=n.user_id AND m.organization_id=n.organization_id
  WHERE n.template='payout.act_required' AND n.channel='cabinet' AND n.object_type='payout'
+   AND (b.user_id IS NOT NULL OR EXISTS (
+     SELECT 1 FROM channel_author a LEFT JOIN channel_author_max_reset r ON r.user_id=a.user_id
+     WHERE a.user_id=n.user_id AND a.organization_id=n.organization_id AND a.max_user_id IS NOT NULL
+       AND (r.reset_at IS NULL OR a.max_verified_at>r.reset_at)
+   ))
    AND n.dedupe_key IS NOT NULL AND NOT EXISTS (
      SELECT 1 FROM notification sent
      WHERE sent.channel='max_bot' AND sent.user_id=n.user_id AND sent.dedupe_key=n.dedupe_key

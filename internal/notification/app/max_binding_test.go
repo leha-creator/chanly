@@ -110,3 +110,37 @@ func TestSendSuppressesDisconnectedPersonalMAXWithoutDelivery(t *testing.T) {
 		t.Fatalf("disconnected message %+v", repo.row)
 	}
 }
+
+func TestActNoticeUsesOnlyMatchingVerifiedAuthor(t *testing.T) {
+	org, user, other := uuid.New(), uuid.New(), uuid.New()
+	payoutID := uuid.NewString()
+	recipients := boundRecipients{members: []uuid.UUID{user, other}}
+	var target int64 = 17
+	svc := &Service{Deps: Deps{Recipients: recipients, VerifiedAuthorMAX: func(_ context.Context, u, o uuid.UUID) (int64, error) {
+		if u == user && o == org {
+			return target, nil
+		}
+		return 0, nil
+	}}}
+	ctx := context.Background()
+	n := domain.Notice{Template: "payout.act_required", Role: domain.RoleBlogger, OrganizationID: org, ObjectType: "payout", ObjectID: payoutID}
+	a, err := svc.audience(ctx, n)
+	if err != nil || len(a.MAXUsers) != 1 || a.MAXUsers[user] != 17 {
+		t.Fatalf("act recipients: %d %v", len(a.MAXUsers), err)
+	}
+	n.Template = "payout.sent"
+	a, err = svc.audience(ctx, n)
+	if err != nil || len(a.MAXUsers) != 0 {
+		t.Fatal("unrelated notice used channel author")
+	}
+	msg := domain.Notification{Template: "payout.act_required", Channel: domain.ChannelMaxBot, OrganizationID: &org, MaxUserID: &target, UserID: user}
+	if ok, err := svc.maxBindingCurrent(ctx, msg); err != nil || !ok {
+		t.Fatal("verified recipient suppressed")
+	}
+	disconnected := target
+	msg.MaxUserID = &disconnected
+	target = 0
+	if ok, err := svc.maxBindingCurrent(ctx, msg); err != nil || ok {
+		t.Fatal("delivery after unlink")
+	}
+}

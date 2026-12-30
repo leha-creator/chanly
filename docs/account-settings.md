@@ -94,7 +94,7 @@
 | `blogger.requests` | `placement.request`, `placement.accept_reminder` |
 | `blogger.placements` | `placement.expired`, `cancelled`, `returned`, `published`, `failed`, `removed`, `removal_overdue` |
 | `blogger.channels` | `channel.approved`, `rejected`, `suspended`, `disconnected`, `restored`, `blocked` |
-| `blogger.payouts` | `payout.sent`, `payout.succeeded`, `payout.failed`, `rocketwork.active`, `rocketwork.blocked` |
+| `blogger.payouts` | `payout.act_required`, `payout.sent`, `payout.succeeded`, `payout.failed`, `rocketwork.active`, `rocketwork.blocked` |
 | `blogger.disputes` | `placement.disputed`, `placement.dispute_resolved`, `placement.dispute_message` |
 | `admin.channels` | `channel.submitted` — канал поступил на модерацию |
 | `admin.moderation` | `order.post_submitted` — первая или новая версия поста поступила на модерацию |
@@ -110,6 +110,11 @@ MAX, Telegram, уведомление в браузере и звук. Пись�
 
 - `email`: по умолчанию включён для рекламодателя и блогера. Администратору
   недоступен с `reason=admin_alerts_separate`.
+- Напоминание `payout.act_required` появляется в кабинете и обязательно для MAX, пока исполнитель может подписать акт.
+  Если личная привязка в настройках отсутствует, для этого события подходит подтверждённый личный диалог автора
+  при подключении канала в той же организации. Отключение отзывает старые подтверждения.
+  При подключении бота проверка выполняется каждые две минуты. Подписанный акт и повтор для того же пользователя
+  и выплаты пропускаются.
 - `max_bot`: доступен рекламодателю, блогеру и администратору после личной привязки бота MAX
   через настройки. Привязка принадлежит пользователю и работает независимо от
   организации, наличия каналов и того, кто добавлял бота в канал. Без неё сервер

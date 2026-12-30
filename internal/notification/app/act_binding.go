@@ -65,3 +65,13 @@ func (s *Service) queueBoundAct(ctx context.Context, original domain.Notificatio
 		return nil
 	})
 }
+
+// A channel administrator ID alone is never proof of a private bot conversation.
+// Use the author's verified dialog only for an outstanding act in their own organization.
+func (s *Service) maxRecipient(ctx context.Context, recipients domain.MAXRecipients, user, org uuid.UUID, event string) (int64, error) {
+	id, err := recipients.NotificationMAXRecipient(ctx, user)
+	if err != nil || id != 0 || event != "payout.act_required" || org == uuid.Nil || s.VerifiedAuthorMAX == nil {
+		return id, err
+	}
+	return s.VerifiedAuthorMAX(ctx, user, org)
+}

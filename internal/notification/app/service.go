@@ -55,15 +55,16 @@ func (c *Config) defaults() {
 
 // Deps — зависимости сервиса.
 type Deps struct {
-	ActPending       func(context.Context, uuid.UUID, uuid.UUID) (bool, error)
-	SettingsRepo     domain.SettingsRepository
-	SettingsAudience domain.SettingsAudience
-	Tx               tx.Runner
-	Jobs             job.Enqueuer
-	Repo             domain.Repository
-	Recipients       domain.Recipients
-	Channels         domain.Channels
-	Renderer         domain.Renderer
+	VerifiedAuthorMAX func(context.Context, uuid.UUID, uuid.UUID) (int64, error)
+	ActPending        func(context.Context, uuid.UUID, uuid.UUID) (bool, error)
+	SettingsRepo      domain.SettingsRepository
+	SettingsAudience  domain.SettingsAudience
+	Tx                tx.Runner
+	Jobs              job.Enqueuer
+	Repo              domain.Repository
+	Recipients        domain.Recipients
+	Channels          domain.Channels
+	Renderer          domain.Renderer
 	// Messenger и Mailer нужны только worker; в api — nil.
 	Messenger domain.Messenger
 	Telegram  domain.Messenger
@@ -216,7 +217,7 @@ func (s *Service) audience(ctx context.Context, n domain.Notice) (domain.Audienc
 	if recipients, ok := s.Recipients.(domain.MAXRecipients); ok {
 		a.MAXUsers = make(map[uuid.UUID]int64)
 		for _, user := range a.UserIDs {
-			maxUser, err := recipients.NotificationMAXRecipient(ctx, user)
+			maxUser, err := s.maxRecipient(ctx, recipients, user, n.OrganizationID, n.Template)
 			if err != nil {
 				return a, err
 			}

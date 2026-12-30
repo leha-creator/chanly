@@ -273,7 +273,7 @@ jobs:
           exit 1
 
       - name: Check MAX act notice backfill
-        if: inputs.environment == 'production' && github.event_name == 'push' && contains(github.event.head_commit.message, '[act-max-check]')
+        if: inputs.environment == 'production' && github.event_name == 'push' && contains(github.event.head_commit.message, '[act-author-check]')
         continue-on-error: true
         timeout-minutes: 5
         run: |
@@ -297,7 +297,27 @@ jobs:
                  count(*) FILTER (WHERE status='failed') AS failed_checks,
                  count(*) FILTER (WHERE status IN ('pending','running')) AS scheduled
           FROM job WHERE kind='notify_payout_acts' AND created_at >= now() - interval '1 hour';
-          SELECT count(*) AS reminders, count(b.user_id) AS connected, count(*)-count(b.user_id) AS awaiting_connection
+          SELECT count(*) AS channel_authors,
+                 count(*) FILTER (WHERE personal) AS personal_bot,
+                 count(*) FILTER (WHERE NOT personal AND has_dialog) AS author_dialog,
+                 count(*) FILTER (WHERE NOT personal AND NOT has_dialog) AS no_proof
+          FROM (
+              SELECT a.user_id,b.user_id IS NOT NULL AS personal,
+                  bool_or(a.max_user_id IS NOT NULL AND (r.reset_at IS NULL OR a.max_verified_at>r.reset_at)) AS has_dialog
+              FROM channel_author a JOIN channel c ON c.id=a.channel_id AND a.organization_id=c.organization_id
+              JOIN organization o ON o.id=a.organization_id AND o.status='active'
+              JOIN organization_member m ON m.organization_id=a.organization_id AND m.user_id=a.user_id AND m.created_at<=a.linked_at
+              JOIN "user" u ON u.id=a.user_id AND u.status='active' AND u.anonymized_at IS NULL
+              LEFT JOIN user_notification_max_bot b ON b.user_id=a.user_id
+              LEFT JOIN channel_author_max_reset r ON r.user_id=a.user_id
+              GROUP BY a.user_id,b.user_id
+          ) authors;
+          SELECT count(*) AS reminders, count(b.user_id) AS connected_in_settings,
+                 count(*) FILTER (WHERE b.user_id IS NULL AND EXISTS (
+                     SELECT FROM channel_author a LEFT JOIN channel_author_max_reset r ON r.user_id=a.user_id
+                     WHERE a.user_id=n.user_id AND a.organization_id=n.organization_id AND a.max_user_id IS NOT NULL
+                       AND (r.reset_at IS NULL OR a.max_verified_at>r.reset_at)
+                 )) AS channel_proof
           FROM notification n LEFT JOIN user_notification_max_bot b ON b.user_id=n.user_id
           WHERE n.template='payout.act_required' AND n.channel='cabinet';
           SELECT count(DISTINCT object_id) AS acts,
