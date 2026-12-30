@@ -273,12 +273,12 @@ jobs:
           exit 1
 
       - name: Check MAX act notice backfill
-        if: inputs.environment == 'production' && github.event_name == 'push' && contains(github.event.head_commit.message, '[verify-act-backfill]')
+        if: inputs.environment == 'production' && github.event_name == 'push' && contains(github.event.head_commit.message, '[act-signature-check]')
         continue-on-error: true
         timeout-minutes: 5
         run: |
           # Only aggregate delivery counts for this template leave the server.
-          sleep 15
+          sleep 155
           # shellcheck disable=SC2029
           ssh target "cd ${APP_DIR} && docker compose --env-file stack.env --env-file slots.env -f compose.yml exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U \"\${POSTGRES_APP_ROLE}\" -d \"\${POSTGRES_DB}\"'" <<'SQL'
           BEGIN READ ONLY;
@@ -300,6 +300,10 @@ jobs:
           SELECT count(DISTINCT object_id) AS acts,
                  count(DISTINCT user_id) FILTER (WHERE channel='cabinet') AS cabinet_users,
                  count(DISTINCT user_id) FILTER (WHERE channel='max_bot' AND status='sent') AS max_recipients,
+                 count(*) FILTER (WHERE channel='cabinet' AND NOT EXISTS (
+                     SELECT FROM notification m WHERE m.user_id=notification.user_id AND m.object_id=notification.object_id
+                       AND m.template='payout.act_required' AND m.channel='max_bot'
+                 )) AS cabinet_only,
                  count(*) FILTER (WHERE channel='max_bot' AND status='sent') AS max_sent,
                  count(*) FILTER (WHERE channel='max_bot' AND status='pending') AS max_pending,
                  count(*) FILTER (WHERE channel='max_bot' AND status='failed') AS max_failed,

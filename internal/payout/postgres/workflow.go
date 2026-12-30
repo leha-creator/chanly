@@ -108,7 +108,8 @@ func (s *Store) PendingActNotices(ctx context.Context, scope domain.ProviderScop
  WHERE p.status='sent' AND w.environment=$1 AND w.account_key=$2
    AND w.observed_status='inwork' AND w.task_id IS NOT NULL
    AND w.terms->>'act_required'='true'
-   AND COALESCE(w.documents->>'acceptance_signing_url','') <> ''
+   AND COALESCE(w.terms->>'create_only_until','0')='0'
+   AND w.phase NOT IN ('cancel_requested','complete','canceled','legacy','documents')
    AND COALESCE(w.documents->>'act_notice_queued','false') <> 'true'
  ORDER BY w.updated_at, w.payout_id`, scope.Environment, scope.Account)
 	if err != nil {

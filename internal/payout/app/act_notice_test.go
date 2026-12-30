@@ -19,6 +19,8 @@ func TestPendingActBackfill(t *testing.T) {
 	if e.notices.count(domain.NoticeActRequired) != 0 {
 		t.Fatal("notice without a link")
 	}
+	agreementSigned := true
+	provider.task.ExecutorSigned = &agreementSigned
 	provider.task.Documents.AcceptanceSigningURL = "https://example.org/sign"
 	if err := e.svc.DrivePayout(ctx, p.ID); err != nil && !isPostponed(err) {
 		t.Fatal(err)
