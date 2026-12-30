@@ -273,7 +273,7 @@ jobs:
           exit 1
 
       - name: Check MAX act notice backfill
-        if: inputs.environment == 'production' && github.event_name == 'push' && contains(github.event.head_commit.message, '[act-signature-check]')
+        if: inputs.environment == 'production' && github.event_name == 'push' && contains(github.event.head_commit.message, '[act-max-check]')
         continue-on-error: true
         timeout-minutes: 5
         run: |
@@ -297,6 +297,9 @@ jobs:
                  count(*) FILTER (WHERE status='failed') AS failed_checks,
                  count(*) FILTER (WHERE status IN ('pending','running')) AS scheduled
           FROM job WHERE kind='notify_payout_acts' AND created_at >= now() - interval '1 hour';
+          SELECT count(*) AS reminders, count(b.user_id) AS connected, count(*)-count(b.user_id) AS awaiting_connection
+          FROM notification n LEFT JOIN user_notification_max_bot b ON b.user_id=n.user_id
+          WHERE n.template='payout.act_required' AND n.channel='cabinet';
           SELECT count(DISTINCT object_id) AS acts,
                  count(DISTINCT user_id) FILTER (WHERE channel='cabinet') AS cabinet_users,
                  count(DISTINCT user_id) FILTER (WHERE channel='max_bot' AND status='sent') AS max_recipients,

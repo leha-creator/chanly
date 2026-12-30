@@ -93,6 +93,30 @@ func (s *Store) Update(ctx context.Context, n domain.Notification) error {
 	return nil
 }
 
+// PendingMAXActs finds the original cabinet notice after a personal bot connection.
+// A previous MAX attempt in any state excludes this user and payout.
+func (s *Store) PendingMAXActs(ctx context.Context) ([]domain.Notification, error) {
+	rows, err := db.Conn(ctx, s.pool).Query(ctx, `SELECT n.* FROM notification n
+ JOIN user_notification_max_bot b ON b.user_id=n.user_id
+ JOIN "user" u ON u.id=n.user_id AND u.status='active'
+ JOIN organization_member m ON m.user_id=n.user_id AND m.organization_id=n.organization_id
+ WHERE n.template='payout.act_required' AND n.channel='cabinet' AND n.object_type='payout'
+   AND n.dedupe_key IS NOT NULL AND NOT EXISTS (
+     SELECT 1 FROM notification sent
+     WHERE sent.channel='max_bot' AND sent.user_id=n.user_id AND sent.dedupe_key=n.dedupe_key
+   )`)
+	if err != nil {
+		return nil, s.fail(ctx, "Notification.PendingMAXActs", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Notification, error) {
+		n, err := pgx.RowToStructByName[sqlc.Notification](row)
+		if err != nil {
+			return domain.Notification{}, err
+		}
+		return toDomain(n)
+	})
+}
+
 // ListCabinet — уведомления кабинета пользователя, новые сверху (R-12).
 func (s *Store) ListCabinet(ctx context.Context, userID uuid.UUID, unread bool, after *domain.Cursor, limit int) ([]domain.Notification, error) {
 	p := sqlc.ListCabinetNotificationsParams{UserID: userID, Unread: unread, Lim: int32(limit)}

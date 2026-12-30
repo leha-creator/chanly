@@ -126,33 +126,38 @@ func (s *Service) Notify(ctx context.Context, n domain.Notice) error {
 		}
 		s.log.DebugContext(ctx, "[FIX] notification links planned", logx.KeyOp, op, KeyTemplate, n.Template,
 			"role", n.Role, "object_type", n.ObjectType, "object_id", n.ObjectID, "link", rows[0].Link())
-		inserted, err := s.Repo.Insert(ctx, rows)
-		if err != nil {
-			return err
-		}
-		if len(inserted) < len(rows) {
-			s.log.DebugContext(ctx, "notification already created", logx.KeyOp, op, KeyTemplate, n.Template, "key", n.Key,
-				"skipped", len(rows)-len(inserted))
-		}
-		kind := KindSendNotification
-		if n.Role == domain.RoleAdmin {
-			kind = KindSendAdminNotification
-		}
-		var jobs []job.Job
-		for _, r := range inserted {
-			if r.Deliverable() {
-				jobs = append(jobs, job.Job{Kind: kind, DedupeKey: "notification:" + r.ID.String(),
-					Payload: SendPayload{NotificationID: r.ID}, MaxAttempts: s.Config.SendAttempts})
-			}
-			s.log.InfoContext(ctx, "notification created", logx.KeyOp, op, KeyNotificationID, r.ID, KeyTemplate, r.Template,
-				KeyChannel, r.Channel, logx.KeyUserID, r.UserID, logx.KeyOrganizationID, r.OrganizationID,
-				"object_type", r.ObjectType, "object_id", r.ObjectID)
-		}
-		if len(jobs) > 0 {
-			return s.Jobs.Enqueue(ctx, jobs...)
-		}
-		return nil
+		return s.scheduleRows(ctx, n, rows)
 	})
+}
+
+func (s *Service) scheduleRows(ctx context.Context, n domain.Notice, rows []domain.Notification) error {
+	const op = "Notification.Notify"
+	inserted, err := s.Repo.Insert(ctx, rows)
+	if err != nil {
+		return err
+	}
+	if len(inserted) < len(rows) {
+		s.log.DebugContext(ctx, "notification already created", logx.KeyOp, op, KeyTemplate, n.Template, "key", n.Key,
+			"skipped", len(rows)-len(inserted))
+	}
+	kind := KindSendNotification
+	if n.Role == domain.RoleAdmin {
+		kind = KindSendAdminNotification
+	}
+	var jobs []job.Job
+	for _, r := range inserted {
+		if r.Deliverable() {
+			jobs = append(jobs, job.Job{Kind: kind, DedupeKey: "notification:" + r.ID.String(),
+				Payload: SendPayload{NotificationID: r.ID}, MaxAttempts: s.Config.SendAttempts})
+		}
+		s.log.InfoContext(ctx, "notification created", logx.KeyOp, op, KeyNotificationID, r.ID, KeyTemplate, r.Template,
+			KeyChannel, r.Channel, logx.KeyUserID, r.UserID, logx.KeyOrganizationID, r.OrganizationID,
+			"object_type", r.ObjectType, "object_id", r.ObjectID)
+	}
+	if len(jobs) > 0 {
+		return s.Jobs.Enqueue(ctx, jobs...)
+	}
+	return nil
 }
 
 // enrich дополняет данные названием канала (R-6); канал не найден — без названия.

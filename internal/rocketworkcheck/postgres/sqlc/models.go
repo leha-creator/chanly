@@ -877,6 +877,12 @@ type Payout struct {
 	ReconciliationRequired bool
 }
 
+type PayoutAct struct {
+	PayoutID    pgtype.UUID
+	Pdf         []byte
+	GeneratedAt pgtype.Timestamptz
+}
+
 type PayoutMergeArchive struct {
 	PayoutID    pgtype.UUID
 	PlacementID pgtype.UUID
