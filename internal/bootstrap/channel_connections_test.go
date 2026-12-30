@@ -197,6 +197,37 @@ func TestChannelConnectionRechecksRights(t *testing.T) {
 	}
 }
 
+func TestChannelConnectionShowsChannelPendingBotRights(t *testing.T) {
+	a := newTestApp(t)
+	c, _ := a.newBlogger("connection.pending-bot-rights@example.ru")
+	channelID := a.discoverConnectionChannel(-911, 5001)
+	a.discoverConnectionChannel(-912, 5002)
+	a.maxFake().SetMembership(-911, max.Membership{IsAdmin: true, Permissions: []string{"read_all_messages"}})
+	id, payload := createConnection(t, c)
+	a.startConnection(payload, 5001)
+	view := getConnection(t, c, id)
+	if view.Status != "ready" || len(view.Candidates) != 1 || view.Candidates[0].Id != channelID ||
+		view.Candidates[0].RequiresBotRights == nil || !*view.Candidates[0].RequiresBotRights {
+		t.Fatalf("channel requiring bot rights: %+v", view)
+	}
+
+	path := "/blogger/channels/connections/" + id.String()
+	if response := c.do(http.MethodPost, path+"/claim", map[string]any{"channel_id": channelID}); response.status != 404 {
+		t.Fatalf("claim without rights: %d %s", response.status, response.body)
+	}
+	a.maxFake().SetMembership(-911, max.Membership{IsAdmin: true, Permissions: []string{"write"}})
+	a.clk.Advance(11 * time.Second)
+	if response := c.do(http.MethodPost, path+"/refresh", nil); response.status != 202 {
+		t.Fatalf("refresh: %d %s", response.status, response.body)
+	}
+	a.settle()
+	view = getConnection(t, c, id)
+	if view.Status != "ready" || len(view.Candidates) != 1 || view.Candidates[0].Id != channelID ||
+		view.Candidates[0].RequiresBotRights != nil {
+		t.Fatalf("channel after granting rights: %+v", view)
+	}
+}
+
 func TestChannelConnectionConcurrentOrganizations(t *testing.T) {
 	a := newTestApp(t)
 	c1, org1 := a.newBlogger("connection.one@example.ru")
@@ -253,17 +284,17 @@ func (b *barrierMemberships) GetUserMembership(ctx context.Context, chatID, user
 func TestChannelConnectionCandidatePagination(t *testing.T) {
 	a := newTestApp(t)
 	c, _ := a.newBlogger("connection.pages@example.ru")
-	excluded := map[uuid.UUID]bool{}
+	var excluded, requiresRights uuid.UUID
 	for i := range 24 {
 		chatID := int64(-1000 - i)
 		ch := a.discoverConnectionChannel(chatID, 5001)
 		switch i {
 		case 21:
 			a.maxFake().SetUserMembership(chatID, 5001, max.Membership{})
-			excluded[ch] = true
+			excluded = ch
 		case 22:
 			a.maxFake().SetMembership(chatID, max.Membership{})
-			excluded[ch] = true
+			requiresRights = ch
 		case 23:
 			a.maxFake().SetChat(max.Chat{ChatID: chatID, Type: max.ChatTypeChannel, Title: "Закрытый канал"})
 		}
@@ -271,12 +302,16 @@ func TestChannelConnectionCandidatePagination(t *testing.T) {
 	id, payload := createConnection(t, c)
 	a.startConnection(payload, 5001)
 	v := getConnection(t, c, id)
-	if v.Status != "ready" || len(v.Candidates) != 22 {
+	if v.Status != "ready" || len(v.Candidates) != 23 {
 		t.Fatalf("paginated candidates: %s %d", v.Status, len(v.Candidates))
 	}
 	for _, item := range v.Candidates {
-		if excluded[item.Id] {
+		if item.Id == excluded {
 			t.Fatal("unverified candidate exposed")
+		}
+		marked := item.RequiresBotRights != nil && *item.RequiresBotRights
+		if marked != (item.Id == requiresRights) {
+			t.Fatalf("unexpected bot rights marker: %+v", item)
 		}
 	}
 	if r := c.do("POST", "/blogger/channels/connections/"+id.String()+"/claim", map[string]any{"channel_id": uuid.New()}); r.status != 404 {

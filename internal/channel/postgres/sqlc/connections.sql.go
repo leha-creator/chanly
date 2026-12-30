@@ -13,17 +13,20 @@ import (
 )
 
 const addChannelConnectionCandidate = `-- name: AddChannelConnectionCandidate :exec
-INSERT INTO channel_connection_candidate(connection_id, channel_id) VALUES ($1, $2)
-ON CONFLICT DO NOTHING
+INSERT INTO channel_connection_candidate(connection_id, channel_id, requires_bot_rights)
+VALUES ($1, $2, $3)
+ON CONFLICT (connection_id, channel_id)
+DO UPDATE SET requires_bot_rights = EXCLUDED.requires_bot_rights
 `
 
 type AddChannelConnectionCandidateParams struct {
-	ConnectionID uuid.UUID
-	ChannelID    uuid.UUID
+	ConnectionID      uuid.UUID
+	ChannelID         uuid.UUID
+	RequiresBotRights bool
 }
 
 func (q *Queries) AddChannelConnectionCandidate(ctx context.Context, arg AddChannelConnectionCandidateParams) error {
-	_, err := q.db.Exec(ctx, addChannelConnectionCandidate, arg.ConnectionID, arg.ChannelID)
+	_, err := q.db.Exec(ctx, addChannelConnectionCandidate, arg.ConnectionID, arg.ChannelID, arg.RequiresBotRights)
 	return err
 }
 
@@ -151,7 +154,8 @@ func (q *Queries) GetChannelConnectionForUpdate(ctx context.Context, id uuid.UUI
 }
 
 const hasChannelConnectionCandidate = `-- name: HasChannelConnectionCandidate :one
-SELECT EXISTS(SELECT 1 FROM channel_connection_candidate WHERE connection_id = $1 AND channel_id = $2)
+SELECT EXISTS(SELECT 1 FROM channel_connection_candidate
+    WHERE connection_id = $1 AND channel_id = $2 AND NOT requires_bot_rights)
 `
 
 type HasChannelConnectionCandidateParams struct {
@@ -202,7 +206,7 @@ func (q *Queries) InsertChannelConnection(ctx context.Context, arg InsertChannel
 
 const listChannelConnectionCandidates = `-- name: ListChannelConnectionCandidates :many
 SELECT c.id, coalesce(c.title, '')::text AS title, coalesce(c.link, '')::text AS link,
-    coalesce(c.icon_url, '')::text AS icon_url
+    coalesce(c.icon_url, '')::text AS icon_url, cc.requires_bot_rights
 FROM channel_connection_candidate cc
 JOIN channel c ON c.id = cc.channel_id
 JOIN channel_connection s ON s.id = cc.connection_id
@@ -212,10 +216,11 @@ ORDER BY c.title, c.id
 `
 
 type ListChannelConnectionCandidatesRow struct {
-	ID      uuid.UUID
-	Title   string
-	Link    string
-	IconUrl string
+	ID                uuid.UUID
+	Title             string
+	Link              string
+	IconUrl           string
+	RequiresBotRights bool
 }
 
 func (q *Queries) ListChannelConnectionCandidates(ctx context.Context, connectionID uuid.UUID) ([]ListChannelConnectionCandidatesRow, error) {
@@ -232,6 +237,7 @@ func (q *Queries) ListChannelConnectionCandidates(ctx context.Context, connectio
 			&i.Title,
 			&i.Link,
 			&i.IconUrl,
+			&i.RequiresBotRights,
 		); err != nil {
 			return nil, err
 		}

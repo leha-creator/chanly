@@ -53,6 +53,7 @@ func (m Membership) CanConnect() bool {
 type ConnectionCandidate struct {
 	ID                   uuid.UUID
 	Title, Link, IconURL string
+	RequiresBotRights    bool
 }
 
 type Connections interface {
@@ -62,7 +63,7 @@ type Connections interface {
 	Save(context.Context, *Connection) error
 	CountSince(context.Context, uuid.UUID, time.Time) (int, error)
 	ListDiscovered(context.Context, uuid.UUID, uuid.UUID, int) ([]uuid.UUID, error)
-	AddCandidate(context.Context, uuid.UUID, uuid.UUID) error
+	AddCandidate(context.Context, uuid.UUID, uuid.UUID, bool) error
 	ClearCandidates(context.Context, uuid.UUID) error
 	Candidates(context.Context, uuid.UUID) ([]ConnectionCandidate, error)
 	HasCandidate(context.Context, uuid.UUID, uuid.UUID) (bool, error)

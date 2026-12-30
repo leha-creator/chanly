@@ -1839,10 +1839,12 @@ paths:
       summary: Статус подключения и проверенные каналы
       description: |
         Доступно только пользователю, создавшему сессию, в той же организации.
-        Для подключения по имени checking переходит в connected или failed; кандидаты
-        и подтверждение claim не нужны. Проверяются права бота write.
-        В старом сценарии без channel_name кандидаты возвращаются только в ready:
-        пользователь — владелец или администратор с write; бот имеет write.
+        При поиске по имени результат подключается автоматически, если у бота есть права.
+        При failed/bot_rights_required в candidates возвращается найденный канал.
+        При поиске через аккаунт MAX в ready возвращаются каналы, где пользователь —
+        владелец или администратор с write, включая каналы с недостаточными правами бота.
+        Для канала с requires_bot_rights выдайте боту права администратора с write
+        в MAX и повторите refresh.
         checking и connecting — опрашивать до смены статуса.
         Пустой ready: добавьте бота, проверьте права и повторите refresh.
         failed/max_unavailable означает сбой MAX, а не отсутствие каналов.
@@ -1884,7 +1886,7 @@ paths:
       operationId: claimChannelConnection
       summary: Подтвердить выбранный канал
       description: |
-        Принимает только кандидата этой сессии. Worker заново проверяет права
+        Принимает только кандидата этой сессии без requires_bot_rights. Worker заново проверяет права
         пользователя и бота, затем атомарно привязывает канал. Следите за статусом
         сессии до connected или failed; 202 ещё не означает подключение.
         Повтор с тем же channel_id в connecting/connected идемпотентен.
@@ -6962,6 +6964,9 @@ components:
         title: { type: string }
         link: { type: string }
         icon_url: { type: string }
+        requires_bot_rights:
+          type: boolean
+          description: Для подключения боту нужны права администратора с правом публикации.
     ChannelLinkCode:
       type: object
       required: [code, expires_at, bot_name, instruction]

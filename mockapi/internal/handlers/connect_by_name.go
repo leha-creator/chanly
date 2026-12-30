@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
 	"maxim/mockapi/internal/store"
 )
 
@@ -38,8 +39,9 @@ func mockConnectByName(tx *store.Tx, c *store.ChannelConnection) {
 		c.Reason = "linked_to_other"
 	case ch.Status == "disconnected" || ch.Status == "blocked":
 		c.Reason = "channel_unavailable"
-	case !ch.BotIsAdmin || !slices.Contains(ch.BotPermissions, "write") || !slices.Contains(ch.BotPermissions, "delete"):
+	case !ch.BotIsAdmin || !slices.Contains(ch.BotPermissions, "write"):
 		c.Reason = "bot_rights_required"
+		c.Candidates = []uuid.UUID{ch.ID}
 	default:
 		if ch.OrgID == nil {
 			ch.AuthorID = c.UserID

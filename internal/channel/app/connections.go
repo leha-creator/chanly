@@ -121,7 +121,7 @@ func (s *Service) GetConnection(ctx context.Context, org, user, id uuid.UUID) (*
 			c.Reason = "expired"
 			return nil
 		}
-		if c.Status == "ready" {
+		if c.Status == "ready" || (c.ChannelName != "" && c.Status == "failed" && c.Reason == "bot_rights_required") {
 			v.Candidates, err = s.Connections.Candidates(ctx, id)
 		}
 		return err
@@ -268,13 +268,22 @@ func (s *Service) liveConnectionJob(ctx context.Context, p ConnectionPayload, st
 }
 
 func (s *Service) connectionFailed(ctx context.Context, p ConnectionPayload, status, reason string) error {
+	return s.saveConnectionFailure(ctx, p, status, reason, uuid.Nil)
+}
+
+func (s *Service) saveConnectionFailure(ctx context.Context, p ConnectionPayload, status, reason string, blockedChannel uuid.UUID) error {
 	return s.Tx.InTx(ctx, func(ctx context.Context) error {
 		c, err := s.Connections.Get(ctx, p.ConnectionID, true)
 		if err != nil {
 			return err
 		}
-		if c.ScanID != p.ScanID || c.Status != status {
+		if c.ScanID != p.ScanID || c.Status != status || !s.Clock.Now().Before(c.ExpiresAt) {
 			return nil
+		}
+		if blockedChannel != uuid.Nil {
+			if err = s.Connections.AddCandidate(ctx, c.ID, blockedChannel, true); err != nil {
+				return err
+			}
 		}
 		c.Status = "failed"
 		c.Reason = reason
@@ -305,10 +314,6 @@ func (s *Service) checkBotConnectionRights(ctx context.Context, c *domain.Channe
 	if err != nil {
 		return domain.ChatInfo{}, bot, "", err
 	}
-	probe := domain.Channel{BotIsAdmin: bot.IsAdmin, BotPermissions: bot.Permissions}
-	if len(probe.MissingPermissions()) > 0 {
-		return domain.ChatInfo{}, bot, "bot_rights_required", nil
-	}
 	info, err := s.Chats.GetChat(ctx, c.MaxChatID)
 	if errors.Is(err, domain.ErrChannelAccessDenied) {
 		return info, bot, "channel_unavailable", nil
@@ -318,6 +323,10 @@ func (s *Service) checkBotConnectionRights(ctx context.Context, c *domain.Channe
 	}
 	if !info.IsChannel {
 		return info, bot, "not_channel", nil
+	}
+	probe := domain.Channel{BotIsAdmin: bot.IsAdmin, BotPermissions: bot.Permissions}
+	if len(probe.MissingPermissions()) > 0 {
+		return info, bot, "bot_rights_required", nil
 	}
 	return info, bot, "", nil
 }
@@ -331,7 +340,7 @@ func (s *Service) ScanConnection(ctx context.Context, p ConnectionPayload) error
 	if err != nil {
 		return err
 	}
-	eligible := []uuid.UUID{}
+	candidates := make([]domain.ConnectionCandidate, 0, len(batch))
 	for _, id := range batch {
 		// A short read transaction obtains the snapshot; no MAX calls hold locks.
 		var ch *domain.Channel
@@ -351,8 +360,8 @@ func (s *Service) ScanConnection(ctx context.Context, p ConnectionPayload) error
 			s.log.WarnContext(ctx, "channel connection MAX check failed", "op", "Channel.Connection.Scan", "connection_id", c.ID)
 			return s.connectionFailed(ctx, p, "checking", "max_unavailable")
 		}
-		if reason == "" {
-			eligible = append(eligible, id)
+		if reason == "" || reason == "bot_rights_required" {
+			candidates = append(candidates, domain.ConnectionCandidate{ID: id, RequiresBotRights: reason != ""})
 		}
 	}
 	return s.Tx.InTx(ctx, func(ctx context.Context) error {
@@ -363,12 +372,12 @@ func (s *Service) ScanConnection(ctx context.Context, p ConnectionPayload) error
 		if current.ScanID != p.ScanID || current.Status != "checking" || !s.Clock.Now().Before(current.ExpiresAt) {
 			return nil
 		}
-		for _, id := range eligible {
-			if err = s.Connections.AddCandidate(ctx, c.ID, id); err != nil {
+		for _, item := range candidates {
+			if err = s.Connections.AddCandidate(ctx, c.ID, item.ID, item.RequiresBotRights); err != nil {
 				return err
 			}
 		}
-		s.log.DebugContext(ctx, "channel candidates checked", "op", "Channel.Connection.Scan", "connection_id", c.ID, "count", len(eligible))
+		s.log.DebugContext(ctx, "channel candidates checked", "op", "Channel.Connection.Scan", "connection_id", c.ID, "count", len(candidates))
 		if len(batch) == connectionBatch {
 			return s.enqueueConnection(ctx, current, KindScanChannelConnection, batch[len(batch)-1])
 		}

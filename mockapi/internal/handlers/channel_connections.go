@@ -44,10 +44,14 @@ func mockConnectionView(tx *store.Tx, c *store.ChannelConnection) api.ChannelCon
 		out.Status = api.ChannelConnectionStatusExpired
 		return out
 	}
-	if c.Status == "ready" {
+	if c.Status == "ready" || (c.ChannelName != "" && c.Status == "failed" && c.Reason == "bot_rights_required") {
 		for _, ch := range tx.D.Channels {
 			if slices.Contains(c.Candidates, ch.ID) && (ch.OrgID == nil || *ch.OrgID == c.OrgID) && ch.Status != "disconnected" && ch.Status != "blocked" {
-				out.Candidates = append(out.Candidates, api.ChannelConnectionCandidate{Id: ch.ID, Title: ch.Title, Link: ch.Link, IconUrl: ch.IconURL})
+				candidate := api.ChannelConnectionCandidate{Id: ch.ID, Title: ch.Title, Link: ch.Link, IconUrl: ch.IconURL}
+				if requiresRights := !ch.BotIsAdmin || !slices.Contains(ch.BotPermissions, "write"); requiresRights {
+					candidate.RequiresBotRights = &requiresRights
+				}
+				out.Candidates = append(out.Candidates, candidate)
 			}
 		}
 	}
@@ -94,7 +98,7 @@ func (h *Handlers) CreateChannelConnection(ctx context.Context, req api.CreateCh
 	}
 	h.logger(ctx).Info("channel connection created", "op", "Channel.Connection.Create", "connection_id", c.ID)
 	response := api.CreateChannelConnection201JSONResponse{Id: c.ID, Status: api.CreateChannelConnection201JSONResponseBodyStatus(c.Status),
-		ExpiresAt: c.ExpiresAt, Candidates: []api.ChannelConnectionCandidate{}, ChannelName: strPtr(c.ChannelName), ChannelId: c.ChannelID, BotUrl: botURL}
+		ExpiresAt: c.ExpiresAt, Candidates: mockConnectionView(tx, c).Candidates, ChannelName: strPtr(c.ChannelName), ChannelId: c.ChannelID, BotUrl: botURL}
 	if c.Reason != "" {
 		r := api.CreateChannelConnection201JSONResponseBodyReason(c.Reason)
 		response.Reason = &r
@@ -164,7 +168,7 @@ func (h *Handlers) ClaimChannelConnection(ctx context.Context, req api.ClaimChan
 				c.Reason = "linked_to_other"
 			case ch.Status == "disconnected" || ch.Status == "blocked":
 				c.Reason = "channel_unavailable"
-			case !ch.BotIsAdmin || !slices.Contains(ch.BotPermissions, "write") || !slices.Contains(ch.BotPermissions, "delete"):
+			case !ch.BotIsAdmin || !slices.Contains(ch.BotPermissions, "write"):
 				c.Reason = "bot_rights_required"
 			default:
 				if ch.OrgID == nil {

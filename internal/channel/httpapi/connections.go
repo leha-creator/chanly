@@ -27,7 +27,11 @@ func connectionView(v *app.ConnectionView) apigen.ChannelConnection {
 		out.Reason = &r
 	}
 	for _, item := range v.Candidates {
-		out.Candidates = append(out.Candidates, apigen.ChannelConnectionCandidate{Id: item.ID, Title: item.Title, Link: item.Link, IconUrl: item.IconURL})
+		candidate := apigen.ChannelConnectionCandidate{Id: item.ID, Title: item.Title, Link: item.Link, IconUrl: item.IconURL}
+		if item.RequiresBotRights {
+			candidate.RequiresBotRights = &item.RequiresBotRights
+		}
+		out.Candidates = append(out.Candidates, candidate)
 	}
 	return out
 }

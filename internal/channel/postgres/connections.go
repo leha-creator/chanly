@@ -92,8 +92,10 @@ func (r *Connections) ListDiscovered(ctx context.Context, org, after uuid.UUID, 
 	return ids, r.result(ctx, "Channel.Connection.Discovered", err)
 }
 
-func (r *Connections) AddCandidate(ctx context.Context, id, ch uuid.UUID) error {
-	return r.result(ctx, "Channel.Connection.AddCandidate", r.s.q(ctx).AddChannelConnectionCandidate(ctx, sqlc.AddChannelConnectionCandidateParams{ConnectionID: id, ChannelID: ch}))
+func (r *Connections) AddCandidate(ctx context.Context, id, ch uuid.UUID, requiresBotRights bool) error {
+	return r.result(ctx, "Channel.Connection.AddCandidate", r.s.q(ctx).AddChannelConnectionCandidate(ctx, sqlc.AddChannelConnectionCandidateParams{
+		ConnectionID: id, ChannelID: ch, RequiresBotRights: requiresBotRights,
+	}))
 }
 
 func (r *Connections) ClearCandidates(ctx context.Context, id uuid.UUID) error {
@@ -107,7 +109,9 @@ func (r *Connections) Candidates(ctx context.Context, id uuid.UUID) ([]domain.Co
 	}
 	out := make([]domain.ConnectionCandidate, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, domain.ConnectionCandidate{ID: row.ID, Title: row.Title, Link: row.Link, IconURL: row.IconUrl})
+		out = append(out, domain.ConnectionCandidate{
+			ID: row.ID, Title: row.Title, Link: row.Link, IconURL: row.IconUrl, RequiresBotRights: row.RequiresBotRights,
+		})
 	}
 	return out, nil
 }

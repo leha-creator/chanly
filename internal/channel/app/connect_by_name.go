@@ -53,13 +53,16 @@ func (s *Service) ConnectChannelByName(ctx context.Context, p ConnectionPayload)
 		s.log.WarnContext(ctx, "named channel MAX check failed", "op", "Channel.ConnectByName", "connection_id", c.ID)
 		return fail("max_unavailable")
 	}
-	if reason != "" {
+	if reason != "" && reason != "bot_rights_required" {
 		return fail(reason)
 	}
 	// Do not connect a stale title/link after the channel was renamed in MAX.
 	if (ref.Kind == "title" && !strings.EqualFold(strings.TrimSpace(info.Title), ref.Value)) ||
 		(ref.Kind == "link" && strings.TrimRight(info.Link, "/") != ref.Value) {
 		return fail("channel_changed")
+	}
+	if reason == "bot_rights_required" {
+		return s.saveConnectionFailure(ctx, p, "checking", reason, ch.ID)
 	}
 	return s.finishConnection(ctx, p, ch, info, bot, "checking", "bot_access")
 }

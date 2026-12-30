@@ -298,8 +298,9 @@ type ChannelConnection struct {
 }
 
 type ChannelConnectionCandidate struct {
-	ConnectionID uuid.UUID
-	ChannelID    uuid.UUID
+	ConnectionID      uuid.UUID
+	ChannelID         uuid.UUID
+	RequiresBotRights bool
 }
 
 type ChannelMessageViewCounter struct {

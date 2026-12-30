@@ -139,12 +139,21 @@ func TestChannelConnectByNameChecksBotAndFreshFacts(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a := newTestApp(t)
 			c, _ := a.newBlogger("named.rights@example.ru")
-			a.discoverConnectionChannel(-911, 5001)
+			channelID := a.discoverConnectionChannel(-911, 5001)
 			tc.change(a)
 			id := createNamedConnection(t, c, "Канал без технического поста")
 			a.settle()
-			if v := getConnection(t, c, id); v.Status != "failed" || v.Reason == nil || string(*v.Reason) != tc.reason {
+			v := getConnection(t, c, id)
+			if v.Status != "failed" || v.Reason == nil || string(*v.Reason) != tc.reason {
 				t.Fatalf("%s: %+v", tc.name, v)
+			}
+			if tc.reason == "bot_rights_required" {
+				if len(v.Candidates) != 1 || v.Candidates[0].Id != channelID ||
+					v.Candidates[0].RequiresBotRights == nil || !*v.Candidates[0].RequiresBotRights {
+					t.Fatalf("channel requiring bot rights: %+v", v)
+				}
+			} else if len(v.Candidates) != 0 {
+				t.Fatalf("unexpected channels: %+v", v.Candidates)
 			}
 		})
 	}

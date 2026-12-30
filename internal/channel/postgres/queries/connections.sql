@@ -37,15 +37,17 @@ SELECT id FROM channel WHERE id > @after::uuid
 ORDER BY id LIMIT @lim;
 
 -- name: AddChannelConnectionCandidate :exec
-INSERT INTO channel_connection_candidate(connection_id, channel_id) VALUES (@connection_id, @channel_id)
-ON CONFLICT DO NOTHING;
+INSERT INTO channel_connection_candidate(connection_id, channel_id, requires_bot_rights)
+VALUES (@connection_id, @channel_id, @requires_bot_rights)
+ON CONFLICT (connection_id, channel_id)
+DO UPDATE SET requires_bot_rights = EXCLUDED.requires_bot_rights;
 
 -- name: ClearChannelConnectionCandidates :exec
 DELETE FROM channel_connection_candidate WHERE connection_id = @connection_id;
 
 -- name: ListChannelConnectionCandidates :many
 SELECT c.id, coalesce(c.title, '')::text AS title, coalesce(c.link, '')::text AS link,
-    coalesce(c.icon_url, '')::text AS icon_url
+    coalesce(c.icon_url, '')::text AS icon_url, cc.requires_bot_rights
 FROM channel_connection_candidate cc
 JOIN channel c ON c.id = cc.channel_id
 JOIN channel_connection s ON s.id = cc.connection_id
@@ -54,7 +56,8 @@ WHERE cc.connection_id = @connection_id AND c.status NOT IN ('disconnected', 'bl
 ORDER BY c.title, c.id;
 
 -- name: HasChannelConnectionCandidate :one
-SELECT EXISTS(SELECT 1 FROM channel_connection_candidate WHERE connection_id = @connection_id AND channel_id = @channel_id);
+SELECT EXISTS(SELECT 1 FROM channel_connection_candidate
+    WHERE connection_id = @connection_id AND channel_id = @channel_id AND NOT requires_bot_rights);
 
 -- name: DeleteExpiredChannelConnections :execrows
 DELETE FROM channel_connection WHERE id IN (
