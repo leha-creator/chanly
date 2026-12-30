@@ -10,10 +10,10 @@ import (
 
 type LegalAct struct {
 	PeriodStart, PeriodEnd time.Time
-	Payout   Payout
-	Executor BankDetails
-	Address  string
-	Lines    []LegalActLine
+	Payout                 Payout
+	Executor               BankDetails
+	Address                string
+	Lines                  []LegalActLine
 }
 
 type LegalActLine struct {

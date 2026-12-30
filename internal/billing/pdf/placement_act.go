@@ -11,13 +11,13 @@ import (
 // PlacementAct — услуги автора-юрлица. Платформа выступает заказчиком.
 type PlacementAct struct {
 	PeriodStart, PeriodEnd time.Time
-	Number   string
-	IssuedAt time.Time
-	Executor domain.OrgRequisites
-	Customer domain.Supplier
-	Rows     []PlacementRow
-	Amount   money.Kopecks
-	VAT      string
+	Number                 string
+	IssuedAt               time.Time
+	Executor               domain.OrgRequisites
+	Customer               domain.Supplier
+	Rows                   []PlacementRow
+	Amount                 money.Kopecks
+	VAT                    string
 }
 
 type PlacementRow struct {
