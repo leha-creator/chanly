@@ -129,3 +129,45 @@ func TestContractEmulatorPaginationAndLostPay(t *testing.T) {
 		t.Fatal("transport replayed pay")
 	}
 }
+
+func TestContractEmulatorMultiRowActAndLostPay(t *testing.T) {
+	terms := configuredActTerms()
+	e := rocketworktest.New(t)
+	e.Token = token
+	e.ConfigureExecutor(terms.ExecutorINN, "+79000000000", terms.EmploymentKind, "all_is_well")
+	c, _ := newClient(t, e.ServeHTTP)
+	ctx := context.Background()
+	created, err := c.CreateTask(ctx, terms)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Type != "OneTime" || created.AmountKopecks != terms.AmountKopecks {
+		t.Fatal("expected one deal with the total amount of the act")
+	}
+	e.DuplicateLookup(true)
+	if _, _, err := c.FindTask(ctx, terms.ExternalID); !errors.Is(err, rocketwork.ErrFormat) {
+		t.Fatal("duplicate on second page accepted")
+	}
+	e.DuplicateLookup(false)
+	if _, err := c.CompleteTask(ctx, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.SignTaskAct(ctx, created.ID); err != nil {
+		t.Fatal(err)
+	}
+	path := fmt.Sprintf("/api/tasks/%d/pay", created.ID)
+	e.LoseNext("PATCH", path)
+	if _, err := c.PayTask(ctx, created.ID); !errors.Is(err, rocketwork.ErrUncertain) {
+		t.Fatal(err)
+	}
+	state, err := c.GetTask(ctx, created.ID)
+	if err != nil || state.Status != "paying" || state.AmountKopecks != terms.AmountKopecks {
+		t.Fatal("lost pay not observable")
+	}
+	if e.WriteCount("PATCH", path) != 1 {
+		t.Fatal("transport replayed pay")
+	}
+	if e.WriteCount("POST", "/api/tasks") != 1 {
+		t.Fatal("expected one deal creation for all act rows")
+	}
+}
