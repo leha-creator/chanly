@@ -4773,6 +4773,7 @@ paths:
       operationId: listAdminClosingActs
       summary: Закрывающие документы рекламодателя для старшего администратора
       description: |
+        Роль: senior.
         Отчёт агента и акт на вознаграждение за месяц. Формируются 1-го числа за прошедший месяц
         для организаций, у которых в нём были распределены удержания.
       parameters:
@@ -4801,6 +4802,7 @@ paths:
       tags: [admin-organizations]
       operationId: getAdminClosingActPdf
       summary: Отчёт агента или акт рекламодателя в PDF для старшего администратора
+      description: 'Роль: senior. Документ должен принадлежать указанной организации.'
       parameters:
         - $ref: '#/components/parameters/Id'
         - name: closing_id

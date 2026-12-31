@@ -49,7 +49,10 @@ func adminOps(t *testing.T) []adminOp {
 					example = fileBody("statement.txt", []byte("1CClientBankExchange"))
 				}
 			}
-			p := strings.NewReplacer("{id}", uuid.NewString(), "{period}", "2026-09", "{type}", "creative").Replace(path)
+			p := strings.NewReplacer(
+				"{id}", uuid.NewString(), "{period}", "2026-09", "{type}", "creative",
+				"{closing_id}", uuid.NewString(), "{document}", "report",
+			).Replace(path)
 			ops = append(ops, adminOp{method: method, path: p, id: op.OperationID, example: example,
 				senior: strings.Contains(desc, "Роль: senior")})
 		}
