@@ -18,16 +18,18 @@ type DepositReport struct {
 	// Ledger — остаток счёта rocketwork_deposit в журнале.
 	Ledger money.Kopecks
 	// Payable, InFlight — обязательства: начислено и цена размещений в published, removed.
-	Payable, InFlight money.Kopecks
-	Need              money.Kopecks
-	Tolerance         money.Kopecks
+	Payable, InFlight, Reserved money.Kopecks
+	Need                        money.Kopecks
+	Tolerance                   money.Kopecks
 }
 
 // Shortage — сколько не хватает до обязательств; 0 — хватает.
 func (r DepositReport) Shortage() money.Kopecks { return max(r.Need-r.API, 0) }
 
 // Mismatch — журнал и сервис расходятся больше допуска.
-func (r DepositReport) Mismatch() bool { return domain.DepositMismatch(r.Ledger, r.API, r.Tolerance) }
+func (r DepositReport) Mismatch() bool {
+	return domain.DepositMismatch(r.Ledger-r.Reserved, r.API, r.Tolerance)
+}
 
 // DepositReport собирает числа без оповещений (maxim admin money reconcile).
 func (s *Service) DepositReport(ctx context.Context) (DepositReport, error) {
@@ -47,8 +49,8 @@ func (s *Service) DepositReport(ctx context.Context) (DepositReport, error) {
 	if err != nil {
 		return DepositReport{}, err
 	}
-	return DepositReport{API: api, Ledger: ledger, Payable: payable, InFlight: inFlight,
-		Need: domain.DepositNeed(payable, inFlight), Tolerance: s.Config.DepositTolerance}, nil
+	return DepositReport{API: api, Ledger: ledger, Payable: payable.Payable, InFlight: inFlight, Reserved: payable.ReservedTotal(),
+		Need: payable.Forecast(inFlight), Tolerance: s.Config.DepositTolerance}, nil
 }
 
 // CheckDeposit — задание check_rocketwork_deposit (R-12): нехватка и расхождение поднимают
@@ -61,7 +63,7 @@ func (s *Service) CheckDeposit(ctx context.Context) (DepositReport, error) {
 	}
 	s.Metrics.Deposit("api", r.API)
 	s.Metrics.Deposit("ledger", r.Ledger)
-	s.log.InfoContext(ctx, "rocketwork deposit checked", logx.KeyOp, op, "api", int64(r.API), "ledger", int64(r.Ledger),
+	s.log.InfoContext(ctx, "rocketwork deposit checked", logx.KeyOp, op, "api", int64(r.API), "ledger", int64(r.Ledger), "reserved", int64(r.Reserved),
 		"need", int64(r.Need), "payable", int64(r.Payable), "in_flight", int64(r.InFlight))
 	if short := r.Shortage(); short > 0 {
 		s.log.ErrorContext(ctx, "rocketwork deposit low", logx.KeyOp, op, "deposit", int64(r.API), "required", int64(r.Need),

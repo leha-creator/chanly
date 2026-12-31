@@ -9,6 +9,55 @@ import (
 	"github.com/leha-creator/chanly/internal/platform/money"
 )
 
+func TestWorkflowNewPayoutAfterSwitchToAutomatic(t *testing.T) {
+	ctx := context.Background()
+	e, provider, old := workflowEnv(t)
+	if err := e.svc.ChangeReviewDefault(ctx, e.admin, true, 1, "manual review"); err != nil {
+		t.Fatal(err)
+	}
+	_, pending := e.accepted(old.BloggerOrganizationID, 10000)
+	if err := e.svc.ChangeReviewDefault(ctx, e.admin, false, 2, "enable automatic payouts"); err != nil {
+		t.Fatal(err)
+	}
+	_, id := e.accepted(old.BloggerOrganizationID, 10000)
+	if err := e.svc.Send(ctx, pending, 1); err != nil || provider.creates != 0 {
+		t.Fatalf("existing payout: creates=%d, err=%v", provider.creates, err)
+	}
+	if err := e.svc.Send(ctx, id, 1); !isPostponed(err) || provider.creates != 1 {
+		t.Fatalf("new payout: creates=%d, err=%v", provider.creates, err)
+	}
+}
+
+func TestWorkflowAutomaticContinuesExistingTask(t *testing.T) {
+	ctx := context.Background()
+	e, provider, p := workflowEnv(t)
+	if err := e.svc.Send(ctx, p.ID, 1); !isPostponed(err) {
+		t.Fatal(err)
+	}
+	if err := e.svc.EnableManualPayout(ctx, p.ID, e.admin, "check act"); err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	fee := money.Kopecks(10)
+	provider.task.Autosignable, provider.task.Autopayable, provider.task.Commission = &off, &off, &fee
+	provider.task.Status = "accepting"
+	r, err := e.svc.ReviewPayout(ctx, p.ID)
+	if err != nil || !r.CanEnableAutomatic || r.NextAction != "sign_act" {
+		t.Fatalf("unexpected step %s (%s): %v", r.NextAction, r.Note, err)
+	}
+	if err = e.svc.EnableAutomaticPayout(ctx, p.ID, e.admin, r.NextAction, r.Token, "act verified"); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if err = e.svc.PollPayout(ctx, p.ID); err != nil && !isPostponed(err) {
+			t.Fatal(err)
+		}
+	}
+	if provider.creates != 1 || provider.actions["sign_act"] != 1 || provider.actions["pay"] != 1 {
+		t.Fatalf("creates=%d, actions=%v", provider.creates, provider.actions)
+	}
+}
+
 func TestWorkflowManualReview(t *testing.T) {
 	ctx := context.Background()
 	e, provider, old := workflowEnv(t)

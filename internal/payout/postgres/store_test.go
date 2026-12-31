@@ -342,8 +342,8 @@ func TestDepositReports(t *testing.T) {
 	}
 	payable, _ := e.store.RocketworkPayable(ctx)
 	inFlight, _ := e.store.RocketworkInFlight(ctx)
-	if payable != 7000 || inFlight != 100000 {
-		t.Fatalf("payable %d in flight %d", payable, inFlight)
+	if payable.Payable != 7000 || payable.RemainingFee != 175 || inFlight != 100000 {
+		t.Fatalf("payable %+v in flight %d", payable, inFlight)
 	}
 	if _, err := e.d.Pool.Exec(ctx, `UPDATE placement SET status = 'accepted', status_changed_at = $2,
 		performance_share = 10000, payout_amount = blogger_amount, fee_charged = fee_amount, refund_amount = 0 WHERE id = $1`,

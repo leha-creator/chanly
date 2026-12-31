@@ -98,6 +98,7 @@ func (b BillingPlacements) Info(ctx context.Context, ids []uuid.UUID) (map[uuid.
 	out := make(map[uuid.UUID]domain.PlacementInfo, len(refs))
 	for id, r := range refs {
 		out[id] = domain.PlacementInfo{OrderNumber: r.OrderNumber, ChannelTitle: r.ChannelTitle, PublishedAt: r.PublishedAt,
+			ExecutorName: r.ExecutorName, ExecutorINN: r.ExecutorINN, ChannelURL: r.ChannelURL, PublicationURL: r.PublicationURL,
 			RemovedAt: r.RemovedAt}
 	}
 	return out, nil

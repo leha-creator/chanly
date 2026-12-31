@@ -136,16 +136,17 @@ func (s *Service) briefsWithWorkflows(ctx context.Context, rows []domain.Payout,
 
 // AdminSummary — сводка adm/payouts: по состояниям и депозит по журналу и данным провайдера.
 type AdminSummary struct {
-	ByStatus               []domain.StatusTotal
-	DepositLedger          money.Kopecks
-	DepositAPI             *int64
-	DepositCheckedAt       *time.Time
-	DepositAPIShortage     *int64
-	DepositCurrentShortage *int64
-	PendingAmount          int64
-	Payable                money.Kopecks
-	InProgress             money.Kopecks
-	Shortage               money.Kopecks
+	ByStatus                                []domain.StatusTotal
+	DepositLedger                           money.Kopecks
+	DepositAPI                              *int64
+	DepositCheckedAt                        *time.Time
+	DepositAPIShortage                      *int64
+	DepositCurrentShortage                  *int64
+	PendingAmount                           int64
+	ReservedAmount, CurrentNeed, CurrentFee int64
+	Payable                                 money.Kopecks
+	InProgress                              money.Kopecks
+	Shortage                                money.Kopecks
 }
 
 // AdminSummary собирает сводку реестра выплат.
@@ -175,13 +176,16 @@ func (s *Service) AdminSummary(ctx context.Context) (AdminSummary, error) {
 		return AdminSummary{}, err
 	}
 	out.PendingAmount = int64(inFlight)
-	need := domain.DepositNeed(rwPayable, inFlight)
-	out.Shortage = max(need-out.DepositLedger, 0)
+	out.ReservedAmount = int64(rwPayable.ReservedTotal())
+	out.CurrentNeed = int64(rwPayable.CurrentNeed())
+	out.CurrentFee = int64(rwPayable.RemainingFee)
+	need := rwPayable.Forecast(inFlight)
+	out.Shortage = max(need+rwPayable.ReservedTotal()-out.DepositLedger, 0)
 	if s.Config.ProviderEnabled {
 		readCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
 		defer cancel()
 		if balance, readErr := s.Provider.GetDepositBalance(readCtx); readErr == nil {
-			current := int64(max(rwPayable-balance, 0))
+			current := int64(max(rwPayable.CurrentNeed()-balance, 0))
 			out.DepositCurrentShortage = &current
 			checked := s.Clock.Now()
 			amount, shortage := int64(balance), int64(max(need-balance, 0))

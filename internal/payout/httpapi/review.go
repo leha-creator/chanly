@@ -63,7 +63,7 @@ func (h *Handlers) GetPayoutReview(ctx context.Context, req apigen.GetPayoutRevi
 		return nil, err
 	}
 	w := r.Workflow
-	v := apigen.GetPayoutReview200JSONResponse{Payout: out[0], Manual: r.Manual, CanEnableManual: r.CanEnableManual, CanRetryCreate: r.CanRetryCreate, DepositAvailable: r.DepositAvailable, DepositRequired: r.DepositRequired, Stage: w.Phase, ProviderStatus: r.Status, TaskId: w.TaskID,
+	v := apigen.GetPayoutReview200JSONResponse{Payout: out[0], Manual: r.Manual, CanEnableManual: r.CanEnableManual, CanEnableAutomatic: &r.CanEnableAutomatic, CanRetryCreate: r.CanRetryCreate, DepositAvailable: r.DepositAvailable, DepositRequired: r.DepositRequired, Stage: w.Phase, ProviderStatus: r.Status, TaskId: w.TaskID,
 		Commission: r.Commission, DocumentNumber: opt(w.Terms.DocumentNumber), DocumentName: opt(w.Terms.DocumentName), DocumentDate: opt(w.Terms.DocumentDate),
 		PeriodFrom: opt(w.Terms.PeriodFrom), PeriodTo: opt(w.Terms.PeriodTo), SignatureForm: opt(r.SignatureForm), SentAt: r.Payout.SentAt,
 		Steps: []apigen.PayoutStep{}, NextAction: r.NextAction, Token: r.Token, Note: r.Note}
@@ -140,6 +140,21 @@ func (h *Handlers) ApprovePayoutStep(ctx context.Context, req apigen.ApprovePayo
 		return nil, adminError(err)
 	}
 	return apigen.ApprovePayoutStep204Response{}, nil
+}
+
+func (h *Handlers) EnableAutomaticPayout(ctx context.Context, req apigen.EnableAutomaticPayoutRequestObject) (apigen.EnableAutomaticPayoutResponseObject, error) {
+	ctx, principal, err := h.senior(ctx, "Admin.EnableAutomaticPayout")
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil {
+		return nil, apperr.Validation("action", "required")
+	}
+	b := req.Body
+	if err = h.svc.EnableAutomaticPayout(ctx, req.Id, principal.UserID, b.Action, b.Token, b.Reason); err != nil {
+		return nil, adminError(err)
+	}
+	return apigen.EnableAutomaticPayout204Response{}, nil
 }
 
 func (h *Handlers) EnableManualPayout(ctx context.Context, req apigen.EnableManualPayoutRequestObject) (apigen.EnableManualPayoutResponseObject, error) {

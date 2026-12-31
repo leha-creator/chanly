@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	accountdomain "github.com/leha-creator/chanly/internal/account/domain"
 	billingdomain "github.com/leha-creator/chanly/internal/billing/domain"
 	"github.com/leha-creator/chanly/internal/platform/ids"
 )
@@ -121,7 +122,28 @@ func TestClosingActsHTTP(t *testing.T) {
 	if r := adv.do(http.MethodGet, "/closing-acts/"+act.ID.String()+"/report", nil); r.status != http.StatusOK || !bytes.Contains(r.body, []byte("test-report")) {
 		t.Fatalf("report pdf: %d", r.status)
 	}
+	adminPath := "/admin/organizations/" + org.String() + "/closing-acts"
+	adminReport := adminPath + "/" + act.ID.String() + "/report"
+	senior := a.adminClient("senior-closing@example.ru", accountdomain.AdminSenior)
+	moderator := a.adminClient("moderator-closing@example.ru", accountdomain.AdminModerator)
+	expectStatus(t, moderator.do(http.MethodGet, adminPath, nil), http.StatusForbidden, "moderator closing list")
+	expectStatus(t, moderator.do(http.MethodGet, adminReport, nil), http.StatusForbidden, "moderator report")
+	expectStatus(t, adv.do(http.MethodGet, adminReport, nil), http.StatusForbidden, "advertiser admin route")
+	author, _ := a.newBlogger("author-closing@example.ru")
+	expectStatus(t, author.do(http.MethodGet, adminReport, nil), http.StatusForbidden, "author admin route")
+	expectStatus(t, author.do(http.MethodGet, "/closing-acts/"+act.ID.String()+"/report", nil), http.StatusForbidden, "author report")
+	senior.do(http.MethodGet, adminPath, nil).json(t, &list)
+	if len(list.Items) != 1 || list.Items[0].ReportURL != BaseURL+adminReport {
+		t.Fatal("invalid admin document links", list)
+	}
+	adminFile := senior.do(http.MethodGet, adminReport, nil)
+	if adminFile.status != http.StatusOK || !bytes.Contains(adminFile.body, []byte("test-report")) {
+		t.Fatalf("admin report: %d", adminFile.status)
+	}
+	foreignPath := "/admin/organizations/" + ids.New().String() + "/closing-acts/" + act.ID.String() + "/report"
+	expectStatus(t, senior.do(http.MethodGet, foreignPath, nil), http.StatusNotFound, "mismatched organization")
 	other := a.newAdvertiser("adv-closing-other@example.ru")
+	expectStatus(t, other.do(http.MethodGet, "/closing-acts/"+act.ID.String()+"/report", nil), http.StatusNotFound, "foreign report")
 	if r := other.do(http.MethodGet, "/closing-acts/"+act.ID.String()+"/act", nil); r.status != http.StatusNotFound {
 		t.Fatalf("foreign act: %d", r.status)
 	}

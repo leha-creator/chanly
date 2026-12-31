@@ -917,8 +917,9 @@ type PayoutReviewDefault struct {
 }
 
 type PayoutReviewMode struct {
-	PayoutID pgtype.UUID
-	Manual   bool
+	PayoutID        pgtype.UUID
+	Manual          bool
+	ReleaseRevision int64
 }
 
 type PayoutScheduleDefault struct {

@@ -86,6 +86,7 @@ func (s *Service) closingAct(ctx context.Context, op string, p domain.Period, or
 	for _, st := range settlements {
 		pi := info[st.PlacementID]
 		lines = append(lines, domain.ReportLine{PlacementID: st.PlacementID, OrderNumber: pi.OrderNumber,
+			ExecutorName: pi.ExecutorName, ExecutorINN: pi.ExecutorINN, ChannelURL: pi.ChannelURL, PublicationURL: pi.PublicationURL,
 			ChannelTitle: pi.ChannelTitle, PublishedAt: pi.PublishedAt, RemovedAt: pi.RemovedAt, Payout: st.Payout, Fee: st.Fee,
 			SettledAt: st.SettledAt})
 	}

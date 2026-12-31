@@ -17,9 +17,28 @@ func PollDelay(since, now time.Time, fast, slow time.Duration) time.Duration {
 	return slow
 }
 
-// DepositNeed — сколько должно лежать на депозите Рокет Ворк (R-12, 05 §4.3): начислено
-// блогерам-получателям Рокет Ворк и ещё не выплачено плюс цена их размещений в published и removed.
-func DepositNeed(payable, inFlight money.Kopecks) money.Kopecks { return payable + inFlight }
+// DepositObligations разделяет начисления и уже списанные провайдером резервы.
+type DepositObligations struct {
+	Payable, Reserved, RemainingFee money.Kopecks
+	ReservedFee                     money.Kopecks
+}
+
+// EstimatedCommission — тариф 2,5% для сумм без подтверждённой комиссии.
+func EstimatedCommission(amount money.Kopecks) money.Kopecks {
+	return (max(amount, 0) + 20) / 40
+}
+
+func (d DepositObligations) CurrentNeed() money.Kopecks {
+	return max(d.Payable-d.Reserved, 0) + d.RemainingFee
+}
+
+func (d DepositObligations) ReservedTotal() money.Kopecks {
+	return d.Reserved + d.ReservedFee
+}
+
+func (d DepositObligations) Forecast(inFlight money.Kopecks) money.Kopecks {
+	return d.CurrentNeed() + inFlight + EstimatedCommission(inFlight)
+}
 
 // DepositMismatch — расхождение остатка депозита в журнале и в сервисе больше допуска (06 §2.4).
 func DepositMismatch(ledger, api, tolerance money.Kopecks) bool {

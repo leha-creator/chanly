@@ -3,7 +3,27 @@
 
 -- name: RocketworkPayable :one
 -- Начислено и не выплачено блогерам, которым платим через Рокет Ворк (не юрлицам).
-SELECT coalesce(sum(a.balance), 0)::bigint AS total
+-- Учитываем выплату за период один раз. В paying деньги уже вычтены
+-- из доступного баланса, но проводка появится только после подтверждения paid.
+WITH active AS (
+    SELECT p.amount, w.observed_status IN ('paying', 'paid') AS reserved,
+           coalesce(approval.commission, round(p.amount::numeric / 40)) AS fee
+    FROM payout p
+    JOIN organization org ON org.id = p.blogger_organization_id
+    LEFT JOIN rocketwork_workflow w ON w.payout_id = p.id
+    LEFT JOIN LATERAL (
+        SELECT a.commission FROM payout_step_approval a
+        WHERE a.payout_id = p.id AND a.task_id = w.task_id AND a.action <> 'create'
+        ORDER BY a.approved_at DESC LIMIT 1
+    ) approval ON true
+    WHERE p.method = 'rocketwork' AND p.status IN ('created', 'sent')
+      AND org.legal_type <> 'legal_entity'
+)
+SELECT coalesce(sum(a.balance), 0)::bigint AS total,
+       (SELECT coalesce(sum(amount), 0) FROM active)::bigint AS tracked,
+       (SELECT coalesce(sum(fee), 0) FROM active WHERE reserved IS NOT TRUE)::bigint AS outstanding_fee,
+       (SELECT coalesce(sum(amount), 0) FROM active WHERE reserved)::bigint AS reserved_amount,
+       (SELECT coalesce(sum(fee), 0) FROM active WHERE reserved)::bigint AS reserved_fee
 FROM ledger_account a
 JOIN organization o ON o.id = a.organization_id
 WHERE a.kind = 'blogger_payable' AND o.legal_type <> 'legal_entity';

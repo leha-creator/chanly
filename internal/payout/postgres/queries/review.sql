@@ -5,7 +5,7 @@ SELECT manual,revision FROM payout_review_default WHERE singleton;
 UPDATE payout_review_default SET manual=$1,revision=revision+1 WHERE singleton AND revision=$2 AND manual<>$1;
 
 -- name: GetReviewMode :one
-SELECT manual FROM payout_review_mode WHERE payout_id=$1;
+SELECT manual, release_revision FROM payout_review_mode WHERE payout_id=$1;
 
 -- name: GetStepApproval :one
 SELECT * FROM payout_step_approval WHERE payout_id=$1 AND action=$2;
@@ -19,6 +19,10 @@ SELECT r.payout_id FROM payout_review_mode r
 LEFT JOIN rocketwork_workflow w ON w.payout_id=r.payout_id
 WHERE r.payout_id=ANY(sqlc.arg(ids)::uuid[])
  AND (r.manual OR coalesce((w.terms->>'create_only_until')::bigint,0)<>0);
+
+-- name: EnableAutomaticReview :execrows
+UPDATE payout_review_mode SET manual=false, release_revision=release_revision+1
+WHERE payout_id=$1 AND manual AND release_revision=$2;
 
 -- name: EnableManualReview :execrows
 UPDATE payout_review_mode SET manual=true WHERE payout_id=$1 AND NOT manual;

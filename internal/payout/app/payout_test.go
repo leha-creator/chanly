@@ -391,7 +391,7 @@ func TestAdminSummaryDeposit(t *testing.T) {
 		if err != nil || r.DepositAPI == nil || *r.DepositAPI != amount || r.DepositCheckedAt == nil || r.DepositLedger != 0 || r.PendingAmount != 4_345_000 {
 			t.Fatalf("summary %+v: %v", r, err)
 		}
-		if r.DepositCurrentShortage == nil || *r.DepositCurrentShortage != max(2_010_000-amount, 0) || r.DepositAPIShortage == nil || *r.DepositAPIShortage != max(6_355_000-amount, 0) {
+		if r.DepositCurrentShortage == nil || *r.DepositCurrentShortage != max(2_060_250-amount, 0) || r.DepositAPIShortage == nil || *r.DepositAPIShortage != max(6_513_875-amount, 0) {
 			t.Fatalf("summary %+v: %v", r, err)
 		}
 	}
@@ -411,7 +411,7 @@ func TestCheckDeposit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Payable != 50_000 || r.Shortage() != 50_000 || !e.alerts.isOpen(app.AlertDepositLow, "") {
+	if r.Payable != 50_000 || r.Shortage() != 51_250 || !e.alerts.isOpen(app.AlertDepositLow, "") {
 		t.Fatalf("report %+v", r)
 	}
 	_ = e.rw.SetDeposit(60_000)
@@ -452,7 +452,7 @@ func TestDepositExcludesLegalAndTolerance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Payable != 20_000 || r.Need != 20_000 {
+	if r.Payable != 20_000 || r.Need != 20_500 {
 		t.Fatalf("legal entity counted: %+v", r)
 	}
 	// Допуск 1,00 ₽: журнал 0, сервис 1,00 ₽ — не расхождение; 1,01 ₽ — расхождение.

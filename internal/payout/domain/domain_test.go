@@ -230,11 +230,26 @@ func TestLimits(t *testing.T) {
 	if NPDWarning(1, 1, 0) {
 		t.Error("zero limit warns")
 	}
-	if DepositNeed(100, 50) != 150 {
+	if (DepositObligations{Payable: 100, RemainingFee: 3}).Forecast(50) != 154 {
 		t.Error("DepositNeed")
 	}
 	if DepositMismatch(1000, 900, 100) || !DepositMismatch(1000, 899, 100) || !DepositMismatch(899, 1000, 100) {
 		t.Error("DepositMismatch")
+	}
+}
+
+func TestDepositProcessingAlreadyDebited(t *testing.T) {
+	terms := DepositObligations{
+		Payable: 6_480_000, Reserved: 2_330_000, ReservedFee: 58_250, RemainingFee: 103_750,
+	}
+	if terms.CurrentNeed() != 4_253_750 || terms.ReservedTotal() != 2_388_250 {
+		t.Fatalf("remaining %d, reserved %d", terms.CurrentNeed(), terms.ReservedTotal())
+	}
+	if got := 7_295_875 - terms.ReservedTotal() - terms.Forecast(0); got != 653_875 {
+		t.Fatalf("remaining balance %d", got)
+	}
+	if EstimatedCommission(20) != 1 || EstimatedCommission(19) != 0 {
+		t.Fatal("commission must round to the nearest kopeck")
 	}
 }
 

@@ -111,10 +111,14 @@ ORDER BY p.publish_at LIMIT 1000;
 -- name: ListPlacementRefs :many
 -- Заказ, канал и публикация размещений для операций баланса и отчёта агента (модули ledger, billing).
 SELECT p.id, p.order_id, o.number AS order_number, p.channel_id, coalesce(c.title, '')::text AS channel_title,
+    org.name AS executor_name, org.inn AS executor_inn,
+    CASE WHEN c.is_public THEN coalesce(c.link, '') ELSE '' END::text AS channel_url,
+    coalesce(pub.url, '')::text AS publication_url,
     pub.published_at, pub.removed_at, p.remove_at, p.status
 FROM placement p
 JOIN "order" o ON o.id = p.order_id
 JOIN channel c ON c.id = p.channel_id
+JOIN organization org ON org.id = p.blogger_organization_id
 LEFT JOIN publication pub ON pub.placement_id = p.id
 WHERE p.id = ANY(@ids::uuid[]);
 

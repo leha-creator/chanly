@@ -230,6 +230,14 @@ func (unimplemented) CreateBalanceReturn(context.Context, apigen.CreateBalanceRe
 	return nil, apperr.NotImplemented("createBalanceReturn")
 }
 
+func (unimplemented) ListAdminClosingActs(context.Context, apigen.ListAdminClosingActsRequestObject) (apigen.ListAdminClosingActsResponseObject, error) {
+	return nil, apperr.NotImplemented("listAdminClosingActs")
+}
+
+func (unimplemented) GetAdminClosingActPdf(context.Context, apigen.GetAdminClosingActPdfRequestObject) (apigen.GetAdminClosingActPdfResponseObject, error) {
+	return nil, apperr.NotImplemented("getAdminClosingActPdf")
+}
+
 func (unimplemented) GetAdminOrganizationSummary(context.Context, apigen.GetAdminOrganizationSummaryRequestObject) (apigen.GetAdminOrganizationSummaryResponseObject, error) {
 	return nil, apperr.NotImplemented("getAdminOrganizationSummary")
 }
@@ -284,6 +292,10 @@ func (unimplemented) GetAdminPayoutActPdf(context.Context, apigen.GetAdminPayout
 
 func (unimplemented) ApprovePayoutStep(context.Context, apigen.ApprovePayoutStepRequestObject) (apigen.ApprovePayoutStepResponseObject, error) {
 	return nil, apperr.NotImplemented("approvePayoutStep")
+}
+
+func (unimplemented) EnableAutomaticPayout(context.Context, apigen.EnableAutomaticPayoutRequestObject) (apigen.EnableAutomaticPayoutResponseObject, error) {
+	return nil, apperr.NotImplemented("enableAutomaticPayout")
 }
 
 func (unimplemented) EnableManualPayout(context.Context, apigen.EnableManualPayoutRequestObject) (apigen.EnableManualPayoutResponseObject, error) {

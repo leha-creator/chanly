@@ -158,7 +158,7 @@ type Store interface {
 	PlacementPayouts(ctx context.Context, placementID uuid.UUID) ([]Payout, error)
 
 	// RocketworkPayable — остаток blogger_payable организаций с исполнителем Рокет Ворк (не юрлиц).
-	RocketworkPayable(ctx context.Context) (money.Kopecks, error)
+	RocketworkPayable(ctx context.Context) (DepositObligations, error)
 	// RocketworkInFlight — blogger_amount размещений в published и removed у таких организаций.
 	RocketworkInFlight(ctx context.Context) (money.Kopecks, error)
 

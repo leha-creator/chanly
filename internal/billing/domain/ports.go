@@ -112,10 +112,11 @@ type DepositRequest struct {
 
 // PlacementInfo — сведения о размещении для отчёта агента.
 type PlacementInfo struct {
-	OrderNumber  int64
-	ChannelTitle string
-	PublishedAt  *time.Time
-	RemovedAt    *time.Time
+	ExecutorName, ExecutorINN, ChannelURL, PublicationURL string
+	OrderNumber                                           int64
+	ChannelTitle                                          string
+	PublishedAt                                           *time.Time
+	RemovedAt                                             *time.Time
 }
 
 // Placements — сведения о размещениях. Реализация — модуль placement (переходник).

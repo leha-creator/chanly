@@ -43,7 +43,24 @@ func (s *Store) SetReviewDefault(ctx context.Context, manual bool, revision int6
 }
 
 func (s *Store) ManualReview(ctx context.Context, id uuid.UUID) (bool, error) {
-	return s.q(ctx).GetReviewMode(ctx, id)
+	manual, _, err := s.ReviewMode(ctx, id)
+	return manual, err
+}
+
+func (s *Store) ReviewMode(ctx context.Context, id uuid.UUID) (bool, int64, error) {
+	v, err := s.q(ctx).GetReviewMode(ctx, id)
+	return v.Manual, v.ReleaseRevision, err
+}
+
+func (s *Store) EnableAutomaticReview(ctx context.Context, id uuid.UUID, revision int64) error {
+	n, err := s.q(ctx).EnableAutomaticReview(ctx, sqlc.EnableAutomaticReviewParams{PayoutID: id, ReleaseRevision: revision})
+	if err != nil {
+		return s.fail(ctx, "enable_automatic_review", err)
+	}
+	if n != 1 {
+		return domain.ErrInvalidPayoutState
+	}
+	return nil
 }
 
 func (s *Store) StepApproval(ctx context.Context, id uuid.UUID, action string) (domain.StepApproval, error) {

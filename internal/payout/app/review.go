@@ -23,15 +23,16 @@ type StepView struct {
 }
 
 type Review struct {
-	ExecutorActURL                                 string
-	CanEnableManual, CanRetryCreate                bool
-	DepositAvailable, DepositRequired              *int64
-	Payout                                         domain.Payout
-	Workflow                                       domain.Workflow
-	Manual                                         bool
-	Status, NextAction, Token, Note, SignatureForm string
-	Commission                                     *int64
-	Steps                                          []StepView
+	ExecutorActURL                                      string
+	releaseRevision                                     int64
+	CanEnableAutomatic, CanEnableManual, CanRetryCreate bool
+	DepositAvailable, DepositRequired                   *int64
+	Payout                                              domain.Payout
+	Workflow                                            domain.Workflow
+	Manual                                              bool
+	Status, NextAction, Token, Note, SignatureForm      string
+	Commission                                          *int64
+	Steps                                               []StepView
 }
 
 func (s *Service) ReviewDefault(ctx context.Context) (bool, int64, error) {
@@ -76,7 +77,7 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 	if !ok {
 		return r, domain.ErrProviderDisabled
 	}
-	r.Manual, err = store.ManualReview(ctx, id)
+	r.Manual, r.releaseRevision, err = store.ReviewMode(ctx, id)
 	if err != nil {
 		return r, err
 	}
@@ -119,6 +120,7 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		r.Manual = true
 	}
 	busy := false
+	rejected := false
 	resumeAvailable := false
 	rejectedCreate := false
 	for _, action := range reviewActions {
@@ -126,6 +128,7 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		op, e := store.Operation(ctx, id, action)
 		if e == nil {
 			step.State = string(op.State)
+			rejected = rejected || op.State == domain.OperationRejected
 			step.Diagnostic = stepDiagnostic(op)
 			if verifiedUnsentAct(op) {
 				resumeAvailable = true
@@ -267,9 +270,11 @@ func (s *Service) ReviewPayout(ctx context.Context, id uuid.UUID) (Review, error
 		r.Note = "Условия сделки не позволяют разделить операции."
 		return r, nil
 	}
+	r.CanEnableAutomatic = s.canSwitch(p, w) && w.Phase != "reconcile" && !rejected &&
+		action != resumeAct && !resumeAvailable && p.Amount == w.Terms.Amount
 	r.NextAction = action
 	a := r.approval()
-	r.Token = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s/%s/%d/%s/%s/%d", id, w.TermsHash, a.TaskID, action, a.ProviderStatus, a.Commission))))
+	r.Token = fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%s/%d/%s/%d/%s/%s/%d", id, r.releaseRevision, w.TermsHash, a.TaskID, action, a.ProviderStatus, a.Commission))))
 	return r, nil
 }
 
@@ -291,6 +296,14 @@ func (r Review) approval() domain.StepApproval {
 }
 
 func (s *Service) ApproveStep(ctx context.Context, id, admin uuid.UUID, action, token, reason string) error {
+	return s.decidePayout(ctx, id, admin, action, token, reason, false)
+}
+
+func (s *Service) EnableAutomaticPayout(ctx context.Context, id, admin uuid.UUID, action, token, reason string) error {
+	return s.decidePayout(ctx, id, admin, action, token, reason, true)
+}
+
+func (s *Service) decidePayout(ctx context.Context, id, admin uuid.UUID, action, token, reason string, automatic bool) error {
 	if !validDecision(admin, reason) {
 		return domain.ErrInvalidPayout
 	}
@@ -298,7 +311,7 @@ func (s *Service) ApproveStep(ctx context.Context, id, admin uuid.UUID, action, 
 	if err != nil {
 		return err
 	}
-	if action == "" || action != r.NextAction || token == "" || token != r.Token || !r.Manual {
+	if action == "" || action != r.NextAction || token == "" || token != r.Token || !r.Manual || (automatic && !r.CanEnableAutomatic) {
 		return domain.ErrInvalidPayoutState
 	}
 	store := s.Store.(domain.WorkflowStore)
@@ -313,7 +326,14 @@ func (s *Service) ApproveStep(ctx context.Context, id, admin uuid.UUID, action, 
 		if err != nil {
 			return err
 		}
-		if p.Status.Final() || p.Status != r.Payout.Status || w.TermsHash != r.Workflow.TermsHash || w.Phase != r.Workflow.Phase || w.ObservedStatus != r.Workflow.ObservedStatus || !sameValue(w.Documents.ProviderUpdatedAt, r.Workflow.Documents.ProviderUpdatedAt) {
+		manual, revision, err := store.ReviewMode(ctx, id)
+		if err != nil {
+			return err
+		}
+		if !manual || revision != r.releaseRevision || p.Amount != r.Payout.Amount ||
+			!sameValue(w.TaskID, r.Workflow.TaskID) || p.Status.Final() || p.Status != r.Payout.Status ||
+			w.TermsHash != r.Workflow.TermsHash || w.Phase != r.Workflow.Phase || w.ObservedStatus != r.Workflow.ObservedStatus ||
+			!sameValue(w.Documents.ProviderUpdatedAt, r.Workflow.Documents.ProviderUpdatedAt) {
 			return domain.ErrInvalidPayoutState
 		}
 		op, err := store.Operation(ctx, id, action)
@@ -323,14 +343,41 @@ func (s *Service) ApproveStep(ctx context.Context, id, admin uuid.UUID, action, 
 		if err != nil && !errors.Is(err, domain.ErrNotFound) {
 			return err
 		}
-		if err = store.AddStepApproval(ctx, a); err != nil {
+		event := "payout.approve_step"
+		key := PollPayoutKey(id) + ":approved:" + action
+		data := map[string]any{"step": action, "task_id": a.TaskID, "amount_kopecks": p.Amount, "commission_kopecks": a.Commission, "admin_id": admin}
+		if automatic {
+			if _, e := store.StepApproval(ctx, id, action); !errors.Is(e, domain.ErrNotFound) {
+				if e != nil {
+					return e
+				}
+				return domain.ErrInvalidPayoutState
+			}
+			for _, name := range reviewActions {
+				o, e := store.Operation(ctx, id, name)
+				if errors.Is(e, domain.ErrNotFound) {
+					continue
+				}
+				if e != nil {
+					return e
+				}
+				if o.State == domain.OperationInFlight || o.State == domain.OperationUncertain || o.State == domain.OperationRejected {
+					return domain.ErrInvalidPayoutState
+				}
+			}
+			if err = store.EnableAutomaticReview(ctx, id, revision); err != nil {
+				return err
+			}
+			event = "payout.enable_automatic"
+			data["revision"] = revision + 1
+			key = fmt.Sprintf("%s:automatic:%d", PollPayoutKey(id), revision+1)
+		} else if err = store.AddStepApproval(ctx, a); err != nil {
 			return err
 		}
-		if err = s.Audit.Record(ctx, audit.Entry{ActorType: audit.ActorAdmin, Action: "payout.approve_step", ObjectType: "payout", ObjectID: id.String(), OrganizationID: &p.BloggerOrganizationID, Reason: &reason,
-			Data: map[string]any{"step": action, "task_id": a.TaskID, "amount_kopecks": p.Amount, "commission_kopecks": a.Commission, "admin_id": admin}}); err != nil {
+		if err = s.Audit.Record(ctx, audit.Entry{ActorType: audit.ActorAdmin, Action: event, ObjectType: "payout", ObjectID: id.String(), OrganizationID: &p.BloggerOrganizationID, Reason: &reason, Data: data}); err != nil {
 			return err
 		}
-		return s.Jobs.Enqueue(ctx, job.Job{Kind: KindPollPayout, DedupeKey: PollPayoutKey(id) + ":approved:" + action, Payload: PayoutPayload{PayoutID: id}, RunAt: a.ApprovedAt, MaxAttempts: PollAttempts})
+		return s.Jobs.Enqueue(ctx, job.Job{Kind: KindPollPayout, DedupeKey: key, Payload: PayoutPayload{PayoutID: id}, RunAt: a.ApprovedAt, MaxAttempts: PollAttempts})
 	})
 }
 

@@ -348,12 +348,17 @@ func (s *Store) AdminList(ctx context.Context, f domain.AdminFilter) ([]domain.P
 
 // ---------------------------------------------------------------- депозит и зависшие
 
-func (s *Store) RocketworkPayable(ctx context.Context) (money.Kopecks, error) {
+func (s *Store) RocketworkPayable(ctx context.Context) (domain.DepositObligations, error) {
 	v, err := s.q(ctx).RocketworkPayable(ctx)
 	if err != nil {
-		return 0, s.fail(ctx, "Payout.RocketworkPayable", err)
+		return domain.DepositObligations{}, s.fail(ctx, "Payout.RocketworkPayable", err)
 	}
-	return money.Kopecks(v), nil
+	return domain.DepositObligations{
+		Payable:      money.Kopecks(v.Total),
+		Reserved:     money.Kopecks(v.ReservedAmount),
+		ReservedFee:  money.Kopecks(v.ReservedFee),
+		RemainingFee: money.Kopecks(v.OutstandingFee) + domain.EstimatedCommission(money.Kopecks(v.Total-v.Tracked)),
+	}, nil
 }
 
 func (s *Store) RocketworkInFlight(ctx context.Context) (money.Kopecks, error) {

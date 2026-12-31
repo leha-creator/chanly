@@ -229,6 +229,59 @@ func TestScheduleDetachAnchorAndLastItem(t *testing.T) {
 	}
 }
 
+func TestPeriodEarlySwitchToAutomatic(t *testing.T) {
+	ctx := context.Background()
+	e, provider, initial, accept := setupScheduledBlogger(t)
+	e.clk.Set(time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC))
+	id, _ := accept(10000)
+	e.clk.Set(e.clk.Now().Add(time.Minute))
+	list, err := e.svc.OpenPeriods(ctx, id)
+	if err != nil || len(list) != 1 {
+		t.Fatal(err)
+	}
+	if err = e.svc.CloseEarly(ctx, app.EarlyDecision{ID: id, Amount: list[0].Amount, Token: list[0].Token, Admin: e.admin, Reason: "early close"}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := e.svc.ReviewPayout(ctx, id)
+	if err != nil || !r.CanEnableAutomatic || r.NextAction != "create" {
+		t.Fatalf("automatic unavailable: %v %s %s %v", err, r.NextAction, r.Note, r.Payout.ReconciliationRequired)
+	}
+	enable := func(token string) error {
+		return e.svc.EnableAutomaticPayout(ctx, id, e.admin, r.NextAction, token, "checked period")
+	}
+	if err = enable("stale"); err != domain.ErrInvalidPayoutState {
+		t.Fatal(err)
+	}
+	if err = enable(r.Token); err != nil {
+		t.Fatal(err)
+	}
+	if err = enable(r.Token); err != domain.ErrInvalidPayoutState {
+		t.Fatal(err)
+	}
+	if err = e.svc.EnableManualPayout(ctx, id, e.admin, "pause"); err != nil {
+		t.Fatal(err)
+	}
+	if err = enable(r.Token); err != domain.ErrInvalidPayoutState {
+		t.Fatal("replayed decision", err)
+	}
+	r, err = e.svc.ReviewPayout(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = enable(r.Token); err != nil {
+		t.Fatal(err)
+	}
+	if manual, err := e.svc.Store.(domain.WorkflowStore).ManualReview(ctx, initial.ID); err != nil || !manual {
+		t.Fatal("other payout changed", err)
+	}
+	if provider.creates != 0 {
+		t.Fatal("sent inside transaction")
+	}
+	if err = e.svc.PollPayout(ctx, id); !isPostponed(err) || provider.creates != 1 {
+		t.Fatal("create", err, provider.creates)
+	}
+}
+
 func TestPeriodEarlyCutAndReplay(t *testing.T) {
 	ctx := context.Background()
 	e, provider, initial, accept := setupScheduledBlogger(t)

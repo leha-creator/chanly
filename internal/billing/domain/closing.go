@@ -59,14 +59,15 @@ func FormatActNumber(seq int64) string { return fmt.Sprintf("А-%06d", seq) }
 
 // ReportLine — строка отчёта агента: размещение с распределением удержания в периоде (06 §2.5).
 type ReportLine struct {
-	PlacementID  uuid.UUID
-	OrderNumber  int64
-	ChannelTitle string
-	PublishedAt  *time.Time
-	RemovedAt    *time.Time
-	Payout       money.Kopecks
-	Fee          money.Kopecks
-	SettledAt    time.Time
+	ExecutorName, ExecutorINN, ChannelURL, PublicationURL string
+	PlacementID                                           uuid.UUID
+	OrderNumber                                           int64
+	ChannelTitle                                          string
+	PublishedAt                                           *time.Time
+	RemovedAt                                             *time.Time
+	Payout                                                money.Kopecks
+	Fee                                                   money.Kopecks
+	SettledAt                                             time.Time
 }
 
 // ReportTotals — итоги отчёта: услуги блогеров и вознаграждение платформы.

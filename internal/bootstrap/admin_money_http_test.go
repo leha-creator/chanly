@@ -235,6 +235,9 @@ func TestAdminPayoutsHTTP(t *testing.T) {
 		t.Fatal("invalid act response")
 	}
 	expectStatus(t, mod.do(http.MethodPost, path+"/approve", map[string]any{"action": "pay", "reason": "test", "token": "fake"}), http.StatusForbidden, "moderator approval")
+	decision := map[string]any{"action": "pay", "reason": "test", "token": "fake"}
+	expectStatus(t, mod.do(http.MethodPost, path+"/automatic", decision), http.StatusForbidden, "moderator cannot automate a payout")
+	expectStatus(t, s1.do(http.MethodPost, path+"/automatic", decision), http.StatusConflict, "cannot automate a bank transfer")
 	expectStatus(t, mod.do(http.MethodPut, "/admin/payouts/review-mode", map[string]any{"mode": "automatic", "reason": "test", "revision": 1}), http.StatusForbidden, "moderator mode")
 	expectStatus(t, mod.do(http.MethodGet, "/admin/payouts/schedule", nil), http.StatusForbidden, "moderator schedule")
 	expectStatus(t, mod.do(http.MethodPut, "/admin/payouts/schedule", map[string]any{"mode": "monthly", "reason": "test", "revision": 1}), http.StatusForbidden, "moderator change")

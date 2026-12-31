@@ -501,8 +501,8 @@ func (c *moneyCmd) reconcileRocketWork(ctx context.Context) {
 		fmt.Fprintf(c.out, "rocketwork deposit: unavailable (%v)\n", err)
 		return
 	}
-	fmt.Fprintf(c.out, "rocketwork deposit: ledger %s, api %s, difference %s, mismatch %t\n",
-		rub(r.Ledger), rub(r.API), rub(r.API-r.Ledger), r.Mismatch())
+	fmt.Fprintf(c.out, "rocketwork deposit: ledger %s, reserved %s, api %s, difference %s, mismatch %t\n",
+		rub(r.Ledger), rub(r.Reserved), rub(r.API), rub(r.API-r.Ledger+r.Reserved), r.Mismatch())
 	fmt.Fprintf(c.out, "rocketwork obligations: payable %s, in flight %s, need %s, shortage %s\n",
 		rub(r.Payable), rub(r.InFlight), rub(r.Need), rub(r.Shortage()))
 }

@@ -17,6 +17,8 @@ type StepApproval struct {
 }
 
 type ReviewStore interface {
+	ReviewMode(context.Context, uuid.UUID) (bool, int64, error)
+	EnableAutomaticReview(context.Context, uuid.UUID, int64) error
 	EnableManualReview(context.Context, uuid.UUID) error
 	PreparationFailure(context.Context, uuid.UUID) (string, error)
 	DepositWait(context.Context, string) (string, error)

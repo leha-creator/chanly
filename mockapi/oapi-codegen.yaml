@@ -11,11 +11,16 @@ output-options:
   skip-prune: true
   # Эти операции из общего контракта ещё не имеют обработчиков в mockapi.
   exclude-operation-ids:
+    - getAdminPayoutActPdf
+    - getBloggerPayoutActPdf
+    - listAdminClosingActs
+    - getAdminClosingActPdf
     - setAdminChannelResourceLink
     - setBloggerChannelResourceLink
     - enableManualPayoutBatch
     - getPayoutReviewMode
     - setPayoutReviewMode
+    - enableAutomaticPayout
     - approvePayoutStep
     - enableManualPayout
     - retryPayoutCreation

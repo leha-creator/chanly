@@ -9,12 +9,13 @@ import (
 
 // PlacementRef — заказ, канал и публикация размещения для других модулей (ledger, billing).
 type PlacementRef struct {
-	OrderID      uuid.UUID
-	OrderNumber  int64
-	ChannelID    uuid.UUID
-	ChannelTitle string
-	PublishedAt  *time.Time
-	RemovedAt    *time.Time
+	ExecutorName, ExecutorINN, ChannelURL, PublicationURL string
+	OrderID                                               uuid.UUID
+	OrderNumber                                           int64
+	ChannelID                                             uuid.UUID
+	ChannelTitle                                          string
+	PublishedAt                                           *time.Time
+	RemovedAt                                             *time.Time
 }
 
 func utc(t *time.Time) *time.Time {
@@ -41,6 +42,7 @@ func (r *Placements) Refs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]P
 			row.RemovedAt = serviceEnd(row.RemovedAt, row.RemoveAt)
 		}
 		out[row.ID] = PlacementRef{OrderID: row.OrderID, OrderNumber: row.OrderNumber, ChannelID: row.ChannelID, ChannelTitle: row.ChannelTitle,
+			ExecutorName: row.ExecutorName, ExecutorINN: row.ExecutorInn, ChannelURL: row.ChannelUrl, PublicationURL: row.PublicationUrl,
 			PublishedAt: utc(row.PublishedAt), RemovedAt: utc(row.RemovedAt)}
 	}
 	return out, nil

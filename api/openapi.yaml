@@ -3722,6 +3722,27 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/payouts/{id}/automatic:
+    post:
+      tags: [admin-payouts]
+      operationId: enableAutomaticPayout
+      summary: Перевести одну выплату в автоматический режим до оплаты
+      description: 'Роль: senior.'
+      parameters:
+        - $ref: '#/components/parameters/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PayoutStepInput' }
+            example: { action: create, token: example, reason: Работа проверена }
+      responses:
+        '204': { description: Решение сохранено }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
   /admin/payouts/{id}/manual:
     post:
       tags: [admin-payouts]
@@ -4746,6 +4767,63 @@ paths:
         '422': { $ref: '#/components/responses/ValidationFailed' }
 
   # ---------------------------------------------------------------- admin: counters
+  /admin/organizations/{id}/closing-acts:
+    get:
+      tags: [admin-organizations]
+      operationId: listAdminClosingActs
+      summary: Закрывающие документы рекламодателя для старшего администратора
+      description: |
+        Отчёт агента и акт на вознаграждение за месяц. Формируются 1-го числа за прошедший месяц
+        для организаций, у которых в нём были распределены удержания.
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Документы, новые сверху
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PageMeta'
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: { $ref: '#/components/schemas/ClosingAct' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /admin/organizations/{id}/closing-acts/{closing_id}/{document}:
+    get:
+      tags: [admin-organizations]
+      operationId: getAdminClosingActPdf
+      summary: Отчёт агента или акт рекламодателя в PDF для старшего администратора
+      parameters:
+        - $ref: '#/components/parameters/Id'
+        - name: closing_id
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/Uuid' }
+        - name: document
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/ClosingDocument' }
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+
   /admin/organizations/{id}/summary:
     get:
       tags: [admin-organizations]
@@ -8095,6 +8173,7 @@ components:
       type: object
       required: [payout, manual, stage, provider_status, steps, next_action, token, note, can_enable_manual, can_retry_create]
       properties:
+        can_enable_automatic: { type: boolean }
         can_enable_manual: { type: boolean }
         retained_tax: { type: integer, format: int64 }
         executor_net: { type: integer, format: int64 }
@@ -8168,11 +8247,26 @@ components:
           format: int64
           minimum: 0
           description: Ожидаемые начисления в копейках за размещения published и removed с выплатой через Рокет Ворк
+        deposit_reserved_amount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Уже учтённые в балансе Рокет Ворк выплаты в обработке с комиссией, копейки
+        deposit_current_need:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Осталось списать за начисленные выплаты с комиссией, копейки
+        deposit_current_fee:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Комиссия в оставшихся списаниях, копейки. При отсутствии подтверждения оценка 2,5%
         deposit_current_shortage:
           type: integer
           format: int64
           minimum: 0
-          description: Дефицит в копейках только по уже начисленным выплатам через Рокет Ворк
+          description: Дефицит по текущим выплатам с комиссией за вычетом уже зарезервированных сумм, копейки
         deposit_api_shortage:
           type: integer
           format: int64
@@ -8191,7 +8285,7 @@ components:
           allOf: [{ $ref: '#/components/schemas/Money' }]
           description: |
             Сколько не хватает депозита по журналу: начислено и не выплачено блогерам, которым платит
-            Рокет Ворк (не `legal_entity`), плюс их доля по размещениям в `published` и `removed`,
+            Рокет Ворк (не `legal_entity`), плюс их доля по размещениям в `published` и `removed` и комиссии,
             минус `deposit_ledger_amount`; 0 — хватает
     PayoutMarkPaidInput:
       type: object

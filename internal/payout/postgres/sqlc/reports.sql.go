@@ -100,18 +100,52 @@ func (q *Queries) RocketworkInFlight(ctx context.Context) (int64, error) {
 
 const rocketworkPayable = `-- name: RocketworkPayable :one
 
-SELECT coalesce(sum(a.balance), 0)::bigint AS total
+WITH active AS (
+    SELECT p.amount, w.observed_status IN ('paying', 'paid') AS reserved,
+           coalesce(approval.commission, round(p.amount::numeric / 40)) AS fee
+    FROM payout p
+    JOIN organization org ON org.id = p.blogger_organization_id
+    LEFT JOIN rocketwork_workflow w ON w.payout_id = p.id
+    LEFT JOIN LATERAL (
+        SELECT a.commission FROM payout_step_approval a
+        WHERE a.payout_id = p.id AND a.task_id = w.task_id AND a.action <> 'create'
+        ORDER BY a.approved_at DESC LIMIT 1
+    ) approval ON true
+    WHERE p.method = 'rocketwork' AND p.status IN ('created', 'sent')
+      AND org.legal_type <> 'legal_entity'
+)
+SELECT coalesce(sum(a.balance), 0)::bigint AS total,
+       (SELECT coalesce(sum(amount), 0) FROM active)::bigint AS tracked,
+       (SELECT coalesce(sum(fee), 0) FROM active WHERE reserved IS NOT TRUE)::bigint AS outstanding_fee,
+       (SELECT coalesce(sum(amount), 0) FROM active WHERE reserved)::bigint AS reserved_amount,
+       (SELECT coalesce(sum(fee), 0) FROM active WHERE reserved)::bigint AS reserved_fee
 FROM ledger_account a
 JOIN organization o ON o.id = a.organization_id
 WHERE a.kind = 'blogger_payable' AND o.legal_type <> 'legal_entity'
 `
 
+type RocketworkPayableRow struct {
+	Total          int64
+	Tracked        int64
+	OutstandingFee int64
+	ReservedAmount int64
+	ReservedFee    int64
+}
+
 // Контроль депозита и зависшие (R-12, R-14). Таблицы ledger_account, placement и
 // organization принадлежат другим модулям: здесь только чтение.
 // Начислено и не выплачено блогерам, которым платим через Рокет Ворк (не юрлицам).
-func (q *Queries) RocketworkPayable(ctx context.Context) (int64, error) {
+// Учитываем выплату за период один раз. В paying деньги уже вычтены
+// из доступного баланса, но проводка появится только после подтверждения paid.
+func (q *Queries) RocketworkPayable(ctx context.Context) (RocketworkPayableRow, error) {
 	row := q.db.QueryRow(ctx, rocketworkPayable)
-	var total int64
-	err := row.Scan(&total)
-	return total, err
+	var i RocketworkPayableRow
+	err := row.Scan(
+		&i.Total,
+		&i.Tracked,
+		&i.OutstandingFee,
+		&i.ReservedAmount,
+		&i.ReservedFee,
+	)
+	return i, err
 }

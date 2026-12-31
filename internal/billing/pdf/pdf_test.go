@@ -182,6 +182,24 @@ func TestDeterministic(t *testing.T) {
 	}
 }
 
+func TestAgentReportContinuation(t *testing.T) {
+	period, _ := domain.ParsePeriod("2026-10")
+	doc := domain.ReportDoc{Number: "А-000127", Period: period, IssuedAt: issued, Supplier: supplier,
+		Principal: domain.OrgRequisites{Name: "ООО Пример", INN: "7700000000"}}
+	for i := range 75 {
+		doc.Lines = append(doc.Lines, domain.ReportLine{OrderNumber: int64(500 + i), ExecutorName: "ООО Автор", ExecutorINN: "7700000001",
+			ChannelTitle: "Канал", PublicationURL: "https://max.ru/example/123", Payout: 10000, Fee: 1500})
+	}
+	data, err := renderer().AgentReport(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := bytes.Count(data, []byte("/Type /Page\n"))
+	if pages < 2 || !contains(data, "Заказ № 574") || !contains(data, "Итого по отчёту: 8 625,00") || !contains(data, "Агентское вознаграждение: 1 125,00") {
+		t.Fatal("incomplete multi-page report")
+	}
+}
+
 func TestClosingDocuments(t *testing.T) {
 	period, _ := domain.ParsePeriod("2026-10")
 	published, removed := issued, issued.Add(24*time.Hour)
@@ -189,17 +207,21 @@ func TestClosingDocuments(t *testing.T) {
 	report, err := renderer().AgentReport(domain.ReportDoc{
 		Number: "А-000001", Period: period, IssuedAt: issued, Supplier: supplier, Principal: customer,
 		Lines: []domain.ReportLine{
-			{OrderNumber: 101, ChannelTitle: "Рецепты", PublishedAt: &published, RemovedAt: &removed, Payout: 750000, Fee: 112500},
+			{OrderNumber: 101, ChannelTitle: "Рецепты", ExecutorName: "ООО Автор", ExecutorINN: "7700000000", PublicationURL: "https://max.ru/example/123", PublishedAt: &published, RemovedAt: &removed, Payout: 750000, Fee: 112500},
 			{OrderNumber: 102, ChannelTitle: "Сад", Payout: 0, Fee: 0, SettledAt: issued},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"А-000001", "октябрь 2026", "Рецепты", "7 500,00", "1 125,00", "20.10.2026", "21.10.2026"} {
+	for _, s := range []string{"А-000001", "октябрь 2026", "Рецепты", "7 500,00", "1 125,00", "20.10.2026", "21.10.2026",
+		"Агентское вознаграждение: 1 125,00", "8 625,00", "ООО Автор", "7700000000", "https://max.ru/example/123", "Отчёт принял:"} {
 		if !contains(report, s) {
 			t.Errorf("report has no %q", s)
 		}
+	}
+	if contains(report, "НДС") {
+		t.Fatal("unexpected VAT in report")
 	}
 	act, err := renderer().Act(domain.ActDoc{Number: "А-000001", Period: period, IssuedAt: issued, Supplier: supplier,
 		Customer: customer, FeeAmount: 112500, VATNote: "Без НДС"})

@@ -43,6 +43,24 @@ func (q *Queries) AddStepApproval(ctx context.Context, arg AddStepApprovalParams
 	return result.RowsAffected(), nil
 }
 
+const enableAutomaticReview = `-- name: EnableAutomaticReview :execrows
+UPDATE payout_review_mode SET manual=false, release_revision=release_revision+1
+WHERE payout_id=$1 AND manual AND release_revision=$2
+`
+
+type EnableAutomaticReviewParams struct {
+	PayoutID        uuid.UUID
+	ReleaseRevision int64
+}
+
+func (q *Queries) EnableAutomaticReview(ctx context.Context, arg EnableAutomaticReviewParams) (int64, error) {
+	result, err := q.db.Exec(ctx, enableAutomaticReview, arg.PayoutID, arg.ReleaseRevision)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const enableManualReview = `-- name: EnableManualReview :execrows
 UPDATE payout_review_mode SET manual=true WHERE payout_id=$1 AND NOT manual
 `
@@ -72,14 +90,19 @@ func (q *Queries) GetReviewDefault(ctx context.Context) (GetReviewDefaultRow, er
 }
 
 const getReviewMode = `-- name: GetReviewMode :one
-SELECT manual FROM payout_review_mode WHERE payout_id=$1
+SELECT manual, release_revision FROM payout_review_mode WHERE payout_id=$1
 `
 
-func (q *Queries) GetReviewMode(ctx context.Context, payoutID uuid.UUID) (bool, error) {
+type GetReviewModeRow struct {
+	Manual          bool
+	ReleaseRevision int64
+}
+
+func (q *Queries) GetReviewMode(ctx context.Context, payoutID uuid.UUID) (GetReviewModeRow, error) {
 	row := q.db.QueryRow(ctx, getReviewMode, payoutID)
-	var manual bool
-	err := row.Scan(&manual)
-	return manual, err
+	var i GetReviewModeRow
+	err := row.Scan(&i.Manual, &i.ReleaseRevision)
+	return i, err
 }
 
 const getStepApproval = `-- name: GetStepApproval :one
