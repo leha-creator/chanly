@@ -30,7 +30,7 @@ func (r Renderer) AgentReport(doc domain.ReportDoc) ([]byte, error) {
 	d.Ln(2)
 	d.MultiCell(reportWidth, 4, "за "+periodText(doc.Period)+" (с "+dateText(doc.Period.Start())+" по "+dateText(doc.Period.End().Add(-time.Nanosecond))+")", "", "C", false)
 	d.Ln(4)
-	d.MultiCell(reportWidth, 4, "Агент: "+supplierText(doc.Supplier)+".\nПринципал: "+orgText(doc.Principal)+".", "", "L", false)
+	d.MultiCell(reportWidth, 4, "Агент: "+reportText(supplierText(doc.Supplier))+".\nПринципал: "+reportText(orgText(doc.Principal))+".", "", "L", false)
 	d.Ln(2)
 	d.SetFont(family, "B", 9)
 	d.MultiCell(reportWidth, 4, "Наименование услуг: размещение рекламных материалов в сети Интернет в каналах MAX", "", "L", false)
@@ -72,7 +72,7 @@ func (d document) reportTable(lines []domain.ReportLine) (money.Kopecks, error) 
 		} else if line.ExecutorVATRate == "" {
 			taxCell = "—"
 		}
-		cells := []string{fmt.Sprint(i + 1), strings.TrimSpace(line.ExecutorName + "\n" + line.ExecutorINN),
+		cells := []string{fmt.Sprint(i + 1), strings.TrimSpace(reportText(line.ExecutorName) + "\n" + line.ExecutorINN),
 			"", placementDate(line.PublishedAt), placementDate(line.RemovedAt),
 			FormatAmount(line.Payout - tax), taxCell, FormatAmount(line.Payout), FormatAmount(line.Fee), FormatAmount(line.Payout + line.Fee)}
 		row := d.placementCells(cells, &line)
@@ -126,15 +126,28 @@ func placementDate(at *time.Time) string {
 	return dateText(*at)
 }
 
+// fpdf индексирует таблицу ширин шрифта по коду символа (0..65535).
+// Убираем неподдерживаемые символы и служебные части эмодзи только при выводе.
+func reportText(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r > 0xffff || r == '\u200d' || r == '\ufe0f' {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 func (d document) placementDescription(row domain.ReportLine, width float64) ([]string, map[int]string) {
-	parts := d.SplitText(strings.Join(strings.Fields(row.ChannelTitle), " "), width)
+	parts := d.SplitText(strings.Join(strings.Fields(reportText(row.ChannelTitle)), " "), width)
 	links := make(map[int]string)
 	for _, link := range []struct{ url, label string }{{row.ChannelURL, "Канал"}, {row.PublicationURL, "Публикация"}} {
 		if !actref.ValidURL(link.url) || strings.ContainsAny(link.url, "\r\n\t") {
 			continue
 		}
 		display := link.url
-		if len(d.SplitText(display, width)) > 1 {
+		if reportText(display) != display {
+			display = link.label
+		} else if len(d.SplitText(display, width)) > 1 {
 			display = strings.TrimPrefix(display, "https://")
 		}
 		if len(d.SplitText(display, width)) > 1 {
@@ -201,7 +214,7 @@ func (d document) drawPlacementRow(row placementLayout, header bool) {
 func (d document) reportSignatures(doc domain.ReportDoc) {
 	const half = reportWidth / 2
 	d.SetFont(family, "", 9)
-	left, right := doc.Supplier.Name, doc.Principal.Name
+	left, right := reportText(doc.Supplier.Name), reportText(doc.Principal.Name)
 	lines := max(len(d.SplitText(left, half-2)), len(d.SplitText(right, half-2)))
 	height := float64(lines)*4 + 30
 	signed := doc.Supplier.INN == signerINN

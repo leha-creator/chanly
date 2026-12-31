@@ -237,6 +237,25 @@ func TestAgentReportExecutorVAT(t *testing.T) {
 	}
 }
 
+func TestAgentReportEmoji(t *testing.T) {
+	period, _ := domain.ParsePeriod("2026-12")
+	doc := domain.ReportDoc{Number: "А-000001", Period: period, IssuedAt: issued, Supplier: supplier,
+		Principal: domain.OrgRequisites{Name: "ООО Пример", INN: "7700000000"},
+		Lines: []domain.ReportLine{
+			{ChannelTitle: "🏠 Дача и сад 🌿", PublicationURL: "https://max.ru/garden/123", OrderNumber: 123},
+			{ChannelTitle: "🏡", PublicationURL: "https://max.ru/home/456", OrderNumber: 456},
+		}}
+	data, err := renderer().AgentReport(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"Дача и сад", "https://max.ru/garden/123", "https://max.ru/home/456", "Заказ № 456"} {
+		if !contains(data, s) {
+			t.Errorf("report lacks %q", s)
+		}
+	}
+}
+
 func TestAgentReportContinuation(t *testing.T) {
 	period, _ := domain.ParsePeriod("2026-10")
 	doc := domain.ReportDoc{Number: "А-000127", Period: period, IssuedAt: issued, Supplier: supplier,
