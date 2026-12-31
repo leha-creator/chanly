@@ -1,3 +1,3 @@
-{{define "title"}}Закрывающие документы{{if has . "period"}} за {{.period}}{{end}}{{end}}
-{{define "text"}}Сформированы отчёт агента и акт{{if has . "number"}} {{.number}}{{end}}{{if has . "period"}} за {{.period}}{{end}}.
-Документы можно скачать в разделе «Баланс».{{end}}
+{{define "title"}}Отчёт агента{{if has . "period"}} за {{.period}}{{end}}{{end}}
+{{define "text"}}Готов отчёт агента{{if has . "number"}} {{.number}}{{end}}{{if has . "period"}} за {{.period}}{{end}}.
+Скачать PDF можно в разделе «Баланс» на вкладке «Документы».{{end}}
