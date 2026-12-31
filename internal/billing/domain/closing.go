@@ -59,6 +59,7 @@ func FormatActNumber(seq int64) string { return fmt.Sprintf("А-%06d", seq) }
 
 // ReportLine — строка отчёта агента: размещение с распределением удержания в периоде (06 §2.5).
 type ReportLine struct {
+	ExecutorVATRate                                       string
 	ExecutorName, ExecutorINN, ChannelURL, PublicationURL string
 	PlacementID                                           uuid.UUID
 	OrderNumber                                           int64
@@ -70,6 +71,32 @@ type ReportLine struct {
 	SettledAt                                             time.Time
 }
 
+// ExecutorVAT выделяет НДС из стоимости услуг одного размещения.
+// Для строки с нулевой выплатой налог равен нулю даже без ставки.
+func ExecutorVAT(amount money.Kopecks, profileRate string) (int64, money.Kopecks, error) {
+	var rate int64
+	switch profileRate {
+	case "none":
+		return 0, 0, nil
+	case "vat_5":
+		rate = 5
+	case "vat_7":
+		rate = 7
+	case "vat_22":
+		rate = 22
+	default:
+		if profileRate == "" && amount == 0 {
+			return 0, 0, nil
+		}
+		return 0, 0, fmt.Errorf("missing or unsupported executor VAT rate %q", profileRate)
+	}
+	// Округление до копейки. Делим до умножения, чтобы избежать переполнения.
+	base := int64(amount)
+	divisor := 100 + rate
+	tax := base/divisor*rate + (base%divisor*rate+divisor/2)/divisor
+	return rate, money.Kopecks(tax), nil
+}
+
 // ReportTotals — итоги отчёта: услуги блогеров и вознаграждение платформы.
 func ReportTotals(lines []ReportLine) (placements, fee money.Kopecks) {
 	for _, l := range lines {
@@ -79,7 +106,7 @@ func ReportTotals(lines []ReportLine) (placements, fee money.Kopecks) {
 	return placements, fee
 }
 
-// ClosingAct — отчёт агента и акт организации за месяц (A-20).
+// ClosingAct — отчёт агента за месяц и отдельный акт, если он выдавался ранее.
 type ClosingAct struct {
 	ID               uuid.UUID
 	OrganizationID   uuid.UUID
@@ -88,7 +115,7 @@ type ClosingAct struct {
 	PlacementsAmount money.Kopecks
 	FeeAmount        money.Kopecks
 	ReportKey        string
-	ActKey           string
+	ActKey           string // Пустой для новых отчётов с приёмкой услуг.
 	CreatedAt        time.Time
 }
 

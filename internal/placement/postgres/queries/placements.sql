@@ -112,6 +112,7 @@ ORDER BY p.publish_at LIMIT 1000;
 -- Заказ, канал и публикация размещений для операций баланса и отчёта агента (модули ledger, billing).
 SELECT p.id, p.order_id, o.number AS order_number, p.channel_id, coalesce(c.title, '')::text AS channel_title,
     org.name AS executor_name, org.inn AS executor_inn,
+    coalesce(org.vat_rate, '')::text AS executor_vat_rate,
     CASE WHEN c.is_public THEN coalesce(c.link, '') ELSE '' END::text AS channel_url,
     coalesce(pub.url, '')::text AS publication_url,
     pub.published_at, pub.removed_at, p.remove_at, p.status

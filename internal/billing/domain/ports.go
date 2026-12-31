@@ -112,6 +112,7 @@ type DepositRequest struct {
 
 // PlacementInfo — сведения о размещении для отчёта агента.
 type PlacementInfo struct {
+	ExecutorVATRate                                       string
 	ExecutorName, ExecutorINN, ChannelURL, PublicationURL string
 	OrderNumber                                           int64
 	ChannelTitle                                          string
@@ -191,22 +192,10 @@ type ReportDoc struct {
 	Lines     []ReportLine
 }
 
-// ActDoc — данные PDF акта на вознаграждение.
-type ActDoc struct {
-	Number    string
-	Period    Period
-	IssuedAt  time.Time
-	Supplier  Supplier
-	Customer  OrgRequisites
-	FeeAmount money.Kopecks
-	VATNote   string
-}
-
 // Renderer — PDF документов. Реализация — billing/pdf.
 type Renderer interface {
 	Invoice(doc InvoiceDoc) ([]byte, error)
 	AgentReport(doc ReportDoc) ([]byte, error)
-	Act(doc ActDoc) ([]byte, error)
 }
 
 // Notice — уведомление организации (R-17).

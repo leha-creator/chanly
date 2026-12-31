@@ -31,15 +31,11 @@ func vatText(amount money.Kopecks, vat string) string {
 	if vat == "none" {
 		return "Без НДС"
 	}
-	rate := map[string]int64{"vat_5": 5, "vat_7": 7, "vat_22": 22}[vat]
-	if rate == 0 {
+	rate, tax, err := domain.ExecutorVAT(amount, vat)
+	if err != nil || rate == 0 {
 		return ""
 	}
-	// Ставка включена в стоимость. Деление до умножения исключает переполнение.
-	base := int64(amount)
-	divisor := 100 + rate
-	tax := base/divisor*rate + (base%divisor*rate+divisor/2)/divisor
-	return fmt.Sprintf("В том числе НДС %d%%: %s руб.", rate, FormatAmount(money.Kopecks(tax)))
+	return fmt.Sprintf("В том числе НДС %d%%: %s руб.", rate, FormatAmount(tax))
 }
 
 func (r Renderer) PlacementAct(doc PlacementAct) ([]byte, error) {

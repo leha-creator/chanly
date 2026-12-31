@@ -195,11 +195,14 @@ func TestBillingEndToEnd(t *testing.T) {
 	if len(acts.Items) != 1 || acts.Items[0].PlacementsAmount != 750_000 || acts.Items[0].FeeAmount != 112_500 {
 		t.Fatalf("closing acts %+v", acts)
 	}
-	for _, url := range []string{acts.Items[0].ReportURL, acts.Items[0].ActURL} {
-		if r := adv.do(http.MethodGet, strings.TrimPrefix(url, BaseURL), nil); r.status != http.StatusOK || !bytes.HasPrefix(r.body, []byte("%PDF")) {
-			t.Fatalf("%s: %d", url, r.status)
-		}
+	if acts.Items[0].ActURL != "" {
+		t.Fatalf("unexpected separate act: %s", acts.Items[0].ActURL)
 	}
+	url := acts.Items[0].ReportURL
+	if r := adv.do(http.MethodGet, strings.TrimPrefix(url, BaseURL), nil); r.status != http.StatusOK || !bytes.HasPrefix(r.body, []byte("%PDF")) {
+		t.Fatalf("%s: %d", url, r.status)
+	}
+	expectStatus(t, adv.do(http.MethodGet, "/closing-acts/"+acts.Items[0].ID+"/act", nil), http.StatusNotFound, "no separate act")
 
 	// Через 14 суток невыплаченный счёт истекает (worker); поступление по нему зачисляется.
 	var late invoiceView

@@ -12,11 +12,16 @@ import (
 
 func toClosingAct(a domain.ClosingAct, prefix string) apigen.ClosingAct {
 	base := prefix + "/closing-acts/" + a.ID.String() + "/"
-	return apigen.ClosingAct{
+	item := apigen.ClosingAct{
 		Id: a.ID, Number: a.Number, Period: a.Period.String(), PlacementsAmount: apigen.Money(a.PlacementsAmount),
 		FeeAmount: apigen.Money(a.FeeAmount), CreatedAt: a.CreatedAt,
-		ReportUrl: base + string(domain.DocumentReport), ActUrl: base + string(domain.DocumentAct),
+		ReportUrl: base + string(domain.DocumentReport),
 	}
+	if a.ActKey != "" {
+		url := base + string(domain.DocumentAct)
+		item.ActUrl = &url
+	}
+	return item
 }
 
 // ListClosingActs — отчёты агента и акты организации по месяцам (R-16, R-19).

@@ -47,7 +47,7 @@ func (e *env) settled(at time.Time, info fakePlacements) ledgertest.Placement {
 		e.t.Fatalf("settle: %v", err)
 	}
 	published := at.Add(-48 * time.Hour)
-	info[p.ID] = domain.PlacementInfo{OrderNumber: int64(len(info) + 1), ChannelTitle: "Канал", PublishedAt: &published, RemovedAt: &at}
+	info[p.ID] = domain.PlacementInfo{ExecutorVATRate: "none", OrderNumber: int64(len(info) + 1), ChannelTitle: "Канал", PublishedAt: &published, RemovedAt: &at}
 	return p
 }
 
@@ -82,18 +82,22 @@ func TestGenerateClosingActs(t *testing.T) {
 		act.FeeAmount != p1.FeeAmount+p2.FeeAmount {
 		t.Fatalf("act %+v", act)
 	}
-	for _, doc := range []domain.ClosingDocument{domain.DocumentReport, domain.DocumentAct} {
-		_, body, _, err := e.svc.ClosingActPDF(ctx, e.org, act.ID, doc)
-		if err != nil {
-			t.Fatalf("%s: %v", doc, err)
-		}
-		data, _ := io.ReadAll(body)
-		body.Close()
-		if !bytes.HasPrefix(data, []byte("%PDF")) {
-			t.Fatalf("%s is not a PDF", doc)
-		}
+	if act.ActKey != "" {
+		t.Fatalf("unexpected separate act: %s", act.ActKey)
 	}
-	if _, _, _, err := e.svc.ClosingActPDF(ctx, e.admin, act.ID, domain.DocumentAct); !isCode(err, apperr.CodeNotFound) {
+	_, body, _, err := e.svc.ClosingActPDF(ctx, e.org, act.ID, domain.DocumentReport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(body)
+	body.Close()
+	if err != nil || !bytes.HasPrefix(data, []byte("%PDF")) {
+		t.Fatalf("invalid report PDF: %v", err)
+	}
+	if _, _, _, err := e.svc.ClosingActPDF(ctx, e.org, act.ID, domain.DocumentAct); !isCode(err, apperr.CodeNotFound) {
+		t.Fatalf("unexpected separate act: %v", err)
+	}
+	if _, _, _, err := e.svc.ClosingActPDF(ctx, e.admin, act.ID, domain.DocumentReport); !isCode(err, apperr.CodeNotFound) {
 		t.Fatalf("foreign act: %v", err)
 	}
 	if _, _, _, err := e.svc.ClosingActPDF(ctx, e.org, act.ID, "bogus"); !isCode(err, apperr.CodeValidationFailed) {

@@ -9,6 +9,7 @@ import (
 
 // PlacementRef — заказ, канал и публикация размещения для других модулей (ledger, billing).
 type PlacementRef struct {
+	ExecutorVATRate                                       string
 	ExecutorName, ExecutorINN, ChannelURL, PublicationURL string
 	OrderID                                               uuid.UUID
 	OrderNumber                                           int64
@@ -42,7 +43,8 @@ func (r *Placements) Refs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]P
 			row.RemovedAt = serviceEnd(row.RemovedAt, row.RemoveAt)
 		}
 		out[row.ID] = PlacementRef{OrderID: row.OrderID, OrderNumber: row.OrderNumber, ChannelID: row.ChannelID, ChannelTitle: row.ChannelTitle,
-			ExecutorName: row.ExecutorName, ExecutorINN: row.ExecutorInn, ChannelURL: row.ChannelUrl, PublicationURL: row.PublicationUrl,
+			ExecutorVATRate: row.ExecutorVatRate,
+			ExecutorName:    row.ExecutorName, ExecutorINN: row.ExecutorInn, ChannelURL: row.ChannelUrl, PublicationURL: row.PublicationUrl,
 			PublishedAt: utc(row.PublishedAt), RemovedAt: utc(row.RemovedAt)}
 	}
 	return out, nil

@@ -1,11 +1,12 @@
 // Package pdf — PDF документов модуля расчётов (R-10, R-16): счёт на пополнение баланса,
-// отчёт агента и акт на вознаграждение. Шрифты — встроенные шрифты Go (gofont, кириллица,
+// отчёт агента и акт размещения. Шрифты — встроенные шрифты Go (gofont, кириллица,
 // лицензия BSD). Метаданные без персональных данных; время создания — из часов, поэтому
 // одинаковые данные и часы дают одинаковые байты.
 package pdf
 
 import (
 	"bytes"
+	_ "embed"
 	"fmt"
 	"log/slog"
 	"time"
@@ -155,6 +156,18 @@ func (d document) row(cols []column, cells []string, head bool) {
 		x += c.width
 	}
 	d.SetXY(margin, y+height)
+}
+
+// Факсимиле принадлежит только этому поставщику.
+const signerINN = "730204905616"
+
+//go:embed assets/kargin-signature.png
+var signaturePNG []byte
+
+func (d document) issuerSignature(x, y, width float64) {
+	options := fpdf.ImageOptions{ImageType: "PNG"}
+	d.RegisterImageOptionsReader("issuer-signature", options, bytes.NewReader(signaturePNG))
+	d.ImageOptions("issuer-signature", x, y, width, 0, false, options, 0, "")
 }
 
 // signatures — строки подписей сторон.

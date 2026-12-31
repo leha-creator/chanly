@@ -29,7 +29,7 @@ type ClosingActPage struct {
 	NextCursor string
 }
 
-// GenerateClosingActs формирует отчёт агента и акт за период (R-16) каждой организации с
+// GenerateClosingActs формирует отчёт агента за период (R-16) каждой организации с
 // распределениями удержаний в периоде: у каждой — своя транзакция, уже сформированные
 // пропускаются, сбой одной не мешает остальным (ошибка возвращается после всех).
 func (s *Service) GenerateClosingActs(ctx context.Context, p domain.Period) (GenerateResult, error) {
@@ -86,7 +86,8 @@ func (s *Service) closingAct(ctx context.Context, op string, p domain.Period, or
 	for _, st := range settlements {
 		pi := info[st.PlacementID]
 		lines = append(lines, domain.ReportLine{PlacementID: st.PlacementID, OrderNumber: pi.OrderNumber,
-			ExecutorName: pi.ExecutorName, ExecutorINN: pi.ExecutorINN, ChannelURL: pi.ChannelURL, PublicationURL: pi.PublicationURL,
+			ExecutorVATRate: pi.ExecutorVATRate,
+			ExecutorName:    pi.ExecutorName, ExecutorINN: pi.ExecutorINN, ChannelURL: pi.ChannelURL, PublicationURL: pi.PublicationURL,
 			ChannelTitle: pi.ChannelTitle, PublishedAt: pi.PublishedAt, RemovedAt: pi.RemovedAt, Payout: st.Payout, Fee: st.Fee,
 			SettledAt: st.SettledAt})
 	}
@@ -105,21 +106,14 @@ func (s *Service) closingAct(ctx context.Context, op string, p domain.Period, or
 		FeeAmount: fee, CreatedAt: now,
 	}
 	prefix := fmt.Sprintf("closing/%s/%s", orgID, p)
-	act.ReportKey, act.ActKey = prefix+"-report.pdf", prefix+"-act.pdf"
+	act.ReportKey = prefix+"-report.pdf"
 	report, err := s.Renderer.AgentReport(domain.ReportDoc{Number: act.Number, Period: p, IssuedAt: now,
 		Supplier: s.Config.Supplier, Principal: org, Lines: lines})
 	if err != nil {
 		return false, err
 	}
-	actPDF, err := s.Renderer.Act(domain.ActDoc{Number: act.Number, Period: p, IssuedAt: now, Supplier: s.Config.Supplier,
-		Customer: org, FeeAmount: fee, VATNote: s.Config.VATNote})
-	if err != nil {
+	if err := s.Storage.PutPrivate(ctx, act.ReportKey, bytes.NewReader(report), int64(len(report)), "application/pdf"); err != nil {
 		return false, err
-	}
-	for key, data := range map[string][]byte{act.ReportKey: report, act.ActKey: actPDF} {
-		if err := s.Storage.PutPrivate(ctx, key, bytes.NewReader(data), int64(len(data)), "application/pdf"); err != nil {
-			return false, err
-		}
 	}
 	created := false
 	err = s.Tx.InTx(ctx, func(ctx context.Context) error {
@@ -182,6 +176,9 @@ func (s *Service) ClosingActPDF(ctx context.Context, orgID, id uuid.UUID, doc do
 	case domain.DocumentReport:
 		key = act.ReportKey
 	case domain.DocumentAct:
+		if act.ActKey == "" {
+			return domain.ClosingAct{}, nil, 0, apperr.NotFound("closing act PDF not found")
+		}
 		key = act.ActKey
 	default:
 		return domain.ClosingAct{}, nil, 0, apperr.Validation("document", "invalid")

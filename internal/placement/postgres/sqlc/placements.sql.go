@@ -600,6 +600,7 @@ func (q *Queries) ListBloggerPlacements(ctx context.Context, arg ListBloggerPlac
 const listPlacementRefs = `-- name: ListPlacementRefs :many
 SELECT p.id, p.order_id, o.number AS order_number, p.channel_id, coalesce(c.title, '')::text AS channel_title,
     org.name AS executor_name, org.inn AS executor_inn,
+    coalesce(org.vat_rate, '')::text AS executor_vat_rate,
     CASE WHEN c.is_public THEN coalesce(c.link, '') ELSE '' END::text AS channel_url,
     coalesce(pub.url, '')::text AS publication_url,
     pub.published_at, pub.removed_at, p.remove_at, p.status
@@ -612,19 +613,20 @@ WHERE p.id = ANY($1::uuid[])
 `
 
 type ListPlacementRefsRow struct {
-	ID             uuid.UUID
-	OrderID        uuid.UUID
-	OrderNumber    int64
-	ChannelID      uuid.UUID
-	ChannelTitle   string
-	ExecutorName   string
-	ExecutorInn    string
-	ChannelUrl     string
-	PublicationUrl string
-	PublishedAt    *time.Time
-	RemovedAt      *time.Time
-	RemoveAt       *time.Time
-	Status         string
+	ID              uuid.UUID
+	OrderID         uuid.UUID
+	OrderNumber     int64
+	ChannelID       uuid.UUID
+	ChannelTitle    string
+	ExecutorName    string
+	ExecutorInn     string
+	ExecutorVatRate string
+	ChannelUrl      string
+	PublicationUrl  string
+	PublishedAt     *time.Time
+	RemovedAt       *time.Time
+	RemoveAt        *time.Time
+	Status          string
 }
 
 // Заказ, канал и публикация размещений для операций баланса и отчёта агента (модули ledger, billing).
@@ -645,6 +647,7 @@ func (q *Queries) ListPlacementRefs(ctx context.Context, ids []uuid.UUID) ([]Lis
 			&i.ChannelTitle,
 			&i.ExecutorName,
 			&i.ExecutorInn,
+			&i.ExecutorVatRate,
 			&i.ChannelUrl,
 			&i.PublicationUrl,
 			&i.PublishedAt,

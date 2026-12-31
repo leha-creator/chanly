@@ -1696,7 +1696,7 @@ paths:
       operationId: listClosingActs
       summary: Закрывающие документы
       description: |
-        Отчёт агента и акт на вознаграждение за месяц. Формируются 1-го числа за прошедший месяц
+        Отчёт агента с подтверждением приёмки услуг формируется 1-го числа за прошедший месяц
         для организаций, у которых в нём были распределены удержания.
       parameters:
         - $ref: '#/components/parameters/Limit'
@@ -4774,7 +4774,7 @@ paths:
       summary: Закрывающие документы рекламодателя для старшего администратора
       description: |
         Роль: senior.
-        Отчёт агента и акт на вознаграждение за месяц. Формируются 1-го числа за прошедший месяц
+        Отчёт агента с подтверждением приёмки услуг формируется 1-го числа за прошедший месяц
         для организаций, у которых в нём были распределены удержания.
       parameters:
         - $ref: '#/components/parameters/Id'
@@ -6943,10 +6943,10 @@ components:
     ClosingDocument:
       type: string
       enum: [report, act]
-      description: report — отчёт агента, act — акт на вознаграждение
+      description: report — отчёт агента, act — отдельный акт за период, когда он выдавался
     ClosingAct:
       type: object
-      required: [id, number, period, placements_amount, fee_amount, report_url, act_url, created_at]
+      required: [id, number, period, placements_amount, fee_amount, report_url, created_at]
       properties:
         id: { $ref: '#/components/schemas/Uuid' }
         number: { type: string, example: А-000001 }
@@ -6958,7 +6958,7 @@ components:
           allOf: [{ $ref: '#/components/schemas/Money' }]
           description: Вознаграждение платформы
         report_url: { type: string, description: Относительный адрес PDF отчёта агента }
-        act_url: { type: string, description: Относительный адрес PDF акта }
+        act_url: { type: string, description: Адрес PDF отдельного акта только для периодов, когда он выдавался }
         created_at: { type: string, format: date-time }
 
     # ------------------------------------------------ blogger

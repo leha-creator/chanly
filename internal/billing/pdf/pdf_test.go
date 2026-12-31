@@ -57,11 +57,15 @@ var supplier = domain.Supplier{
 
 // contains — текст в потоке страницы: шрифт UTF-8 пишет символы кодами UTF-16BE.
 func contains(data []byte, s string) bool {
+	return textCount(data, s) > 0
+}
+
+func textCount(data []byte, s string) int {
 	var enc []byte
 	for _, u := range utf16.Encode([]rune(s)) {
 		enc = append(enc, byte(u>>8), byte(u))
 	}
-	return bytes.Contains(data, enc)
+	return bytes.Count(data, enc)
 }
 
 func invoiceDoc() domain.InvoiceDoc {
@@ -171,6 +175,31 @@ func TestInvoiceSignatureMatchesIssuer(t *testing.T) {
 	}
 }
 
+func TestAgentReportSignatureMatchesAgent(t *testing.T) {
+	period, _ := domain.ParsePeriod("2026-10")
+	doc := domain.ReportDoc{Number: "А-000127", Period: period, IssuedAt: issued, Supplier: supplier,
+		Principal: domain.OrgRequisites{Name: "Принципал", INN: "730204905616"}}
+	doc.Supplier.INN = "770000000000"
+	unsigned, err := renderer().AgentReport(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(unsigned, []byte("/Subtype /Image")) {
+		t.Fatal("principal INN must not enable the agent's signature")
+	}
+	doc.Supplier.INN, doc.Principal.INN = doc.Principal.INN, doc.Supplier.INN
+	signed, err := renderer().AgentReport(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Count(signed, []byte(" Do Q")) != 1 {
+		t.Fatal("expected exactly one signature on the agent report")
+	}
+	if textCount(signed, "___________________ / ______________________") != 1 {
+		t.Fatal("expected a signature line only for the principal")
+	}
+}
+
 func TestDeterministic(t *testing.T) {
 	a, err := pdf.New(clock.NewManual(issued), nil).Invoice(invoiceDoc())
 	if err != nil {
@@ -182,12 +211,38 @@ func TestDeterministic(t *testing.T) {
 	}
 }
 
+func TestAgentReportExecutorVAT(t *testing.T) {
+	period, _ := domain.ParsePeriod("2026-12")
+	doc := domain.ReportDoc{Number: "А-000301", Period: period, IssuedAt: issued, Supplier: supplier,
+		Principal: domain.OrgRequisites{Name: "ООО Пример", INN: "7700000000"},
+		Lines: []domain.ReportLine{
+			{OrderNumber: 1, ExecutorVATRate: "vat_5", Payout: 10500, Fee: 1500},
+			{OrderNumber: 2, ExecutorVATRate: "vat_7", Payout: 10700, Fee: 2000},
+			{OrderNumber: 3, ExecutorVATRate: "vat_22", Payout: 12200, Fee: 2500},
+			{OrderNumber: 4, ExecutorVATRate: "none", Payout: 10000, Fee: 3000},
+		}}
+	data, err := renderer().AgentReport(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"5%", "7%", "22%", "Без НДС", "5,00", "7,00", "22,00", "400,00", "434,00",
+		"В том числе НДС исполнителей: 34,00", "Агентское вознаграждение: 90,00", "Итого по отчёту: 524,00"} {
+		if !contains(data, s) {
+			t.Errorf("report lacks %q", s)
+		}
+	}
+	doc.Lines[0].ExecutorVATRate = ""
+	if _, err := renderer().AgentReport(doc); err == nil || !strings.Contains(err.Error(), "order 1,") {
+		t.Fatalf("missing VAT rate: %v", err)
+	}
+}
+
 func TestAgentReportContinuation(t *testing.T) {
 	period, _ := domain.ParsePeriod("2026-10")
 	doc := domain.ReportDoc{Number: "А-000127", Period: period, IssuedAt: issued, Supplier: supplier,
 		Principal: domain.OrgRequisites{Name: "ООО Пример", INN: "7700000000"}}
 	for i := range 75 {
-		doc.Lines = append(doc.Lines, domain.ReportLine{OrderNumber: int64(500 + i), ExecutorName: "ООО Автор", ExecutorINN: "7700000001",
+		doc.Lines = append(doc.Lines, domain.ReportLine{ExecutorVATRate: "none", OrderNumber: int64(500 + i), ExecutorName: "ООО Автор", ExecutorINN: "7700000001",
 			ChannelTitle: "Канал", PublicationURL: "https://max.ru/example/123", Payout: 10000, Fee: 1500})
 	}
 	data, err := renderer().AgentReport(doc)
@@ -207,7 +262,7 @@ func TestClosingDocuments(t *testing.T) {
 	report, err := renderer().AgentReport(domain.ReportDoc{
 		Number: "А-000001", Period: period, IssuedAt: issued, Supplier: supplier, Principal: customer,
 		Lines: []domain.ReportLine{
-			{OrderNumber: 101, ChannelTitle: "Рецепты", ExecutorName: "ООО Автор", ExecutorINN: "7700000000", PublicationURL: "https://max.ru/example/123", PublishedAt: &published, RemovedAt: &removed, Payout: 750000, Fee: 112500},
+			{OrderNumber: 101, ExecutorVATRate: "vat_5", ChannelTitle: "Рецепты", ExecutorName: "ООО Автор", ExecutorINN: "7700000000", PublicationURL: "https://max.ru/example/123", PublishedAt: &published, RemovedAt: &removed, Payout: 750000, Fee: 112500},
 			{OrderNumber: 102, ChannelTitle: "Сад", Payout: 0, Fee: 0, SettledAt: issued},
 		},
 	})
@@ -220,17 +275,13 @@ func TestClosingDocuments(t *testing.T) {
 			t.Errorf("report has no %q", s)
 		}
 	}
-	if contains(report, "НДС") {
-		t.Fatal("unexpected VAT in report")
+	if !contains(report, "В том числе НДС исполнителей: 357,14") || !contains(report, "7 142,86") || !contains(report, "5%") || !contains(report, "Без НДС.") {
+		t.Fatal("incorrect executor or agent VAT")
 	}
-	act, err := renderer().Act(domain.ActDoc{Number: "А-000001", Period: period, IssuedAt: issued, Supplier: supplier,
-		Customer: customer, FeeAmount: 112500, VATNote: "Без НДС"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, s := range []string{"А-000001", "Одна тысяча сто двадцать пять рублей 00 копеек", "1 125,00"} {
-		if !contains(act, s) {
-			t.Errorf("act has no %q", s)
+	for _, s := range []string{"Принятием настоящего отчета Принципал подтверждает", "претензий к исполнению поручения",
+		"не имеет", "исполнено Агентом в срок", "в следующем объеме:"} {
+		if !contains(report, s) {
+			t.Errorf("report has no %q", s)
 		}
 	}
 }
